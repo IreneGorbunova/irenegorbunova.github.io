@@ -1,0 +1,186 @@
+---
+/**
+ * «Какая лампа ярче» (§ «Соединение проводников» → «Мощность при соединении проводников»; Irina, 5 Dec 2026: make the
+ * convenience of the power formulas for each connection visible, «может быть с рисунками соединений лампочек»).
+ * Two incandescent lamps rated 220 В: lamp 1 25 Вт (R₁ = U²/P = 1936 Ом), lamp 2 100 Вт (R₂ = 484 Ом), the same lamps
+ * in both schemes, the filament resistances taken constant:
+ *   series to 220 В: I = 220/2420 = 1/11 А ≈ 0,091 А, P₁ = I²R₁ = 1936/121 = 16 Вт, P₂ = 484/121 = 4 Вт;
+ *   parallel to 220 В: P₁ = U²/R₁ = 25 Вт, P₂ = U²/R₂ = 100 Вт.
+ * The glow (a soft disc and rays) grows as √P. School symbols, not to scale. Static: no animation.
+ */
+import katex from 'katex';
+import G7Styles from '../g7/G7Styles.astro';
+
+const k = (tex: string) => katex.renderToString(tex, { throwOnError: false, strict: 'ignore' });
+/** a formula line in unbreakable pieces: on a narrow screen the next piece goes below */
+const f = (...parts: string[]) => `<span class="lp__f">${parts.map((p) => `<span>${k(p)}</span>`).join(' ')}</span>`;
+
+const RL = 12; // the radius of a lamp
+type Lamp = { x: number; y: number; n: string; p: number };
+const glowR = (p: number) => RL + 24 * Math.sqrt(p / 100);
+const rays = (l: Lamp) => {
+	const len = 16 * Math.sqrt(l.p / 100);
+	let d = '';
+	for (let i = 0; i < 8; i++) {
+		const a = ((i * 45 + 22.5) * Math.PI) / 180;
+		const r0 = RL + 3;
+		const r1 = r0 + len;
+		d += `M${(l.x + r0 * Math.cos(a)).toFixed(1)} ${(l.y + r0 * Math.sin(a)).toFixed(1)}L${(l.x + r1 * Math.cos(a)).toFixed(1)} ${(l.y + r1 * Math.sin(a)).toFixed(1)}`;
+	}
+	return d;
+};
+const cross = (l: Lamp) => {
+	const c = RL * Math.SQRT1_2;
+	return `M${l.x - c} ${l.y - c}L${l.x + c} ${l.y + c}M${l.x - c} ${l.y + c}L${l.x + c} ${l.y - c}`;
+};
+const sub = (n: string) => `<tspan>Л</tspan><tspan class="lp-sub" dy="3">${n}</tspan>`;
+
+// the terminals of the mains on the bottom wire, the same place in both schemes
+const YB = 150;
+const XT1 = 138;
+const XT2 = 162;
+const T = 3.6;
+
+type Panel = { label: string; lamps: Lamp[]; wires: string; nodes: [number, number][]; cap: string };
+const panels: Panel[] = [
+	{
+		label: 'Лампы 1 и 2 соединены последовательно и включены в сеть 220 В. Обе светят тускло, лампа 1 ярче лампы 2: 16 Вт и 4 Вт',
+		lamps: [
+			{ x: 105, y: 70, n: '1', p: 16 },
+			{ x: 215, y: 70, n: '2', p: 4 },
+		],
+		wires: `M${XT1 - T} ${YB} H40 V70 H${105 - RL} M${105 + RL} 70 H${215 - RL} M${215 + RL} 70 H270 V${YB} H${XT2 + T}`,
+		nodes: [],
+		cap: `<b>Последовательно.</b> Ток в лампах общий, поэтому удобна формула ${k('P = I^2R')}: ярче светит лампа с <b>бо́льшим</b> сопротивлением, лампа&nbsp;1. ${f('I = \\dfrac{U}{R_1 + R_2} \\approx 0{,}091~\\text{А},', 'P_1 = I^2R_1 \\approx 16~\\text{Вт},', 'P_2 = I^2R_2 \\approx 4~\\text{Вт}.')}`,
+	},
+	{
+		label: 'Те же лампы соединены параллельно и включены в сеть 220 В. Обе светят в полную силу, лампа 2 ярче лампы 1: 100 Вт и 25 Вт',
+		lamps: [
+			{ x: 155, y: 34, n: '1', p: 25 },
+			{ x: 155, y: 98, n: '2', p: 100 },
+		],
+		wires: `M60 98 V34 H${155 - RL} M${155 + RL} 34 H250 V98 M60 98 H${155 - RL} M${155 + RL} 98 H250 M60 98 H40 V${YB} H${XT1 - T} M${XT2 + T} ${YB} H270 V98 H250`,
+		nodes: [
+			[60, 98],
+			[250, 98],
+		],
+		cap: `<b>Параллельно.</b> Напряжение на лампах общее, 220&nbsp;В, поэтому удобна формула ${k('P = \\dfrac{U^2}{R}')}: ярче светит лампа с <b>меньшим</b> сопротивлением, лампа&nbsp;2. ${f('P_1 = \\dfrac{U^2}{R_1} = 25~\\text{Вт},', 'P_2 = \\dfrac{U^2}{R_2} = 100~\\text{Вт}.')}`,
+	},
+];
+---
+
+<G7Styles />
+<figure class="g7 g7--pic lp not-content" data-lamps>
+	<div class="g7__grid is-two">
+		{
+			panels.map((p, i) => (
+				<div class="lp__cell">
+					<svg class="g7__svg" viewBox="0 0 300 178" role="img" aria-label={p.label}>
+						<defs>
+							<radialGradient id={`lp-glow-${i}`}>
+								<stop offset="0" class="lp-stop0" />
+								<stop offset="1" class="lp-stop1" />
+							</radialGradient>
+						</defs>
+						{p.lamps.map((l) => (
+							<circle cx={l.x} cy={l.y} r={glowR(l.p)} fill={`url(#lp-glow-${i})`} opacity={(0.35 + 0.65 * Math.sqrt(l.p / 100)).toFixed(2)} />
+						))}
+						<path class="lp-wire" d={p.wires} />
+						{p.nodes.map(([x, y]) => (
+							<circle class="lp-node" cx={x} cy={y} r="3.2" />
+						))}
+						{p.lamps.map((l) => (
+							<>
+								<path class="lp-ray" d={rays(l)} opacity={(0.4 + 0.6 * Math.sqrt(l.p / 100)).toFixed(2)} />
+								<circle class="lp-lamp" cx={l.x} cy={l.y} r={RL} style={`--lit: ${Math.round(12 + 70 * Math.sqrt(l.p / 100))}%`} />
+								<path class="lp-cross" d={cross(l)} />
+								<text x={l.x - glowR(l.p) - 4} y={l.y - 8} text-anchor="end" set:html={sub(l.n)} />
+								<text class="lp-p" x={l.x + glowR(l.p) + 4} y={l.y - 8}>
+									{l.p}&nbsp;Вт
+								</text>
+							</>
+						))}
+						<circle class="lp-end" cx={XT1} cy={YB} r={T} />
+						<circle class="lp-end" cx={XT2} cy={YB} r={T} />
+						<text class="lp-u" x={(XT1 + XT2) / 2} y={YB + 22} text-anchor="middle">
+							220&nbsp;В
+						</text>
+					</svg>
+					<p class="lp__cap" set:html={p.cap} />
+				</div>
+			))
+		}
+	</div>
+	<figcaption class="g7__caption">
+		Две лампы накаливания, рассчитанные на 220&nbsp;В: лампа&nbsp;1 — на 25&nbsp;Вт (сопротивление нити 1936&nbsp;Ом), лампа&nbsp;2 — на 100&nbsp;Вт (484&nbsp;Ом). Рядом с лампой — мощность тока в ней. Сопротивления нитей считаем неизменными.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.lp-wire {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.lp-node {
+		fill: var(--g7-ink);
+	}
+	.lp-end {
+		fill: var(--g7-paper);
+		stroke: var(--g7-ink);
+		stroke-width: 1.8;
+	}
+	/* a lit filament is yellow in both themes: the brighter lamp looks brighter on white paper too */
+	.lp-lamp {
+		fill: color-mix(in oklab, hsl(50, 100%, 58%) var(--lit), var(--g7-paper));
+		stroke: var(--g7-ink);
+		stroke-width: 1.8;
+	}
+	.lp-cross {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.6;
+	}
+	.lp-ray {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+	}
+	.lp-stop0 {
+		stop-color: var(--g7-gold);
+		stop-opacity: 0.75;
+	}
+	.lp-stop1 {
+		stop-color: var(--g7-gold);
+		stop-opacity: 0;
+	}
+	.g7__svg .lp-sub {
+		font-size: 10.5px;
+	}
+	.g7__svg .lp-p {
+		fill: var(--g7-gold);
+		font-weight: 700;
+	}
+	.g7__svg .lp-u {
+		fill: var(--sl-color-gray-2);
+	}
+	.lp__cell .lp__cap {
+		margin: 0.45rem 0.2rem 0;
+		font-size: var(--sl-text-sm);
+		line-height: 1.7;
+		color: var(--sl-color-gray-2);
+	}
+	.lp__f {
+		display: block;
+		margin-top: 0.2rem;
+	}
+	.lp__f > span {
+		display: inline-block;
+		white-space: nowrap;
+	}
+	.lp__cap .katex {
+		font-size: 1.05em;
+	}
+</style>
