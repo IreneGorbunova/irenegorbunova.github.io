@@ -1,14 +1,23 @@
 ---
 /**
- * Model «Два газа приходят в равновесие»: a flat (two-dimensional) model of a mixture. 24 heavy molecules (mass 4 or
- * 9 units, radius 5,5 px) start hot on the left of a partition, 24 light ones (mass 1, radius 3,5 px) start cold on
+ * Model «Два газа приходят в равновесие»: a flat (two-dimensional) model of a mixture. 80 heavy molecules (mass 4 or
+ * 9 units, radius 4 px) start hot on the left of a partition, 80 light ones (mass 1, radius 2,8 px) start cold on
  * the right. The molecules are hard disks; they collide elastically with each other and with the walls, so the total
  * kinetic energy stays the same. At the start the mean kinetic energy is 3 units for the heavy molecules and 1 unit
  * for the light ones (speeds drawn at random, then scaled exactly); once the partition is removed, collisions share
- * the energy until both kinds have the same mean energy, (24·3 + 24·1)/48 = 2 units, while the heavy molecules stay
+ * the energy until both kinds have the same mean energy, (80·3 + 80·1)/160 = 2 units, while the heavy molecules stay
  * slower: their mean square speed is √(m_light/m_heavy) of the light one's (½ or ⅓). The graph shows the mean
  * energies, averaged over the last 3 s, for 40 s (the readouts too). Energies and speeds are in arbitrary units (a flat model);
  * the motion is slowed down enormously.
+ * The partition stands at ¾ of the vessel (x = 235 of 10…310), so the pressures on its two sides are equal: in a flat
+ * gas p = N·Ē/S, and 80·3/(¾S) = 80·1/(¼S). Removing it then gives no push, and energy passes only in collisions.
+ * Until 5 Dec 2026 the model had 24 + 24 molecules and the partition in the middle, and Irina saw the two graphs beat
+ * against each other. Two causes, found with a python replica of this loop (12 runs each): (1) the hot gas had three
+ * times the pressure, rushed into the cold half and squeezed the light gas like a piston: the mean of the runs
+ * overshot to 1,73 / 2,27 at about 3 s; (2) the mean energy of only 24 molecules jumps by itself (one fast molecule moves
+ * it), and as the total is fixed, the two graphs swing in mirror image: the 3-s average still wandered by ±0,17 (up to
+ * 0,47) around 2. Now (8 runs each mass): the mean of the runs falls to 2 in 6–8 s without overshoot, and the 3-s
+ * average wanders by ±0,08 (at most 0,26 for mass 4, 0,28 for mass 9).
  */
 import G7Styles from '../g7/G7Styles.astro';
 
@@ -24,7 +33,7 @@ const GY1 = 226;
 		<svg class="g7__svg" viewBox="0 0 320 344" role="img" aria-label="Сосуд с тяжёлыми горячими и лёгкими холодными молекулами, разделёнными перегородкой; под ним график средней энергии молекул обоих видов">
 			<rect class="tl-box" x="10" y="10" width="300" height="190" rx="3"></rect>
 			<g data-mol></g>
-			<rect class="tl-wall" data-wall x="158" y="10" width="4" height="190"></rect>
+			<rect class="tl-wall" data-wall x="233" y="10" width="4" height="190"></rect>
 			<!-- the graph -->
 			<path class="ln" d={`M${GX0} ${GY1 - 6} V${GY0} H${GX1}`}></path>
 			{[1, 2, 3, 4].map((e) => <path class="ln-dash" d={`M${GX0} ${GY0 - (e * (GY0 - GY1)) / 4} H${GX1}`} />)}
@@ -53,7 +62,7 @@ const GY1 = 226;
 			</ul>
 		</div>
 	</div>
-	<figcaption class="g7__caption">Плоская модель: молекулы — упругие шарики, энергии и скорости в условных единицах, движение сильно замедлено. Красные — тяжёлые молекулы, синие — лёгкие.</figcaption>
+	<figcaption class="g7__caption">Плоская модель: молекулы — упругие шарики, энергии и скорости в условных единицах, движение сильно замедлено. Красные — тяжёлые молекулы, синие — лёгкие. Перегородка стоит так, что давления газов по обе её стороны одинаковы.</figcaption>
 </figure>
 
 <style is:global>
@@ -92,12 +101,13 @@ const GY1 = 226;
 	const RGT = 310;
 	const TOP = 10;
 	const BOT = 200;
-	const MID = 160;
+	const MID = 235; // the partition: ¾ of the vessel for the hot gas, equal pressures
 	const GX0 = 40;
 	const GX1 = 310;
 	const GY0 = 318;
 	const GY1 = 226;
 	const VPX = 64; // px/s for a speed of 1 unit
+	const N = 80; // molecules of each kind
 	const gauss = () => {
 		let u = 0;
 		while (u === 0) u = Math.random();
@@ -139,17 +149,20 @@ const GY1 = 226;
 			wall.style.display = '';
 			openBtn.disabled = false;
 			for (const heavy of [true, false]) {
-				const r = heavy ? 5.5 : 3.5;
+				const r = heavy ? 4 : 2.8;
 				const x0 = heavy ? L + 2 + r : MID + 2 + r;
 				const x1 = heavy ? MID - 2 - r : RGT - 2 - r;
-				for (let i = 0; i < 24; i++) {
-					const col = i % 4;
-					const row = Math.floor(i / 4);
+				// a lattice of N places with nearly square cells
+				const cols = Math.max(1, Math.round(Math.sqrt((N * (x1 - x0)) / (BOT - TOP))));
+				const rows = Math.ceil(N / cols);
+				for (let i = 0; i < N; i++) {
+					const col = i % cols;
+					const row = Math.floor(i / cols);
 					const e = document.createElementNS(NS, 'circle');
 					e.setAttribute('r', String(r));
 					e.setAttribute('class', heavy ? 'tl-heavy' : 'tl-light');
 					molG.append(e);
-					mols.push({ x: x0 + ((col + 0.5) * (x1 - x0)) / 4 + gauss() * 2, y: TOP + 2 + r + ((row + 0.5) * (BOT - TOP - 4 - 2 * r)) / 6 + gauss() * 2, vx: gauss(), vy: gauss(), m: heavy ? heavyM : 1, r, heavy, e });
+					mols.push({ x: x0 + ((col + 0.5) * (x1 - x0)) / cols + gauss() * 2, y: TOP + 2 + r + ((row + 0.5) * (BOT - TOP - 4 - 2 * r)) / rows + gauss() * 2, vx: gauss(), vy: gauss(), m: heavy ? heavyM : 1, r, heavy, e });
 				}
 				// scale to the exact mean energy: 3 units for the heavy (hot), 1 for the light (cold)
 				const ms = kinds(heavy);

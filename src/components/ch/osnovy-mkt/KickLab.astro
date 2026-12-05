@@ -17,6 +17,10 @@
  * the formula at 20–80 dots and 500–1000 м/с (≤ 5 % at 10 dots and 200 м/с, where there are only 4 hits per second);
  * hits per second of the model: 19 (20 dots, 500 м/с), 37 (40 dots, 500 м/с), 74 (40 dots, 1000 м/с).
  * Scale: 2000 px per metre (1 px = 0,5 мм), the motion slowed down 5000 times (500 м/с is 200 px/s on the screen).
+ * Every blow flashes yellow (the theme's gold) on its wall, as in the grade-7 model «Давление газа» (davlenie-zakon-paskalya/GasLab): a bright
+ * bar across the wall at the point of the blow, its length proportional to the normal speed |υn| (0,035 px per м/с, 4…24 px,
+ * so the flashes grow with the speed), and a soft glow around it; a flash fades in 0,3 с. The flashes are drawn over the
+ * wall (until 5 Dec 2026 they lay under the wall's stroke and could not be seen).
  */
 import G7Styles from '../g7/G7Styles.astro';
 ---
@@ -24,12 +28,12 @@ import G7Styles from '../g7/G7Styles.astro';
 <G7Styles />
 <figure class="g7 not-content" data-kicklab>
 	<div class="g7__grid">
-		<svg class="g7__svg" viewBox="0 0 240 240" role="img" aria-label="Сосуд с газом: молекулы летают и ударяются о стенки, места ударов вспыхивают">
+		<svg class="g7__svg" viewBox="0 0 240 250" role="img" aria-label="Сосуд с газом: молекулы летают и ударяются о стенки, места ударов вспыхивают">
 			<rect class="kl-gas" x="18" y="18" width="204" height="204"></rect>
-			<g data-hits></g>
 			<g data-dots></g>
 			<rect class="kl-wall" x="18" y="18" width="204" height="204" rx="2"></rect>
-			<text class="t-small" x="120" y="236" text-anchor="middle">10&nbsp;см</text>
+			<g data-hits></g>
+			<text class="t-small" x="120" y="246" text-anchor="middle">10&nbsp;см</text>
 		</svg>
 		<div class="g7__side">
 			<label class="g7__slider">Число молекул (точек) <output data-out-n>40</output><input type="range" min="10" max="80" step="10" value="40" data-n /></label>
@@ -42,7 +46,7 @@ import G7Styles from '../g7/G7Styles.astro';
 			<p class="g7__note">Датчик усредняет удары с последнего движения ползунка: чем дольше ждать, тем точнее.</p>
 		</div>
 	</div>
-	<figcaption class="g7__caption">Сосуд — куб с ребром 10&nbsp;см (объём 1&nbsp;л) с азотом, вид сбоку. Каждая точка изображает 6·10²⁰ молекул (0,001&nbsp;моль), движение замедлено в 5000&nbsp;раз.</figcaption>
+	<figcaption class="g7__caption">Сосуд — куб с ребром 10&nbsp;см (объём 1&nbsp;л) с азотом, вид сбоку. Каждая точка изображает 6·10²⁰ молекул (0,001&nbsp;моль), движение замедлено в 5000&nbsp;раз. Каждая вспышка на стенке — удар молекулы.</figcaption>
 </figure>
 
 <style is:global>
@@ -58,9 +62,11 @@ import G7Styles from '../g7/G7Styles.astro';
 		fill: var(--g7-blue);
 	}
 	[data-kicklab] .kl-hit {
-		stroke: var(--g7-gold);
-		stroke-width: 3;
-		stroke-linecap: round;
+		fill: var(--g7-gold);
+	}
+	[data-kicklab] .kl-glow {
+		fill: var(--g7-gold);
+		opacity: 0.3;
 	}
 	[data-kicklab] .kl-f {
 		white-space: nowrap;
@@ -121,7 +127,7 @@ import G7Styles from '../g7/G7Styles.astro';
 		let sumDp = 0; // momentum given to the walls since the last change, кг·м/с
 		let hits = 0;
 		let since = 0; // time since the last change of the settings
-		const flashes: { e: SVGLineElement; age: number }[] = [];
+		const flashes: { e: SVGGElement; age: number }[] = [];
 
 		// every component separately: Συx² = Συy² = Συz² = N·υ²/3
 		const rescale = () => {
@@ -165,13 +171,23 @@ import G7Styles from '../g7/G7Styles.astro';
 		setN();
 		restart();
 
-		const flash = (x1: number, y1: number, x2: number, y2: number) => {
-			const e = document.createElementNS(NS, 'line');
-			e.setAttribute('class', 'kl-hit');
-			e.setAttribute('x1', x1.toFixed(1));
-			e.setAttribute('y1', y1.toFixed(1));
-			e.setAttribute('x2', x2.toFixed(1));
-			e.setAttribute('y2', y2.toFixed(1));
+		// a yellow flash at the point (x, y) of a wall: a bar across the wall (vertical wall: `vert`) and a soft glow
+		const flash = (x: number, y: number, vert: boolean, vn: number) => {
+			const len = Math.min(24, Math.max(4, 0.035 * vn));
+			const e = document.createElementNS(NS, 'g');
+			const glow = document.createElementNS(NS, 'circle');
+			glow.setAttribute('class', 'kl-glow');
+			glow.setAttribute('cx', x.toFixed(1));
+			glow.setAttribute('cy', y.toFixed(1));
+			glow.setAttribute('r', (0.3 * len + 3).toFixed(1));
+			const bar = document.createElementNS(NS, 'rect');
+			bar.setAttribute('class', 'kl-hit');
+			bar.setAttribute('rx', '1.5');
+			bar.setAttribute('x', (vert ? x - 3 : x - len / 2).toFixed(1));
+			bar.setAttribute('y', (vert ? y - len / 2 : y - 3).toFixed(1));
+			bar.setAttribute('width', (vert ? 6 : len).toFixed(1));
+			bar.setAttribute('height', (vert ? len : 6).toFixed(1));
+			e.append(glow, bar);
 			hitsG.append(e);
 			flashes.push({ e, age: 0 });
 		};
@@ -187,26 +203,24 @@ import G7Styles from '../g7/G7Styles.astro';
 					sumDp += 2 * MDOT * Math.abs(d.v[0]);
 					hits++;
 					d.v[0] = -d.v[0];
-					const wx = d.x < 120 ? 18 : 222;
-					flash(wx, d.y - 5, wx, d.y + 5);
+					flash(d.x < 120 ? 18 : 222, d.y, true, Math.abs(d.v[0]));
 				}
 				if (d.y < X0 || d.y > X1) {
 					d.y = d.y < X0 ? 2 * X0 - d.y : 2 * X1 - d.y;
 					sumDp += 2 * MDOT * Math.abs(d.v[1]);
 					hits++;
 					d.v[1] = -d.v[1];
-					const wy = d.y < 120 ? 18 : 222;
-					flash(d.x - 5, wy, d.x + 5, wy);
+					flash(d.x, d.y < 120 ? 18 : 222, false, Math.abs(d.v[1]));
 				}
 				d.e.setAttribute('cx', d.x.toFixed(1));
 				d.e.setAttribute('cy', d.y.toFixed(1));
 			}
 			for (let i = flashes.length - 1; i >= 0; i--) {
 				flashes[i].age += dt;
-				if (flashes[i].age > 0.25) {
+				if (flashes[i].age > 0.3) {
 					flashes[i].e.remove();
 					flashes.splice(i, 1);
-				} else flashes[i].e.setAttribute('opacity', (1 - flashes[i].age / 0.25).toFixed(2));
+				} else flashes[i].e.setAttribute('opacity', (1 - flashes[i].age / 0.3).toFixed(2));
 			}
 			const span = since;
 			if (span > 0.8) {
