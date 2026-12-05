@@ -23,3 +23,40 @@ export const setArrow = (shaft: SVGPathElement, head: SVGPathElement, x1: number
 	shaft.setAttribute('d', a.shaft);
 	head.setAttribute('d', a.head);
 };
+/**
+ * A small arrow over the letters of a vector label (the indexes `at` of the characters of the text's content), in the
+ * color class `cls` (me-s-…), with a halo; drawn after the text, measured from the glyphs. Call again after the label
+ * moves: the old arrow is replaced.
+ */
+export const vecMark = (t: SVGTextElement, at: number[], cls: string) => {
+	const NS = 'http://www.w3.org/2000/svg';
+	const id = t.dataset.vecId ?? (t.dataset.vecId = Math.random().toString(36).slice(2, 8));
+	for (const o of (t.parentNode as Element).querySelectorAll(`[data-vec-of="${id}"]`)) o.remove();
+	if (!t.textContent?.trim() || getComputedStyle(t).display === 'none') return;
+	const f = (v: number) => v.toFixed(1);
+	let d = '';
+	for (const i of at) {
+		let r: DOMRect;
+		try {
+			r = t.getExtentOfChar(i);
+		} catch {
+			continue;
+		}
+		if (!r.width) continue;
+		const ch = (t.textContent ?? '')[i] ?? 'A';
+		const low = /[acegmnopqrsuvwxyz]/.test(ch);
+		const y = r.y + r.height * (low ? 0.42 : 0.21) - 3.2;
+		const x0 = r.x + 1.2;
+		const x1 = r.x + r.width + 1.6;
+		d += `M${f(x0)} ${f(y)} H${f(x1)} M${f(x1 - 3)} ${f(y - 2.2)} L${f(x1)} ${f(y)} L${f(x1 - 3)} ${f(y + 2.2)} `;
+	}
+	if (!d) return;
+	// t.after puts each path right after the text: the colored arrow first, then the halo before it
+	for (const c of [`me-vec ${cls}`, 'me-vec me-vec--halo']) {
+		const p = document.createElementNS(NS, 'path');
+		p.setAttribute('class', c);
+		p.setAttribute('d', d);
+		p.dataset.vecOf = id;
+		t.after(p);
+	}
+};
