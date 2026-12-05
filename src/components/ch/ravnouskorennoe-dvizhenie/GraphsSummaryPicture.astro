@@ -1,0 +1,351 @@
+---
+/**
+ * Summary picture at the end of the theory (Irina, 5 Dec 2026: «картинку со схематичными графиками: слева равномерное
+ * движение (графики зависимости скорости от времени, перемещения от времени и координаты от времени для двух разных
+ * случаев), справа равноускоренное движение с такими же графиками (+ зависимости ускорения от времени) … на графиках
+ * зависимости скорости от времени так же схематично ненавязчиво указать перемещение как площадь фигуры под графиком»).
+ * Two blocks, side by side on a wide screen and one under the other on a phone (so the caption never says «слева»):
+ *   uniform motion, two cases: υx > 0 (υx = 1, sx = t, x = 0,5 + t) and υx < 0 (υx = −1, sx = −t, x = 0,5 − t, the
+ *     body passes the origin at t = 0,5 and its coordinate becomes negative); rows υx(t), sx(t), x(t);
+ *   uniformly accelerated motion, two cases with the same direction of the initial velocity (υ0x > 0): ax > 0
+ *     (ax = 1, υ0x = 0,5: υx = 0,5 + t, sx = 0,5t + t²/2, x = 0,3 + sx) and ax < 0 (ax = −1,6, υ0x = 1:
+ *     υx = 1 − 1,6t, the body stops at t = 0,625 and goes back; sx = t − 0,8t², 0,3125 at the stop and zero again
+ *     at the end t = 1,25: the gold and the violet triangles under υx(t) are equal and the body is back at x₀;
+ *     x = 0,15 + sx); rows ax(t), υx(t), sx(t), x(t). The stop t = 0,625 is a dashed line through υx(t), sx(t) and
+ *     x(t): there υx = 0 and the parabolas have their vertex. Negative coordinates show in the uniform case υx < 0.
+ * Schematic: the units are arbitrary and there are no numbers; every graph has its own vertical scale (the largest
+ * |value| is 24 px, 18 px for ax), the time runs 0…1,25 at 100 px per unit. The area under υx(t) from 0 to the end is
+ * filled lightly and hatched: gold above the t axis (sx > 0, «+»), violet below it (sx < 0, «−»); its signed area
+ * equals the last value of sx(t) in the same column (1,25; −1,25; 1,40625; 0). Colors of the chapter: ax red, υx blue, sx gold,
+ * x green. Static SVG (no script), so the same drawing can serve a card of the конспект.
+ */
+import RdStyles from './RdStyles.astro';
+
+type Q = 'a' | 'v' | 's' | 'x';
+interface Graph {
+	q: Q;
+	f: (t: number) => number;
+	tick?: { v: number; label: 'x0' | 'v0' };
+	area?: boolean;
+	stop?: number; // the moment the velocity is zero: a dashed line
+	amp?: number; // px of the largest |value| (default 28)
+}
+interface Block {
+	key: string;
+	title: string;
+	heads: [string, string];
+	cols: [Graph[], Graph[]];
+	label: string;
+}
+
+const W = 180; // a case column
+const RH = 90; // a row
+const HEAD = 26;
+const OX = 32; // the origin within a column
+const TL = 100; // px per unit of time
+const T = 1.25;
+const f1 = (v: number) => (Math.round(v * 10) / 10).toString();
+
+const blocks: Block[] = [
+	{
+		key: 'uni',
+		title: 'Равномерное движение',
+		heads: ['vpos', 'vneg'],
+		label: 'Равномерное движение: графики проекции скорости, проекции перемещения и координаты от времени при положительной и при отрицательной проекции скорости',
+		cols: [
+			[
+				{ q: 'v', f: () => 1, area: true },
+				{ q: 's', f: (t) => t },
+				{ q: 'x', f: (t) => 0.5 + t, tick: { v: 0.5, label: 'x0' } },
+			],
+			[
+				{ q: 'v', f: () => -1, area: true },
+				{ q: 's', f: (t) => -t },
+				{ q: 'x', f: (t) => 0.5 - t, tick: { v: 0.5, label: 'x0' } },
+			],
+		],
+	},
+	{
+		key: 'acc',
+		title: 'Равноускоренное движение',
+		heads: ['apos', 'aneg'],
+		label: 'Равноускоренное движение: графики проекции ускорения, проекции скорости, проекции перемещения и координаты от времени при положительной и при отрицательной проекции ускорения',
+		cols: [
+			[
+				{ q: 'a', f: () => 1, amp: 18 },
+				{ q: 'v', f: (t) => 0.5 + t, area: true, tick: { v: 0.5, label: 'v0' } },
+				{ q: 's', f: (t) => 0.5 * t + (t * t) / 2 },
+				{ q: 'x', f: (t) => 0.3 + 0.5 * t + (t * t) / 2, tick: { v: 0.3, label: 'x0' } },
+			],
+			[
+				{ q: 'a', f: () => -1.6, amp: 18 },
+				{ q: 'v', f: (t) => 1 - 1.6 * t, area: true, tick: { v: 1, label: 'v0' }, stop: 0.625 },
+				{ q: 's', f: (t) => t - 0.8 * t * t, stop: 0.625 },
+				{ q: 'x', f: (t) => 0.15 + t - 0.8 * t * t, tick: { v: 0.15, label: 'x0' }, stop: 0.625 },
+			],
+		],
+	},
+];
+
+type Pt = [number, number];
+/** Hatch lines «/» (x + y = c) inside a convex polygon, `gap` px apart. */
+const hatch = (poly: Pt[], gap = 5) => {
+	const cs = poly.map(([x, y]) => x + y);
+	const dc = gap * Math.SQRT2;
+	let d = '';
+	for (let c = Math.min(...cs) + dc / 2; c < Math.max(...cs); c += dc) {
+		const hits: Pt[] = [];
+		for (let i = 0; i < poly.length; i++) {
+			const P = poly[i];
+			const Qp = poly[(i + 1) % poly.length];
+			const gP = P[0] + P[1] - c;
+			const gQ = Qp[0] + Qp[1] - c;
+			if ((gP <= 0 && gQ >= 0) || (gP >= 0 && gQ <= 0)) {
+				if (gP === gQ) continue;
+				const k = gP / (gP - gQ);
+				hits.push([P[0] + k * (Qp[0] - P[0]), P[1] + k * (Qp[1] - P[1])]);
+			}
+		}
+		if (hits.length < 2) continue;
+		hits.sort((u, v) => u[0] - v[0]);
+		const a = hits[0];
+		const b = hits[hits.length - 1];
+		if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.5) continue;
+		d += `M${f1(a[0])} ${f1(a[1])} L${f1(b[0])} ${f1(b[1])} `;
+	}
+	return d;
+};
+
+/** Everything one small graph draws, in the block's coordinates. */
+const draw = (g: Graph, col: number, row: number) => {
+	const cx = col * W + OX;
+	const cy = HEAD + row * RH + RH / 2;
+	const N = 50;
+	let max = Math.abs(g.tick?.v ?? 0);
+	for (let i = 0; i <= N; i++) max = Math.max(max, Math.abs(g.f((T * i) / N)));
+	const k = (g.amp ?? 24) / max;
+	const X = (t: number) => cx + t * TL;
+	const Y = (v: number) => cy - v * k;
+	let line = '';
+	for (let i = 0; i <= N; i++) line += `${i ? 'L' : 'M'}${f1(X((T * i) / N))} ${f1(Y(g.f((T * i) / N)))} `;
+	const areas: { cls: string; d: string; hatch: string; lx: number; ly: number; text: string }[] = [];
+	if (g.area) {
+		// pieces between the zeros of a straight υx(t)
+		const v0 = g.f(0);
+		const v1 = g.f(T);
+		const tz = v0 * v1 < 0 ? (v0 / (v0 - v1)) * T : -1;
+		const cuts = tz > 0 ? [0, tz, T] : [0, T];
+		for (let i = 0; i + 1 < cuts.length; i++) {
+			const ta = cuts[i];
+			const tb = cuts[i + 1];
+			const poly: Pt[] = [
+				[X(ta), Y(0)],
+				[X(ta), Y(g.f(ta))],
+				[X(tb), Y(g.f(tb))],
+				[X(tb), Y(0)],
+			];
+			const pos = g.f((ta + tb) / 2) > 0;
+			// the label in the piece's tall part: a fifth of the way in from its taller edge, halfway up
+			const fa = Math.abs(g.f(ta));
+			const fb = Math.abs(g.f(tb));
+			const tl = Math.abs(fa - fb) < 1e-9 ? (ta + tb) / 2 : fb > fa ? tb - 0.2 * (tb - ta) : ta + 0.2 * (tb - ta);
+			const lx = X(tl);
+			const hv = g.f(tl) / 2;
+			const single = cuts.length === 2;
+			areas.push({
+				cls: pos ? 'gs-pos' : 'gs-neg',
+				d: `M${poly.map((p) => `${f1(p[0])} ${f1(p[1])}`).join(' L')} Z`,
+				hatch: hatch(poly),
+				lx,
+				ly: Y(hv) + (single ? 3 : 5),
+				text: single ? 's' : pos ? '+' : '−',
+			});
+		}
+	}
+	const stop = g.stop !== undefined ? { x: X(g.stop), y1: cy - 36, y2: cy + 36, dot: Y(g.f(g.stop)) } : null;
+	const tick = g.tick ? { y: Y(g.tick.v), label: g.tick.label } : null;
+	return { cx, cy, line, areas, stop, tick, q: g.q, end: X(T) };
+};
+
+const heights = blocks.map((b) => HEAD + b.cols[0].length * RH + 4);
+---
+
+<RdStyles />
+<figure class="g7 g7--pic rdm not-content" data-rdgraphs>
+	<div class="gs-blocks">
+		{
+			blocks.map((b, bi) => (
+				<div class="gs-block">
+					<p class="gs-title">{b.title}</p>
+					<svg class="g7__svg" viewBox={`0 0 360 ${heights[bi]}`} role="img" aria-label={b.label}>
+						{b.heads.map((h, ci) => (
+							<text class="gs-head" x={ci * W + W / 2 + 6} y="17" text-anchor="middle">
+								<tspan class="gs-i">{h.startsWith('v') ? 'υ' : 'a'}</tspan><tspan class="gs-sub" dy="4">x</tspan><tspan dy="-4">{h.endsWith('pos') ? '\u00a0>\u00a00' : '\u00a0<\u00a00'}</tspan>
+							</text>
+						))}
+						<path class="gs-sep" d={`M${W} 6 V${heights[bi] - 6}`}></path>
+						{b.cols.map((col, ci) =>
+							col.map((g, ri) => {
+								const d = draw(g, ci, ri);
+								return (
+									<g>
+										{d.areas.map((a) => (
+											<>
+												<path class={`gs-area ${a.cls}`} d={a.d}></path>
+												<path class={`gs-hatch ${a.cls}`} d={a.hatch}></path>
+											</>
+										))}
+										<path class="rd-axis" d={`M${d.cx - 4} ${d.cy} H${d.end + 8} M${d.cx} ${d.cy + 38} V${d.cy - 36}`}></path>
+										<path class="rd-axis-head" d={`M${d.end + 14} ${d.cy} l-7 -3.5 v7 Z M${d.cx} ${d.cy - 42} l-3.5 7 h7 Z`}></path>
+										<text class="gs-i" x={d.end + 17} y={d.cy + 5}>t</text>
+										<text class="gs-q" x={d.cx + 7} y={d.cy - 35}>
+											<tspan class={`gs-i gs-c-${d.q}`}>{d.q === 'v' ? 'υ' : d.q}</tspan>{d.q !== 'x' && <tspan class={`gs-sub gs-c-${d.q}`} dy="4">x</tspan>}
+										</text>
+										{d.tick && (
+											<>
+												<path class="rd-drop" d={`M${d.cx - 4} ${f1(d.tick.y)} H${d.cx + 4}`}></path>
+												<text class="gs-tick" x={d.cx - 6} y={f1(d.tick.y + 5)} text-anchor="end">
+													<tspan class="gs-i">{d.tick.label === 'x0' ? 'x' : 'υ'}</tspan><tspan class="gs-sub" dy="4">{d.tick.label === 'x0' ? '0' : '0x'}</tspan>
+												</text>
+											</>
+										)}
+										{d.stop && <path class="rd-cursor" d={`M${f1(d.stop.x)} ${d.stop.y1} V${d.stop.y2}`}></path>}
+										<path class={`gs-line gs-line--${d.q}`} d={d.line}></path>
+										{d.stop && <circle class="rd-dot" cx={f1(d.stop.x)} cy={f1(d.stop.dot)} r="2.6"></circle>}
+										{d.areas.map((a) =>
+											a.text === 's' ? (
+												<text class={`gs-alab ${a.cls}`} x={f1(a.lx)} y={f1(a.ly)} text-anchor="middle">
+													<tspan class="gs-i">s</tspan><tspan class="gs-sub" dy="4">x</tspan>
+												</text>
+											) : (
+												<text class={`gs-alab gs-sign ${a.cls}`} x={f1(a.lx)} y={f1(a.ly)} text-anchor="middle">
+													{a.text}
+												</text>
+											),
+										)}
+									</g>
+								);
+							}),
+						)}
+					</svg>
+				</div>
+			))
+		}
+	</div>
+	<figcaption class="g7__caption">
+		При равномерном движении график <i>υ<sub>x</sub></i>(<i>t</i>) — горизонтальная прямая, а графики{' '}
+		<i>s<sub>x</sub></i>(<i>t</i>) и <i>x</i>(<i>t</i>) — наклонные прямые. При равноускоренном горизонтальна прямая{' '}
+		<i>a<sub>x</sub></i>(<i>t</i>), график <i>υ<sub>x</sub></i>(<i>t</i>) — наклонная прямая, а{' '}
+		<i>s<sub>x</sub></i>(<i>t</i>) и <i>x</i>(<i>t</i>) — параболы. В обоих случаях равноускоренного движения начальная
+		скорость направлена по оси; при <i>a<sub>x</sub></i> &lt; 0 тело тормозит, в момент, отмеченный штрихами,
+		останавливается (вершина параболы) и едет обратно. Площадь под графиком скорости — проекция перемещения: золотая
+		часть со знаком «плюс», фиолетовая — со знаком «минус». Масштабы условные.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.rdm[data-rdgraphs].g7--pic {
+		max-width: 48rem;
+	}
+	.rdm[data-rdgraphs] .gs-blocks {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.75rem;
+		align-items: start;
+	}
+	@container (max-width: 37rem) {
+		.rdm[data-rdgraphs] .gs-blocks {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.rdm[data-rdgraphs] .gs-title {
+		margin: 0 0 0.3rem;
+		font-weight: 600;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+		text-align: center;
+	}
+	.rdm[data-rdgraphs] .g7__svg text {
+		font-size: 14px;
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-i {
+		font-family: var(--ig-font-math);
+		font-style: italic;
+		font-size: 16px;
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-sub {
+		font-size: 13.5px;
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-head {
+		font-weight: 600;
+		fill: var(--sl-color-gray-1);
+	}
+	.rdm[data-rdgraphs] .gs-sep {
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+		stroke-dasharray: 2 4;
+	}
+	.rdm[data-rdgraphs] .gs-line {
+		fill: none;
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.rdm[data-rdgraphs] .gs-line--a {
+		stroke: var(--g7-red);
+	}
+	.rdm[data-rdgraphs] .gs-line--v {
+		stroke: var(--g7-blue);
+	}
+	.rdm[data-rdgraphs] .gs-line--s {
+		stroke: var(--g7-gold);
+	}
+	.rdm[data-rdgraphs] .gs-line--x {
+		stroke: var(--g7-green);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-c-a {
+		fill: var(--g7-red);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-c-v {
+		fill: var(--g7-blue);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-c-s {
+		fill: var(--g7-gold);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-c-x {
+		fill: var(--g7-green);
+	}
+	.rdm[data-rdgraphs] .gs-area.gs-pos {
+		fill: color-mix(in oklab, var(--g7-gold) 14%, transparent);
+	}
+	.rdm[data-rdgraphs] .gs-area.gs-neg {
+		fill: color-mix(in oklab, var(--g7-violet) 16%, transparent);
+	}
+	.rdm[data-rdgraphs] .gs-hatch {
+		fill: none;
+		stroke-width: 0.9;
+		opacity: 0.6;
+	}
+	.rdm[data-rdgraphs] .gs-hatch.gs-pos {
+		stroke: var(--g7-gold);
+	}
+	.rdm[data-rdgraphs] .gs-hatch.gs-neg {
+		stroke: var(--g7-violet);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-alab {
+		font-weight: 700;
+		paint-order: stroke fill;
+		stroke: var(--g7-paper);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-alab.gs-pos {
+		fill: var(--g7-gold);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-alab.gs-neg {
+		fill: var(--g7-violet);
+	}
+	.rdm[data-rdgraphs] .g7__svg .gs-sign {
+		font-size: 15px;
+	}
+</style>
