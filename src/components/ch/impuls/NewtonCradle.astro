@@ -1,0 +1,768 @@
+---
+/**
+ * «Колыбель Ньютона» (added 5 Dec 2026 at Irina's request): five steel balls on threads, side view.
+ *
+ * Physics. Each ball is a pendulum of length L = 20 см (thread to the ball's centre), g = 9,8 м/с², the exact equation
+ * φ'' = −(g/L)·sin φ integrated with steps of 0,5 мс. Neighbouring balls hang with a tiny gap of 0,02 мм (invisible),
+ * so a hit is a chain of pair collisions in the order the balls really meet; each pair collision is elastic and
+ * instantaneous (both momentum and kinetic energy of the pair are conserved:
+ * υ₁′ = ((m₁ − m₂)υ₁ + 2m₂υ₂)/(m₁ + m₂), υ₂′ = ((m₂ − m₁)υ₂ + 2m₁υ₁)/(m₁ + m₂)). Contacts are taken along the arc
+ * (the error is small at these angles). No friction, no air: the balls swing without end
+ * (a real cradle slowly calms down) — the caption says so.
+ * Numbers (checked in Python, scratch cradle.py): the buttons pull the balls to 33,2°, chosen so that a released ball
+ * meets the row at υ = √(2gL(1 − cos 33,2°)) = 0,80 м/с (round momenta). Equal balls of 100 г: k balls in → k balls out
+ * at 0,80 м/с (p = 0,080 кг·м/с per ball, E_к = 0,032 Дж per ball). A 300 г ball into four of 100 г: after the hit
+ * 0,05 (the heavy one), 0,15, 0,30, 0,60, 1,20 м/с — all balls move to the right. Four of 100 г and a 300 г ball at the
+ * far end, one ball released: ball 1 flies back at 0,40 м/с, the heavy ball 5 forward at 0,40 м/с. Σp and E_к are the
+ * same before and after every hit. The widest swing over all masses and pulls (up to 62°) stays inside the frame.
+ * Scale: one for the whole picture, 1 px = 1 мм (L = 200 px; a steel ball of 100 г has r = 14,5 мм, of 200 г 18,3 мм,
+ * of 300 г 20,9 мм). Time is real unless «Замедленно» (4 times slower) is on. Momentum arrows under the balls go along
+ * the velocity (tangent to the arc), 320 px per 1 кг·м/с.
+ * Controls: «Отвести» 1, 2 or 3 balls (33,2°) and «Отпустить», or drag a ball sideways (up to 33,2°) and let it go;
+ * «Пауза» / «Продолжить», «Сначала». Mode «Разные массы»: the mass of each ball is tapped through 100 → 200 → 300 г.
+ * The table shows the first hit after the balls were let go: momentum projections on x (to the right), before and after.
+ */
+import ImpPicStyles from './ImpPicStyles.astro';
+const presets = [
+	{ label: 'Тяжёлый налетает на лёгкие', m: [0.3, 0.1, 0.1, 0.1, 0.1] },
+	{ label: 'Лёгкий налетает на тяжёлый', m: [0.1, 0.1, 0.1, 0.1, 0.3] },
+];
+---
+
+<ImpPicStyles />
+
+<figure class="imp-nc not-content" data-imp-nc>
+	<div class="imp-nc__modes" role="radiogroup" aria-label="Какие шарики">
+		<button type="button" role="radio" aria-checked="true" data-mode="equal">Одинаковые шарики</button>
+		<button type="button" role="radio" aria-checked="false" data-mode="mixed">Разные массы</button>
+	</div>
+	<p class="imp-nc__note" data-note></p>
+
+	<div class="imp-nc__masses" data-masses hidden>
+		<div class="imp-nc__mass-row">
+			<span class="imp-nc__label">Массы шариков:</span>
+			{
+				[0, 1, 2, 3, 4].map((i) => (
+					<button type="button" class="imp-nc__mass" data-mass={i} aria-label={`Масса шарика ${i + 1}`}>
+						<span class="imp-nc__mass-n">{i + 1}</span>
+						<span data-mass-v />
+					</button>
+				))
+			}
+		</div>
+		<div class="imp-nc__presets">
+			<span class="imp-nc__label">Готовые опыты:</span>
+			{
+				presets.map((p) => (
+					<button type="button" class="imp-nc__chip" data-preset={JSON.stringify(p.m)}>
+						{p.label}
+					</button>
+				))
+			}
+		</div>
+	</div>
+
+	<svg class="imp-nc__scene" data-scene viewBox="0 0 640 304" role="img" aria-label="Колыбель Ньютона: пять стальных шариков на нитях и стрелки их импульсов"></svg>
+	<span class="imp-nc__slowmo" data-slowmo hidden>Замедлено в 4 раза</span>
+
+	<div class="imp-nc__controls">
+	<div class="imp-nc__buttons">
+		<span class="imp-nc__label">Отвести:</span>
+		<div class="imp-nc__pull" role="group" aria-label="Сколько шариков отвести">
+			<button type="button" class="imp-nc__chip" data-pull="1">1 шарик</button>
+			<button type="button" class="imp-nc__chip" data-pull="2">2 шарика</button>
+			<button type="button" class="imp-nc__chip" data-pull="3">3 шарика</button>
+		</div>
+	</div>
+	<div class="imp-nc__buttons">
+		<button type="button" class="imp-nc__btn imp-nc__btn--primary" data-go disabled>Отпустить</button>
+		<button type="button" class="imp-nc__btn" data-pause disabled>Пауза</button>
+		<button type="button" class="imp-nc__btn" data-reset>Сначала</button>
+		<label class="imp-nc__check"><input type="checkbox" data-slow /> <span>Замедленно</span></label>
+	</div>
+	</div>
+
+	<div class="imp-nc__table-box">
+		<p class="imp-nc__table-title">Первый удар после того, как шарики отпустили</p>
+		<table class="imp-nc__table" data-table>
+			<thead>
+				<tr>
+					<th>Шарик</th>
+					<th>1</th>
+					<th>2</th>
+					<th>3</th>
+					<th>4</th>
+					<th>5</th>
+					<th>Сумма</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<th><i>m</i>, г</th>
+					{[0, 1, 2, 3, 4].map((i) => <td data-c={`m${i}`} />)}
+					<td>—</td>
+				</tr>
+				<tr>
+					<th><i>p<sub>x</sub></i> до удара</th>
+					{[0, 1, 2, 3, 4].map((i) => <td data-c={`b${i}`} />)}
+					<td class="imp-nc__sum" data-c="bs"></td>
+				</tr>
+				<tr>
+					<th><i>p<sub>x</sub></i> после удара</th>
+					{[0, 1, 2, 3, 4].map((i) => <td data-c={`a${i}`} />)}
+					<td class="imp-nc__sum" data-c="as"></td>
+				</tr>
+			</tbody>
+		</table>
+		<p class="imp-nc__units">Импульсы — проекции на ось <i>x</i>, направленную вправо, в кг·м/с.</p>
+		<p class="imp-nc__res" data-res aria-live="polite"></p>
+	</div>
+
+	<figcaption class="imp-nc__legend">
+		<span class="imp-nc__key"></span>импульсы шариков <i>p</i> = <i>mυ</i>, все в одном масштабе. Нити длиной 20&nbsp;см,
+		шарики стальные; масштаб рисунка один: 1&nbsp;мм&nbsp;=&nbsp;1&nbsp;пиксель. Трения и сопротивления воздуха нет,
+		поэтому шарики качаются без конца; у настоящей колыбели размах понемногу уменьшается.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.imp-nc {
+		--nc-ball: var(--sl-color-gray-5);
+		--nc-ball-edge: var(--sl-color-gray-3);
+		--nc-frame: var(--sl-color-gray-4);
+		position: relative;
+		margin-block: 2rem;
+		padding: 1rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 1rem;
+		background: var(--ig-surface);
+		color: var(--sl-color-text);
+	}
+	:root[data-theme='light'] .imp-nc {
+		--nc-ball: var(--sl-color-gray-5);
+		--nc-ball-edge: var(--sl-color-gray-3);
+		--nc-frame: var(--sl-color-gray-4);
+	}
+	.imp-nc i {
+		font-family: var(--ig-font-math);
+	}
+	.imp-nc__modes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		border-radius: 999px;
+		background: var(--sl-color-gray-6);
+		width: fit-content;
+		max-width: 100%;
+	}
+	.imp-nc__modes button {
+		margin: 0;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		padding: 0.4rem 0.95rem;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	.imp-nc__modes button[aria-checked='true'] {
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+	}
+	.imp-nc button:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.imp-nc__note {
+		margin: 0.6rem 0 0.25rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.imp-nc__masses[hidden] {
+		display: none;
+	}
+	.imp-nc__mass-row,
+	.imp-nc__presets,
+	.imp-nc__buttons {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.5rem;
+		margin-top: 0.5rem;
+	}
+	.imp-nc__pull {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.imp-nc__label {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+	.imp-nc__mass {
+		margin: 0;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-variant-numeric: tabular-nums;
+		padding: 0.3rem 0.65rem;
+		border-radius: 0.6rem;
+		border: 1px solid var(--sl-color-gray-4);
+		background: var(--sl-color-gray-6);
+		color: var(--sl-color-white);
+		cursor: pointer;
+	}
+	.imp-nc__mass-n {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+	.imp-nc__mass:hover,
+	.imp-nc__chip:hover,
+	.imp-nc__btn:not(:disabled):hover {
+		border-color: var(--sl-color-accent);
+	}
+	.imp-nc__chip {
+		margin: 0;
+		font: inherit;
+		font-size: var(--sl-text-xs);
+		padding: 0.3rem 0.7rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-5);
+		background: var(--sl-color-gray-6);
+		color: var(--sl-color-gray-1);
+		cursor: pointer;
+	}
+	.imp-nc__chip[aria-pressed='true'] {
+		border-color: var(--sl-color-accent);
+		color: var(--sl-color-white);
+	}
+	.imp-nc__scene {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-top: 0.5rem;
+		border-radius: 0.6rem;
+		background: var(--sl-color-bg);
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.imp-nc__slowmo {
+		position: absolute;
+		right: 1.5rem;
+		margin-top: -2.2rem;
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-xs);
+		font-weight: 600;
+		color: var(--sl-color-black);
+		background: var(--sl-color-accent);
+	}
+	.imp-nc__slowmo[hidden] {
+		display: none;
+	}
+	.imp-nc__btn {
+		margin: 0;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		padding: 0.5rem 1.2rem;
+		border-radius: 999px;
+		border: 1px solid var(--sl-color-gray-4);
+		background: transparent;
+		color: var(--sl-color-white);
+		cursor: pointer;
+	}
+	.imp-nc__btn--primary {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+	}
+	.imp-nc__btn:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	.imp-nc__check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	.imp-nc .frame {
+		fill: var(--nc-frame);
+	}
+	.imp-nc .pivot {
+		fill: var(--sl-color-gray-2);
+	}
+	.imp-nc .thread {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+	}
+	.imp-nc .ball {
+		fill: var(--nc-ball);
+		stroke: var(--nc-ball-edge);
+		stroke-width: 1.5;
+	}
+	.imp-nc .num {
+		font-family: var(--__sl-font);
+		font-size: 22px;
+		font-weight: 600;
+		fill: var(--sl-color-white);
+		pointer-events: none;
+	}
+	.imp-nc .parrow {
+		fill: var(--imp-p);
+		stroke: var(--sl-color-bg);
+		stroke-width: 1;
+		paint-order: stroke;
+	}
+	.imp-nc .hit {
+		fill: transparent;
+		cursor: grab;
+		touch-action: none;
+	}
+	.imp-nc__table-box {
+		margin-top: 0.75rem;
+		overflow-x: auto;
+	}
+	.imp-nc__table-title {
+		margin: 0 0 0.3rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+	}
+	.imp-nc__table {
+		width: 100%;
+		margin: 0;
+		border-collapse: collapse;
+		font-size: 0.85rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.imp-nc__table th,
+	.imp-nc__table td {
+		padding: 0.25rem 0.3rem;
+		border: 1px solid var(--sl-color-gray-5);
+		text-align: center;
+		white-space: nowrap;
+	}
+	.imp-nc__table tbody th {
+		text-align: left;
+		font-weight: 500;
+		color: var(--sl-color-gray-2);
+		white-space: normal;
+	}
+	.imp-nc__table thead th {
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+	}
+	.imp-nc__sum {
+		font-weight: 700;
+		color: var(--sl-color-white);
+	}
+	.imp-nc__units {
+		margin: 0.3rem 0 0;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+	.imp-nc__res {
+		margin: 0.4rem 0 0;
+		min-height: 2.8em;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.imp-nc__legend {
+		margin-top: 0.6rem;
+		font-size: var(--sl-text-xs);
+		line-height: 1.6;
+		color: var(--sl-color-gray-3);
+	}
+	.imp-nc__key {
+		display: inline-block;
+		width: 1.1rem;
+		height: 4px;
+		margin: 0 0.35rem 0.2rem 0;
+		vertical-align: middle;
+		border-radius: 2px;
+		background: var(--imp-p);
+	}
+	@media (max-width: 40rem) {
+		.imp-nc {
+			padding: 0.75rem;
+		}
+		.imp-nc__modes button {
+			padding: 0.35rem 0.7rem;
+		}
+		.imp-nc__table th,
+		.imp-nc__table td {
+			padding: 0.2rem 0.15rem;
+		}
+		.imp-nc__slowmo {
+			right: 1.1rem;
+		}
+	}
+</style>
+
+<script>
+	import { loop } from '@components/ch/g7/kit';
+	import { svg, attrs, fmt } from './util';
+	import { arrowPath } from './collision2d';
+
+	const N = 5;
+	const G = 9.8; // м/с²
+	const L = 0.2; // м, thread to the ball's centre
+	const RHO = 7850; // кг/м³, steel
+	const GAP = 2e-5; // м between hanging neighbours
+	const STEP = 5e-4; // с, integration step
+	const PX = 1000; // px per metre
+	const W = 640;
+	const H = 304;
+	const Y0 = 34; // the pivots
+	const PULL = Math.acos(1 - (0.8 * 0.8) / (2 * G * L)); // 33,2°: a released ball meets the row at 0,8 м/с
+	const KP = 320; // px per кг·м/с
+	const M0 = [0.1, 0.1, 0.1, 0.1, 0.1];
+	const MIXED0 = [0.3, 0.1, 0.1, 0.1, 0.1];
+	const NOTES = {
+		equal: 'Шарики одинаковые, по 100 г. Отведите один, два или три шарика кнопками и нажмите «Отпустить» — или потяните крайний шарик в сторону мышью или пальцем и отпустите.',
+		mixed: 'Нажмите на массу шарика, чтобы поменять её: 100, 200 или 300 г. Шарики из одной стали, поэтому тяжёлые крупнее. Отведите шарики кнопками или потяните мышью или пальцем.',
+	};
+	const radius = (m: number) => Math.cbrt((3 * m) / (4 * Math.PI * RHO));
+	const word = (k: number) => (k === 1 ? 'шарик' : 'шарика');
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-imp-nc]')) {
+		const q = <T extends Element>(sel: string) => root.querySelector<T>(sel)!;
+		const scene = q<SVGSVGElement>('[data-scene]');
+		const btnGo = q<HTMLButtonElement>('[data-go]');
+		const btnPause = q<HTMLButtonElement>('[data-pause]');
+		const slowBox = q<HTMLInputElement>('[data-slow]');
+		const slowTag = q<HTMLElement>('[data-slowmo]');
+		const res = q<HTMLElement>('[data-res]');
+		const cell = (k: string) => q<HTMLElement>(`[data-c="${k}"]`);
+		const pullBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-pull]')];
+
+		let mode: 'equal' | 'mixed' = 'equal';
+		let masses = M0.slice();
+		let rad: number[] = [];
+		let pivX: number[] = []; // m, from the chain's centre
+		const s = new Array(N).fill(0); // arc coordinates, m
+		const v = new Array(N).fill(0); // m/s along the arc
+		let state: 'rest' | 'pulled' | 'run' = 'rest';
+		let paused = false;
+		let t = 0;
+		let lastEv = -1;
+		let rec = false;
+		let hit: { before: number[]; after: number[] } | null = null;
+
+		// ---------- drawing ----------
+		const gFrame = svg('g', {}, scene);
+		const gThreads = svg('g', {}, scene);
+		const gBalls = svg('g', {}, scene);
+		const gArrows = svg('g', {}, scene);
+		const gHits = svg('g', {}, scene);
+		svg('rect', { class: 'frame', x: 12, y: Y0 - 9, width: W - 24, height: 7, rx: 3 }, gFrame);
+		svg('rect', { class: 'frame', x: 14, y: Y0 - 9, width: 6, height: H - Y0, rx: 2 }, gFrame);
+		svg('rect', { class: 'frame', x: W - 20, y: Y0 - 9, width: 6, height: H - Y0, rx: 2 }, gFrame);
+		svg('rect', { class: 'frame', x: 4, y: H - 16, width: W - 8, height: 10, rx: 4 }, gFrame);
+		const pivDots = [...Array(N)].map(() => svg('circle', { class: 'pivot', r: 2.6, cy: Y0 }, gFrame));
+		const threads = [...Array(N)].map(() => svg('line', { class: 'thread' }, gThreads));
+		const balls = [...Array(N)].map(() => svg('circle', { class: 'ball' }, gBalls));
+		const nums = [...Array(N)].map((_, i) => {
+			const e = svg('text', { class: 'num', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, gBalls);
+			e.textContent = String(i + 1);
+			return e;
+		});
+		const arrows = [...Array(N)].map(() => svg('path', { class: 'parrow' }, gArrows));
+		const hits = [...Array(N)].map((_, i) => {
+			const e = svg('circle', { class: 'hit', 'data-ball': i }, gHits);
+			return e;
+		});
+
+		const px = (xm: number) => W / 2 + xm * PX;
+		function layout() {
+			rad = masses.map(radius);
+			const x = [0];
+			for (let i = 1; i < N; i++) x.push(x[i - 1] + rad[i - 1] + rad[i] + GAP);
+			const mid = (x[0] + x[N - 1]) / 2;
+			pivX = x.map((a) => a - mid);
+			for (let i = 0; i < N; i++) attrs(pivDots[i], { cx: px(pivX[i]) });
+			root.querySelectorAll<HTMLElement>('[data-mass]').forEach((b) => {
+				const i = Number(b.dataset.mass);
+				b.querySelector<HTMLElement>('[data-mass-v]')!.textContent = `${Math.round(masses[i] * 1000)} г`;
+			});
+			for (let i = 0; i < N; i++) cell(`m${i}`).textContent = String(Math.round(masses[i] * 1000));
+		}
+		function centre(i: number) {
+			const f = s[i] / L;
+			return { x: px(pivX[i] + L * Math.sin(f)), y: Y0 + L * Math.cos(f) * PX, f };
+		}
+		function draw() {
+			for (let i = 0; i < N; i++) {
+				const c = centre(i);
+				const r = rad[i] * PX;
+				attrs(threads[i], { x1: px(pivX[i]), y1: Y0, x2: c.x, y2: c.y });
+				attrs(balls[i], { cx: c.x, cy: c.y, r });
+				attrs(nums[i], { x: c.x, y: c.y + 1 });
+				attrs(hits[i], { cx: c.x, cy: c.y, r: r + 8 });
+				const p = masses[i] * v[i];
+				const len = Math.abs(p) * KP;
+				if (len < 3) {
+					arrows[i].setAttribute('d', '');
+					continue;
+				}
+				const rx = Math.sin(c.f);
+				const ry = Math.cos(c.f);
+				const x0 = c.x + (r + 9) * rx;
+				const y0 = c.y + (r + 9) * ry;
+				const sg = Math.sign(p);
+				arrows[i].setAttribute('d', arrowPath(x0, y0, x0 + sg * len * ry, y0 - sg * len * rx, 3.6, 10, 10));
+			}
+		}
+
+		// ---------- physics ----------
+		const acc = (i: number) => -G * Math.sin(s[i] / L);
+		function collide(k: number) {
+			if (rec && !hit) hit = { before: v.slice(), after: [] };
+			const m1 = masses[k];
+			const m2 = masses[k + 1];
+			const a = v[k];
+			const b = v[k + 1];
+			v[k] = ((m1 - m2) * a + 2 * m2 * b) / (m1 + m2);
+			v[k + 1] = ((m2 - m1) * b + 2 * m1 * a) / (m1 + m2);
+			lastEv = t;
+			if (rec && hit) hit.after = v.slice();
+		}
+		function substep(h: number) {
+			for (let i = 0; i < N; i++) v[i] += (acc(i) * h) / 2;
+			let rem = h;
+			for (let guard = 0; guard < 400; guard++) {
+				let tc = Infinity;
+				let k = -1;
+				for (let i = 0; i < N - 1; i++) {
+					const rel = v[i] - v[i + 1];
+					if (rel <= 1e-12) continue;
+					const c = Math.max(GAP + s[i + 1] - s[i], 0) / rel;
+					if (c < tc) {
+						tc = c;
+						k = i;
+					}
+				}
+				if (k < 0 || tc > rem) break;
+				for (let j = 0; j < N; j++) s[j] += v[j] * tc;
+				rem -= tc;
+				t += tc;
+				collide(k);
+			}
+			for (let j = 0; j < N; j++) s[j] += v[j] * rem;
+			t += rem;
+			for (let i = 0; i < N; i++) v[i] += (acc(i) * h) / 2;
+		}
+		function advance(dt: number) {
+			const n = Math.max(1, Math.ceil(dt / STEP));
+			for (let j = 0; j < n; j++) substep(dt / n);
+			if (rec && hit && t - lastEv > 0.02) {
+				rec = false;
+				showHit();
+			}
+		}
+
+		// ---------- readings ----------
+		const f3 = (x: number) => fmt(x, 3);
+		/** Rounds to 0,001 so that the rounded values add up to the rounded sum (the largest rounding errors give way). */
+		function fit(a: number[]): number[] {
+			const r = a.map((x) => Math.round(x * 1000));
+			let d = Math.round(a.reduce((x, y) => x + y, 0) * 1000) - r.reduce((x, y) => x + y, 0);
+			const order = a.map((x, i) => ({ i, e: x * 1000 - r[i] })).sort((p, q) => (d > 0 ? q.e - p.e : p.e - q.e));
+			for (let j = 0; d !== 0 && j < order.length; j++) {
+				const k = order[j].i;
+				r[k] += Math.sign(d);
+				d -= Math.sign(d);
+			}
+			return r.map((x) => x / 1000);
+		}
+		function clearHit() {
+			for (let i = 0; i < N; i++) {
+				cell(`b${i}`).textContent = '—';
+				cell(`a${i}`).textContent = '—';
+			}
+			cell('bs').textContent = '—';
+			cell('as').textContent = '—';
+			res.textContent = '';
+		}
+		function showHit() {
+			if (!hit) return;
+			const pb = hit.before.map((x, i) => masses[i] * x);
+			const pa = hit.after.map((x, i) => masses[i] * x);
+			const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+			const rb = fit(pb);
+			const ra = fit(pa);
+			for (let i = 0; i < N; i++) {
+				cell(`b${i}`).textContent = f3(rb[i]);
+				cell(`a${i}`).textContent = f3(ra[i]);
+			}
+			cell('bs').textContent = f3(sum(pb));
+			cell('as').textContent = f3(sum(pa));
+			const ek = (u: number[]) => sum(u.map((x, i) => (masses[i] * x * x) / 2));
+			const vin = Math.max(...hit.before.map(Math.abs));
+			const out = hit.after
+				.map((x, i) => ({ x, i }))
+				.filter((o) => Math.abs(o.x) >= 0.005)
+				.map((o) => `шарик\u00a0${o.i + 1} — ${fmt(Math.abs(o.x), 2)}\u00a0м/с ${o.x > 0 ? 'вправо' : 'влево'}`);
+			res.textContent =
+				`Скорость перед ударом — ${fmt(vin, 2)}\u00a0м/с. После удара: ${out.join(', ')}. ` +
+				`Кинетическая энергия шариков: до удара ${fmt(ek(hit.before), 3)}\u00a0Дж, после удара ${fmt(ek(hit.after), 3)}\u00a0Дж.`;
+		}
+
+		// ---------- states ----------
+		let wake = () => {};
+		function sync() {
+			btnGo.disabled = state !== 'pulled';
+			btnPause.disabled = state !== 'run';
+			btnPause.textContent = paused ? 'Продолжить' : 'Пауза';
+			slowTag.hidden = !(slowBox.checked && state === 'run');
+		}
+		function toRest() {
+			s.fill(0);
+			v.fill(0);
+			state = 'rest';
+			paused = false;
+			rec = false;
+			hit = null;
+			for (const b of pullBtns) b.setAttribute('aria-pressed', 'false');
+			clearHit();
+			draw();
+			sync();
+		}
+		function pullGroup(from: number, to: number, f: number) {
+			s.fill(0);
+			v.fill(0);
+			for (let i = from; i <= to; i++) s[i] = f * L;
+			state = 'pulled';
+			paused = false;
+			rec = false;
+			hit = null;
+			clearHit();
+			draw();
+			sync();
+		}
+		function release() {
+			if (state !== 'pulled') return;
+			state = 'run';
+			paused = false;
+			rec = true;
+			hit = null;
+			lastEv = -1;
+			sync();
+			wake();
+		}
+		function setMode(m: 'equal' | 'mixed') {
+			mode = m;
+			root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === m)));
+			q<HTMLElement>('[data-masses]').hidden = m !== 'mixed';
+			q<HTMLElement>('[data-note]').textContent = NOTES[m];
+			masses = (m === 'equal' ? M0 : MIXED0).slice();
+			layout();
+			toRest();
+		}
+
+		root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
+			b.addEventListener('click', () => setMode(b.dataset.mode as 'equal' | 'mixed')),
+		);
+		root.querySelectorAll<HTMLButtonElement>('[data-mass]').forEach((b) =>
+			b.addEventListener('click', () => {
+				const i = Number(b.dataset.mass);
+				masses[i] = masses[i] >= 0.29 ? 0.1 : Math.round((masses[i] + 0.1) * 10) / 10;
+				layout();
+				toRest();
+			}),
+		);
+		root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) =>
+			b.addEventListener('click', () => {
+				masses = JSON.parse(b.dataset.preset!);
+				layout();
+				toRest();
+				pullGroup(0, 0, -PULL);
+				pullBtns.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.pull === '1')));
+			}),
+		);
+		for (const b of pullBtns)
+			b.addEventListener('click', () => {
+				const k = Number(b.dataset.pull);
+				pullGroup(0, k - 1, -PULL);
+				for (const o of pullBtns) o.setAttribute('aria-pressed', String(o === b));
+			});
+		btnGo.addEventListener('click', release);
+		btnPause.addEventListener('click', () => {
+			if (state !== 'run') return;
+			paused = !paused;
+			sync();
+			if (!paused) wake();
+		});
+		q<HTMLButtonElement>('[data-reset]').addEventListener('click', toRest);
+		slowBox.addEventListener('change', sync);
+
+		// ---------- dragging a ball ----------
+		let drag: { i: number; side: 'L' | 'R' | null; f: number } | null = null;
+		const point = (e: PointerEvent) => {
+			const pt = scene.createSVGPoint();
+			pt.x = e.clientX;
+			pt.y = e.clientY;
+			const p = pt.matrixTransform(scene.getScreenCTM()!.inverse());
+			return { x: p.x, y: p.y };
+		};
+		hits.forEach((h, i) => {
+			h.addEventListener('pointerdown', (ev) => {
+				const e = ev as PointerEvent;
+				toRest();
+				drag = { i, side: null, f: 0 };
+				(h as Element).setPointerCapture(e.pointerId);
+				e.preventDefault();
+			});
+			h.addEventListener('pointermove', (ev) => {
+				if (!drag) return;
+				const p = point(ev as PointerEvent);
+				const rest = px(pivX[drag.i]);
+				if (!drag.side) {
+					if (Math.abs(p.x - rest) < 4) return;
+					drag.side = p.x < rest ? 'L' : 'R';
+				}
+				const j = drag.side === 'L' ? Math.min(drag.i, N - 2) : Math.max(drag.i, 1);
+				let f = Math.atan2(p.x - px(pivX[j]), Math.max(p.y - Y0, 1));
+				f = drag.side === 'L' ? Math.max(-PULL, Math.min(0, f)) : Math.min(PULL, Math.max(0, f));
+				drag.f = f;
+				if (drag.side === 'L') pullGroup(0, j, f);
+				else pullGroup(j, N - 1, f);
+			});
+			const end = () => {
+				if (!drag) return;
+				const big = Math.abs(drag.f) > (2 * Math.PI) / 180;
+				drag = null;
+				if (big) release();
+				else toRest();
+			};
+			h.addEventListener('pointerup', end);
+			h.addEventListener('pointercancel', end);
+		});
+
+		wake = loop(root, (dt) => {
+			if (state !== 'run' || paused) return false;
+			advance(dt * (slowBox.checked ? 0.25 : 1));
+			draw();
+			return true;
+		});
+
+		(root as any).igCradle = {
+			get: () => ({ mode, masses: masses.slice(), s: s.slice(), v: v.slice(), state, paused, t, hit }),
+			advance: (dt: number) => {
+				advance(dt);
+				draw();
+			},
+		};
+
+		setMode('equal');
+	}
+</script>
