@@ -1,0 +1,204 @@
+---
+/**
+ * «Однородное и неоднородное поле» (picture, two panels; Irina, 5 Dec 2026: «привести пример с картинками»).
+ * 1) Two large parallel plates seen edge-on, +σ and −σ, 80 px apart; they go on beyond the panel (450 px long, from
+ *    y = −150 to 300): each plate is 91 charged threads across the picture (a field ∝ 1/r of each, as in the model of
+ *    the lines). 7 lines leave the inner face of «+», 16 px apart, traced along the computed field (Runge — Kutta,
+ *    1,5 px steps): straight, parallel, evenly spaced. Gold arrows E⃗ at three points, their lengths from the computed
+ *    field (26 px in the middle; the three differ by less than 0,1 px and turn by less than 0,3°).
+ * 2) A point charge +q with 12 radial lines; gold arrows E⃗ at r = 28, 42 and 62 px along three lines, lengths
+ *    ∝ 1/r² (36 · (28/r)² px: 36, 16 and 7,3 px): the field differs in magnitude and in direction.
+ * Static picture, no script. Colors: «+» red, «−» blue, lines gray, E⃗ gold.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+
+type P = { x: number; y: number };
+const W = 200;
+const H = 150;
+const f1 = (v: number) => v.toFixed(1);
+
+// 1) the plates at x = 60 (+) and x = 140 (−), y = 20 … 130
+const threads: { x: number; y: number; q: number }[] = [];
+for (let i = 0; i <= 90; i++) {
+	const y = -150 + (450 * i) / 90;
+	threads.push({ x: 60, y, q: 1 }, { x: 140, y, q: -1 });
+}
+const field = (p: P): P => {
+	let ex = 0;
+	let ey = 0;
+	for (const s of threads) {
+		const dx = p.x - s.x;
+		const dy = p.y - s.y;
+		const r2 = dx * dx + dy * dy + 1e-9;
+		ex += (s.q * dx) / r2;
+		ey += (s.q * dy) / r2;
+	}
+	return { x: ex, y: ey };
+};
+const dir = (p: P): P => {
+	const e = field(p);
+	const n = Math.hypot(e.x, e.y) || 1;
+	return { x: e.x / n, y: e.y / n };
+};
+const trace = (start: P): P[] => {
+	const pts = [start];
+	let p = start;
+	const h = 1.5;
+	for (let i = 0; i < 400; i++) {
+		const k1 = dir(p);
+		const k2 = dir({ x: p.x + (h / 2) * k1.x, y: p.y + (h / 2) * k1.y });
+		const k3 = dir({ x: p.x + (h / 2) * k2.x, y: p.y + (h / 2) * k2.y });
+		const k4 = dir({ x: p.x + h * k3.x, y: p.y + h * k3.y });
+		p = { x: p.x + (h / 6) * (k1.x + 2 * k2.x + 2 * k3.x + k4.x), y: p.y + (h / 6) * (k1.y + 2 * k2.y + 2 * k3.y + k4.y) };
+		pts.push(p);
+		if (p.x >= 137) break;
+	}
+	return pts;
+};
+const path = (pts: P[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${f1(p.x)} ${f1(p.y)}`).join(' ');
+const linesU = Array.from({ length: 7 }, (_, k) => trace({ x: 62.5, y: 27 + 16 * k }));
+const E0 = Math.hypot(field({ x: 100, y: 75 }).x, field({ x: 100, y: 75 }).y);
+const arrowAt = (p: P, e: P, L: number) => {
+	const n = Math.hypot(e.x, e.y);
+	const ux = e.x / n;
+	const uy = e.y / n;
+	const end = { x: p.x + ux * L, y: p.y + uy * L };
+	const hd = Math.min(7, L * 0.7);
+	const bx = end.x - ux * hd;
+	const by = end.y - uy * hd;
+	const w = hd * 0.5;
+	return {
+		p,
+		line: `M${f1(p.x)} ${f1(p.y)} L${f1(bx)} ${f1(by)}`,
+		head: `M${f1(end.x)} ${f1(end.y)} L${f1(bx - uy * w)} ${f1(by + ux * w)} L${f1(bx + uy * w)} ${f1(by - ux * w)} Z`,
+	};
+};
+const arrU = [
+	{ x: 74, y: 43 },
+	{ x: 87, y: 75 },
+	{ x: 100, y: 107 },
+].map((p) => {
+	const e = field(p);
+	return arrowAt(p, e, (26 * Math.hypot(e.x, e.y)) / E0);
+});
+// a small arrowhead on a line, at its fraction `at`
+const tip = (pts: P[], at: number) => {
+	const i = Math.max(1, Math.min(pts.length - 2, Math.floor(pts.length * at)));
+	const a = pts[i];
+	const b = pts[i + 1];
+	const n = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+	const ux = (b.x - a.x) / n;
+	const uy = (b.y - a.y) / n;
+	return `M${f1(a.x + ux * 3)} ${f1(a.y + uy * 3)} L${f1(a.x - ux * 3 - uy * 3)} ${f1(a.y - uy * 3 + ux * 3)} L${f1(a.x - ux * 3 + uy * 3)} ${f1(a.y - uy * 3 - ux * 3)} Z`;
+};
+
+// 2) the point charge at (100, 75)
+const QX = 100;
+const QY = 75;
+const rays = Array.from({ length: 12 }, (_, k) => {
+	const a = (k * Math.PI) / 6;
+	return { a, x1: QX + 11 * Math.cos(a), y1: QY + 11 * Math.sin(a), x2: QX + 140 * Math.cos(a), y2: QY + 140 * Math.sin(a) };
+});
+const arrN = [
+	{ a: -Math.PI / 3, r: 28 },
+	{ a: Math.PI / 6, r: 42 },
+	{ a: (5 * Math.PI) / 6, r: 62 },
+].map(({ a, r }) => arrowAt({ x: QX + r * Math.cos(a), y: QY + r * Math.sin(a) }, { x: Math.cos(a), y: Math.sin(a) }, 36 * (28 / r) ** 2));
+// arrowheads of the rays at r = 84 px (inside the panel), on the rays without a gold arrow nearby
+const rayTips = rays.map((r) => {
+	const d = 84;
+	const ux = Math.cos(r.a);
+	const uy = Math.sin(r.a);
+	const x = QX + d * ux;
+	const y = QY + d * uy;
+	return x > 4 && x < W - 4 && y > 4 && y < H - 4 ? `M${f1(x + ux * 3)} ${f1(y + uy * 3)} L${f1(x - ux * 3 - uy * 3)} ${f1(y - uy * 3 + ux * 3)} L${f1(x - ux * 3 + uy * 3)} ${f1(y - uy * 3 - ux * 3)} Z` : '';
+});
+---
+
+<G7Styles />
+<figure class="g7 g7--pic up not-content" data-up>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg" viewBox={`0 0 ${W} ${H + 22}`} role="img" aria-label="Однородное поле между двумя большими параллельными пластинами: линии параллельны и идут на равных расстояниях, стрелки напряжённости в трёх точках одинаковы">
+			{linesU.map((l) => <path class="up__line" d={path(l)} />)}
+			{linesU.map((l) => <path class="up__tip" d={tip(l, 0.82)} />)}
+			<rect class="up__plate is-plus" x="55" y="0" width="5" height={H} />
+			<rect class="up__plate is-minus" x="140" y="0" width="5" height={H} />
+			{[0, 1, 2, 3, 4, 5, 6].map((i) => (
+				<>
+					<path class="up__sign is-p" d={`M42 ${15 + 20 * i} h6 M45 ${12 + 20 * i} v6`} />
+					<path class="up__sign is-m" d={`M152 ${15 + 20 * i} h6`} />
+				</>
+			))}
+			{arrU.map((a) => (
+				<>
+					<path class="arrow arrow--gold" d={a.line} style="stroke-width:2.4" />
+					<path class="head--gold" d={a.head} />
+					<circle class="up__pt" cx={a.p.x} cy={a.p.y} r="2.4" />
+				</>
+			))}
+			<text class="t-title" x={W / 2} y={H + 16} text-anchor="middle">Однородное поле</text>
+		</svg>
+		<svg class="g7__svg" viewBox={`0 0 ${W} ${H + 22}`} role="img" aria-label="Неоднородное поле точечного заряда: линии расходятся, стрелки напряжённости в трёх точках разные по длине и по направлению">
+			<clipPath id="up-clip">
+				<rect x="0" y="0" width={W} height={H} />
+			</clipPath>
+			<g clip-path="url(#up-clip)">
+				{rays.map((r) => <line class="up__line" x1={r.x1} y1={r.y1} x2={r.x2} y2={r.y2} />)}
+				{rayTips.map((d) => d && <path class="up__tip" d={d} />)}
+			</g>
+			{arrN.map((a) => (
+				<>
+					<path class="arrow arrow--gold" d={a.line} style="stroke-width:2.4" />
+					<path class="head--gold" d={a.head} />
+					<circle class="up__pt" cx={a.p.x} cy={a.p.y} r="2.4" />
+				</>
+			))}
+			<circle class="up__q is-plus" cx={QX} cy={QY} r="9" />
+			<path class="up__qs" d={`M${QX - 4.5} ${QY} H${QX + 4.5} M${QX} ${QY - 4.5} V${QY + 4.5}`} />
+			<text class="t-title" x={W / 2} y={H + 16} text-anchor="middle">Неоднородное поле</text>
+		</svg>
+	</div>
+	<figcaption class="g7__caption">Золотые стрелки — напряжённость <i>E⃗</i> в трёх точках, в масштабе. Показана середина больших пластин. Между ними стрелки одинаковы, линии параллельны и идут на равных расстояниях. У точечного заряда стрелки разные по длине и по направлению, линии расходятся.</figcaption>
+</figure>
+
+<style is:global>
+	[data-up] .up__line {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.1;
+	}
+	[data-up] .up__tip {
+		fill: var(--sl-color-gray-3);
+	}
+	[data-up] .up__pt {
+		fill: var(--g7-gold);
+	}
+	[data-up] .up__plate,
+	[data-up] .up__q {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.8;
+	}
+	[data-up] .is-plus {
+		fill: var(--g7-red);
+	}
+	[data-up] .is-minus {
+		fill: var(--g7-blue);
+	}
+	[data-up] .up__sign {
+		fill: none;
+		stroke-width: 1.6;
+		stroke-linecap: round;
+	}
+	[data-up] .up__sign.is-p {
+		stroke: var(--g7-red);
+	}
+	[data-up] .up__sign.is-m {
+		stroke: var(--g7-blue);
+	}
+	[data-up] .up__qs {
+		fill: none;
+		stroke: var(--sl-color-black);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+</style>

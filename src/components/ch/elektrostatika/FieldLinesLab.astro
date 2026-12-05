@@ -1,0 +1,430 @@
+---
+/**
+ * «Линии напряжённости» (model; Irina, 5 Dec 2026: «модель, в которой можно нажимать в разные точки и смотреть, где и
+ * куда и как направлена напряжённость в каждой точке»). It replaces the static picture of three panels.
+ *
+ * Five systems (buttons): one charge +q; +q and −q; +q and +q; +2q and −q; two long parallel plates seen edge-on.
+ * q = 2 нКл, the two charges 8 см apart; scale 20 px per сантиметр (the drawing is 17 × 12 см).
+ * Field in the plane of the drawing, computed (not drawn by hand):
+ *   point charges: E = kq/r², k = 9·10⁹ Н·м²/Кл², i.e. E[кН/Кл] = 90·q[нКл]/r[см]²; the vector sum of all charges;
+ *   plates: each plate (11 см high, 3 см apart) is 37 charged threads across the drawing (long plates, a field ∝ 1/r
+ *   of each thread, the same way as in «Опыт Фарадея»); the charge of the plates is chosen so that the field in the
+ *   middle between them is exactly 10 кН/Кл. Between the plates, within 2,75 см of the middle line, the field is
+ *   9,5–10,1 кН/Кл and turns by less than 3°; outside, 2 см from a plate, it is about 1,5 кН/Кл.
+ * The lines are traced in the browser along the field direction (Runge — Kutta, steps of 0,8–5 px, smaller near the
+ * charges): 16 lines leave each charge q at equal angles, 16 leave +2q, and the number of lines is proportional to the
+ * charge (8 of the 16 lines of +2q end on −q, 8 go away); 9 lines leave the inner face of the + plate, 1 см apart.
+ * A small arrowhead on every line shows its direction.
+ *
+ * A tap (or click, or a drag) at any point: the gold arrow E⃗ of the field at that point, to scale, 4 px per кН/Кл
+ * (an arrow longer than 80 px is cut and its end dashed; the number says how large it is), the field line through that
+ * point traced both ways and highlighted, the value of E in the panel. The three previous points stay dimmed for
+ * comparison («Стереть точки» clears them). Arrow keys move the point by 0,5 см. Points closer than 2 px to the edge of
+ * a charge or inside a plate are ignored. Example: one charge, r = 3 см → 20 кН/Кл; +q and −q, the middle → 22,5 кН/Кл.
+ * Colors: «+» red, «−» blue, lines gray, E⃗ gold, the highlighted line in the color of the text (light on dark). Static, nothing runs by itself.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+---
+
+<G7Styles />
+<figure class="g7 g7--wide flx not-content" data-flx>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 240" role="img" tabindex="0" aria-label="Линии напряжённости выбранной системы зарядов; нажмите в любую точку, чтобы увидеть напряжённость поля в ней" data-svg>
+			<g data-lines></g>
+			<path class="flx__hi" data-hi></path>
+			<g data-bodies></g>
+			<g data-old></g>
+			<path class="arrow arrow--gold" data-el></path>
+			<path class="head--gold" data-eh></path>
+			<circle class="flx__pt" data-pt r="3.2" cx="-20" cy="-20"></circle>
+			<rect data-hit x="0" y="0" width="340" height="240" fill="transparent" class="flx__hit"></rect>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Какие заряды создают поле" data-sys>
+				<button type="button" class="g7__btn" data-s="one" aria-pressed="false">один заряд</button>
+				<button type="button" class="g7__btn" data-s="pm" aria-pressed="true">+<i>q</i> и −<i>q</i></button>
+				<button type="button" class="g7__btn" data-s="pp" aria-pressed="false">+<i>q</i> и +<i>q</i></button>
+				<button type="button" class="g7__btn" data-s="dip" aria-pressed="false">+2<i>q</i> и −<i>q</i></button>
+				<button type="button" class="g7__btn" data-s="pl" aria-pressed="false">пластины</button>
+			</div>
+			<ul class="g7__read" aria-live="polite">
+				<li class="is-warm"><span>напряжённость в точке <i>E</i></span> <b data-e></b></li>
+				<li><span>прежние точки</span> <b data-olds></b></li>
+			</ul>
+			<button type="button" class="g7__btn g7__again" data-clear>Стереть точки</button>
+			<p class="g7__note">Нажмите в любую точку поля или ведите по нему пальцем; стрелки клавиатуры тоже двигают точку.</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Золотая стрелка — напряжённость <i>E⃗</i> в выбранной точке, выделена линия напряжённости, которая через неё проходит. Линии и стрелки построены по настоящему полю зарядов, <i>q</i> = 2&nbsp;нКл, заряды в 8&nbsp;см друг от друга; пластины в 3&nbsp;см друг от друга, поле посередине между ними 10&nbsp;кН/Кл. Стрелки в масштабе; слишком длинная стрелка обрезана, её конец пунктирный.</figcaption>
+</figure>
+
+<style is:global>
+	[data-flx] .g7__read li b[data-olds] {
+		white-space: normal;
+		text-align: right;
+	}
+	[data-flx] .g7__svg {
+		touch-action: none;
+		cursor: crosshair;
+	}
+	[data-flx] .g7__svg:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	[data-flx] .flx__line {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.1;
+	}
+	[data-flx] .flx__tip {
+		fill: var(--sl-color-gray-3);
+	}
+	[data-flx] .flx__hi {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+		opacity: 0.85;
+	}
+	[data-flx] .flx__q {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1;
+	}
+	[data-flx] .is-plus {
+		fill: var(--g7-red);
+	}
+	[data-flx] .is-minus {
+		fill: var(--g7-blue);
+	}
+	[data-flx] .flx__sign {
+		fill: none;
+		stroke: var(--sl-color-black);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	[data-flx] .flx__psign {
+		fill: none;
+		stroke-width: 1.6;
+		stroke-linecap: round;
+	}
+	[data-flx] .flx__psign.is-p {
+		stroke: var(--g7-red);
+	}
+	[data-flx] .flx__psign.is-m {
+		stroke: var(--g7-blue);
+	}
+	[data-flx] .flx__plate {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.8;
+	}
+	[data-flx] .g7__svg .flx__ql {
+		font-family: var(--ig-font-math);
+		font-style: italic;
+		font-size: 11.5px;
+		font-weight: 700;
+		fill: var(--sl-color-black);
+	}
+	[data-flx] .flx__pt {
+		fill: var(--g7-paper);
+		stroke: var(--g7-gold);
+		stroke-width: 1.6;
+	}
+	[data-flx] .flx__old {
+		opacity: 0.4;
+	}
+	[data-flx] .is-cut {
+		stroke-dasharray: 6 3;
+	}
+</style>
+
+<script>
+	import { svgPoint } from '../g7/kit';
+	import { arrow, sig } from './vec';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const W = 340;
+	const H = 240;
+	const CX = 170;
+	const CY = 120;
+	const PX = 20; // px per см
+	const SC = 4; // px per кН/Кл
+	const CUT = 80;
+	type P = { x: number; y: number };
+	// a source: point charge (q in нКл, at x, y in px, drawn with radius rad) or a thread of a plate (c: its weight)
+	type Src = { x: number; y: number; q: number; rad: number; thread?: boolean };
+	type Sys = { srcs: Src[]; starts: { p: P; stopNeg: boolean }[]; plates: boolean };
+
+	const pt = (q: number, i: number, rad: number): Src => ({ x: CX + i * PX, y: CY, q, rad });
+	const ring = (s: Src, n: number) =>
+		Array.from({ length: n }, (_, k) => {
+			const a = Math.PI / n + (2 * Math.PI * k) / n;
+			return { p: { x: s.x + (s.rad + 1.5) * Math.cos(a), y: s.y + (s.rad + 1.5) * Math.sin(a) }, stopNeg: true };
+		});
+	// plates: x = ±1,5 см, from −5,5 to +5,5 см; 37 threads each
+	const PLX = 1.5 * PX;
+	const PLH = 5.5 * PX;
+	const plateSrcs: Src[] = [];
+	for (let i = 0; i <= 36; i++) {
+		const y = CY - PLH + (2 * PLH * i) / 36;
+		plateSrcs.push({ x: CX - PLX, y, q: 1, rad: 0, thread: true }, { x: CX + PLX, y, q: -1, rad: 0, thread: true });
+	}
+	// raw field (arbitrary units for the threads: Σ q/r); normalized below so that the middle is 10 кН/Кл
+	const rawThreads = (p: P) => {
+		let ex = 0;
+		let ey = 0;
+		for (const s of plateSrcs) {
+			const dx = p.x - s.x;
+			const dy = p.y - s.y;
+			const r2 = dx * dx + dy * dy + 1e-9;
+			ex += (s.q * dx) / r2;
+			ey += (s.q * dy) / r2;
+		}
+		return { x: ex, y: ey };
+	};
+	const PLN = 10 / Math.hypot(rawThreads({ x: CX, y: CY }).x, rawThreads({ x: CX, y: CY }).y);
+
+	const S = (() => {
+		const one = [pt(2, 0, 9)];
+		const pm = [pt(2, -4, 9), pt(-2, 4, 9)];
+		const pp = [pt(2, -4, 9), pt(2, 4, 9)];
+		const dip = [pt(4, -4, 12), pt(-2, 4, 10)];
+		const m: Record<string, Sys> = {
+			one: { srcs: one, starts: ring(one[0], 16), plates: false },
+			pm: { srcs: pm, starts: ring(pm[0], 16), plates: false },
+			pp: { srcs: pp, starts: [...ring(pp[0], 16), ...ring(pp[1], 16)], plates: false },
+			dip: { srcs: dip, starts: ring(dip[0], 16), plates: false },
+			pl: {
+				srcs: plateSrcs,
+				starts: Array.from({ length: 9 }, (_, k) => ({ p: { x: CX - PLX + 3, y: CY + (k - 4) * PX }, stopNeg: true })),
+				plates: true,
+			},
+		};
+		return m;
+	})();
+
+	/** The field in кН/Кл at a point in px (screen axes: y down). */
+	const field = (sys: Sys, p: P): P => {
+		if (sys.plates) {
+			const r = rawThreads(p);
+			return { x: r.x * PLN, y: r.y * PLN };
+		}
+		let ex = 0;
+		let ey = 0;
+		for (const s of sys.srcs) {
+			const dx = (p.x - s.x) / PX;
+			const dy = (p.y - s.y) / PX;
+			const r2 = dx * dx + dy * dy + 1e-12;
+			const k = (90 * s.q) / (r2 * Math.sqrt(r2));
+			ex += k * dx;
+			ey += k * dy;
+		}
+		return { x: ex, y: ey };
+	};
+	/** Inside a body (with a margin m, px): the sign of its charge, or 0. The plates are 5 px thick, outside the gap. */
+	const hit = (sys: Sys, p: P, m = 0): number => {
+		if (sys.plates) {
+			if (Math.abs(p.y - CY) > PLH + m) return 0;
+			if (p.x >= CX - PLX - 5 - m && p.x <= CX - PLX + m) return 1;
+			if (p.x >= CX + PLX - m && p.x <= CX + PLX + 5 + m) return -1;
+			return 0;
+		}
+		for (const s of sys.srcs) if (Math.hypot(p.x - s.x, p.y - s.y) < s.rad + m) return Math.sign(s.q);
+		return 0;
+	};
+	const near = (sys: Sys, p: P) => {
+		if (sys.plates) return Math.max(4, Math.abs(Math.abs(p.x - CX) - PLX));
+		let d = 1e9;
+		for (const s of sys.srcs) d = Math.min(d, Math.hypot(p.x - s.x, p.y - s.y));
+		return d;
+	};
+	/** A line from p along the field (dir = 1) or against it (dir = −1), until a body of the other end, far away or E = 0. */
+	const trace = (sys: Sys, p0: P, dir: number): P[] => {
+		const pts = [p0];
+		let p = p0;
+		const d = (q: P) => {
+			const e = field(sys, q);
+			const n = Math.hypot(e.x, e.y);
+			return n < 1e-9 ? null : { x: (dir * e.x) / n, y: (dir * e.y) / n };
+		};
+		for (let i = 0; i < 2500; i++) {
+			const h = Math.min(5, Math.max(0.8, 0.06 * near(sys, p)));
+			const k1 = d(p);
+			if (!k1) break;
+			const k2 = d({ x: p.x + (h / 2) * k1.x, y: p.y + (h / 2) * k1.y });
+			const k3 = k2 && d({ x: p.x + (h / 2) * k2.x, y: p.y + (h / 2) * k2.y });
+			const k4 = k3 && d({ x: p.x + h * k3.x, y: p.y + h * k3.y });
+			if (!k2 || !k3 || !k4) break;
+			const nx = p.x + (h / 6) * (k1.x + 2 * k2.x + 2 * k3.x + k4.x);
+			const ny = p.y + (h / 6) * (k1.y + 2 * k2.y + 2 * k3.y + k4.y);
+			// a turn back means a point where E = 0 (between two equal charges)
+			if ((nx - p.x) * k1.x + (ny - p.y) * k1.y < 0) break;
+			p = { x: nx, y: ny };
+			pts.push(p);
+			// a line ends at the face of a body of the other sign (2,5 px before a plate: its threads lie on its face)
+			const b = hit(sys, p, sys.plates ? 2.5 : 0);
+			if (b && b === -dir) break;
+			if (p.x < -2 * W || p.x > 3 * W || p.y < -2 * H || p.y > 3 * H) break;
+		}
+		return pts;
+	};
+	const pathOf = (pts: P[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+	// an arrowhead on the visible part of a line, at 45 % of it
+	const tipOf = (pts: P[]) => {
+		const vis = pts.map((p, i) => ({ p, i })).filter(({ p }) => p.x > 4 && p.x < W - 4 && p.y > 4 && p.y < H - 4);
+		if (vis.length < 12) return '';
+		const i = Math.min(pts.length - 2, vis[Math.floor(vis.length * 0.45)].i);
+		const a = pts[i];
+		const b = pts[Math.min(pts.length - 1, i + 2)];
+		const n = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+		const ux = (b.x - a.x) / n;
+		const uy = (b.y - a.y) / n;
+		const tx = a.x + ux * 3;
+		const ty = a.y + uy * 3;
+		return `M${tx.toFixed(1)} ${ty.toFixed(1)} L${(tx - ux * 6 - uy * 3).toFixed(1)} ${(ty - uy * 6 + ux * 3).toFixed(1)} L${(tx - ux * 6 + uy * 3).toFixed(1)} ${(ty - uy * 6 - ux * 3).toFixed(1)} Z`;
+	};
+	const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+		const e = document.createElementNS(NS, tag);
+		for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+		if (text) e.textContent = text;
+		return e;
+	};
+	const cache: Record<string, string> = {};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-flx]')) {
+		const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = $<SVGSVGElement>('[data-svg]');
+		const gl = $<SVGGElement>('[data-lines]');
+		const gb = $<SVGGElement>('[data-bodies]');
+		const go = $<SVGGElement>('[data-old]');
+		let key = 'pm';
+		let cur: P | null = { x: CX, y: CY - 2 * PX };
+		let olds: { p: P }[] = [];
+
+		const drawSystem = () => {
+			const sys = S[key];
+			if (!cache[key]) {
+				let s = '';
+				const add = (l: P[]) => {
+					s += `<path class="flx__line" d="${pathOf(l)}"/>`;
+					const t = tipOf(l);
+					if (t) s += `<path class="flx__tip" d="${t}"/>`;
+				};
+				for (const st of sys.starts) {
+					const l = trace(sys, st.p, 1);
+					add(l);
+					// +q and −q: a line that goes too far away to be traced back comes to −q symmetrically (the mirror image
+					// of its first part, reversed), so every line of +q ends on −q in the drawing too
+					if (key === 'pm' && !hit(sys, l[l.length - 1], 1)) add(l.map((p) => ({ x: 2 * CX - p.x, y: p.y })).reverse());
+				}
+				cache[key] = s;
+			}
+			gl.innerHTML = cache[key];
+			gb.innerHTML = '';
+			if (sys.plates) {
+				gb.append(el('rect', { class: 'flx__plate is-plus', x: CX - PLX - 5, y: CY - PLH, width: 5, height: 2 * PLH, rx: 1.5 }));
+				gb.append(el('rect', { class: 'flx__plate is-minus', x: CX + PLX, y: CY - PLH, width: 5, height: 2 * PLH, rx: 1.5 }));
+				for (let i = 0; i < 5; i++) {
+					const y = CY - 3.6 * PX + i * 1.8 * PX;
+					gb.append(el('path', { class: 'flx__psign is-p', d: `M${CX - PLX - 14} ${y} h6 M${CX - PLX - 11} ${y - 3} v6` }));
+					gb.append(el('path', { class: 'flx__psign is-m', d: `M${CX + PLX + 8} ${y} h6` }));
+				}
+			} else {
+				for (const s of sys.srcs) {
+					gb.append(el('circle', { class: `flx__q ${s.q > 0 ? 'is-plus' : 'is-minus'}`, cx: s.x, cy: s.y, r: s.rad }));
+					if (key === 'dip') gb.append(el('text', { class: 'flx__ql', x: s.x, y: s.y + 4, 'text-anchor': 'middle' }, s.q > 0 ? '+2q' : '−q'));
+					else {
+						const h = 4.5;
+						gb.append(el('path', { class: 'flx__sign', d: s.q > 0 ? `M${s.x - h} ${s.y} H${s.x + h} M${s.x} ${s.y - h} V${s.y + h}` : `M${s.x - h} ${s.y} H${s.x + h}` }));
+					}
+				}
+			}
+		};
+
+		const vecPaths = (p: P, e: P) => {
+			const E = Math.hypot(e.x, e.y);
+			const L = E * SC;
+			const k = L > CUT ? CUT / L : 1;
+			return { a: arrow(p.x, p.y, p.x + e.x * SC * k, p.y + e.y * SC * k, 8), cut: L > CUT, E };
+		};
+		const fE = (E: number) => (E < 0.005 ? '0' : sig(E));
+
+		const drawPoint = () => {
+			const sys = S[key];
+			const l = $<SVGPathElement>('[data-el]');
+			const h = $<SVGPathElement>('[data-eh]');
+			const c = $<SVGCircleElement>('[data-pt]');
+			go.innerHTML = '';
+			for (const o of olds) {
+				const v = vecPaths(o.p, field(sys, o.p));
+				const g = el('g', { class: 'flx__old' });
+				g.append(el('path', { class: `arrow arrow--gold${v.cut ? ' is-cut' : ''}`, d: v.a.line }), el('path', { class: 'head--gold', d: v.a.head }), el('circle', { class: 'flx__pt', cx: o.p.x, cy: o.p.y, r: 3 }));
+				go.append(g);
+			}
+			$('[data-olds]').textContent = olds.length ? olds.map((o) => fE(Math.hypot(field(sys, o.p).x, field(sys, o.p).y))).join(' · ') + '\u00a0кН/Кл' : '—';
+			if (!cur) {
+				l.setAttribute('d', '');
+				h.setAttribute('d', '');
+				$('[data-hi]').setAttribute('d', '');
+				c.setAttribute('cx', '-20');
+				$('[data-e]').textContent = '—';
+				return;
+			}
+			const e = field(sys, cur);
+			const v = vecPaths(cur, e);
+			l.setAttribute('d', v.a.line);
+			l.classList.toggle('is-cut', v.cut);
+			h.setAttribute('d', v.a.head);
+			c.setAttribute('cx', cur.x.toFixed(1));
+			c.setAttribute('cy', cur.y.toFixed(1));
+			const back = trace(sys, cur, -1).reverse();
+			const fwd = trace(sys, cur, 1);
+			$('[data-hi]').setAttribute('d', pathOf([...back, ...fwd.slice(1)]));
+			$('[data-e]').textContent = `${fE(v.E)}\u00a0кН/Кл`;
+		};
+
+		const ok = (p: P) => p.x >= 2 && p.x <= W - 2 && p.y >= 2 && p.y <= H - 2 && !hit(S[key], p, 2);
+		const setCur = (p: P, fresh: boolean) => {
+			if (!ok(p)) return;
+			if (fresh && cur) olds = [...olds, { p: cur }].slice(-3);
+			cur = p;
+			drawPoint();
+		};
+		const hitRect = $<SVGRectElement>('[data-hit]');
+		let down = false;
+		hitRect.addEventListener('pointerdown', (ev) => {
+			down = true;
+			hitRect.setPointerCapture(ev.pointerId);
+			setCur(svgPoint(svg, ev), true);
+			ev.preventDefault();
+		});
+		hitRect.addEventListener('pointermove', (ev) => {
+			if (down) setCur(svgPoint(svg, ev), false);
+		});
+		const up = () => (down = false);
+		hitRect.addEventListener('pointerup', up);
+		hitRect.addEventListener('pointercancel', up);
+		svg.addEventListener('keydown', (ev) => {
+			const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+			const m = d[ev.key];
+			if (!m) return;
+			ev.preventDefault();
+			const p = cur ?? { x: CX, y: CY - 2 * PX };
+			setCur({ x: p.x + m[0] * PX * 0.5, y: p.y + m[1] * PX * 0.5 }, false);
+		});
+		for (const b of root.querySelectorAll<HTMLButtonElement>('[data-s]'))
+			b.addEventListener('click', () => {
+				for (const o of root.querySelectorAll<HTMLButtonElement>('[data-s]')) o.setAttribute('aria-pressed', String(o === b));
+				key = b.dataset.s!;
+				olds = olds.filter((o) => ok(o.p));
+				if (cur && !ok(cur)) cur = null;
+				drawSystem();
+				drawPoint();
+			});
+		$('[data-clear]').addEventListener('click', () => {
+			olds = [];
+			drawPoint();
+		});
+		drawSystem();
+		drawPoint();
+	}
+</script>

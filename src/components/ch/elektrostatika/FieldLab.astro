@@ -8,6 +8,12 @@
  * 6 px per кН/Кл. An arrow longer than 120 px is cut, drawn with a dashed end, and the number says how large it is.
  * Examples (both 2 нКл, probe 3 см above the middle, r = 5 см): E₁ = E₂ = 7,2 кН/Кл, E = 8,64 кН/Кл straight up;
  * with q₂ = −2 нКл E = 11,52 кН/Кл along the line from q₁ to q₂.
+ * Buttons put the probe at four places (Irina, 5 Dec 2026: the point may also lie on the line between the charges):
+ * 3 см above the middle, the middle, between the charges 2 см from q₁ (r₁ = 2, r₂ = 6 см: E₁ = 45, E₂ = 5 кН/Кл) and
+ * beyond q₂ on the same line (r₁ = 10, r₂ = 2 см: E₁ = 1,8, E₂ = 45 кН/Кл). An arrow that would leave the drawing is cut
+ * at its edge and dashed, like a long one. On the line through the charges the
+ * three arrows lie on one line, so the thin arrows E⃗₁ and E⃗₂ are drawn shifted 7 px up and down, parallel to it (the
+ * caption says so); the parallelogram is not drawn there.
  */
 import G7Styles from '../g7/G7Styles.astro';
 import VlabStyles from './VlabStyles.astro';
@@ -62,6 +68,13 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 				<output data-o2></output>
 				<input type="range" min="-4" max="4" step="1" value="2" data-q2 aria-label="Заряд q2, нанокулоны" />
 			</label>
+			<div class="g7__row fl__pre" role="group" aria-label="Положение пробного заряда">
+				<span class="g7__label">Пробный заряд:</span>
+				<button type="button" class="g7__btn" data-pre="0,-3">над серединой</button>
+				<button type="button" class="g7__btn" data-pre="0,0">посередине</button>
+				<button type="button" class="g7__btn" data-pre="-2,0">между зарядами</button>
+				<button type="button" class="g7__btn" data-pre="6,0">за зарядом <i>q</i><sub>2</sub></button>
+			</div>
 			<ul class="g7__read" aria-live="polite">
 				<li><span>расстояния <i>r</i><sub>1</sub>, <i>r</i><sub>2</sub></span> <b data-rr></b></li>
 				<li><span>поле заряда <i>q</i><sub>1</sub>: <i>E</i><sub>1</sub></span> <b data-e1></b></li>
@@ -71,10 +84,13 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 			<p class="g7__note">Тяните пробный заряд по сетке. Тонкие стрелки — поля каждого заряда, толстая — их векторная сумма.</p>
 		</div>
 	</div>
-	<figcaption class="g7__caption">Рисунок и стрелки в масштабе. Слишком длинная стрелка обрезана, её конец пунктирный.</figcaption>
+	<figcaption class="g7__caption">Рисунок и стрелки в масштабе. Слишком длинная стрелка и стрелка, которая выходит за рисунок, обрезаны, их конец пунктирный. На прямой, проходящей через заряды, все стрелки лежат на одной прямой, поэтому тонкие стрелки сдвинуты чуть выше и ниже толстой.</figcaption>
 </figure>
 
 <style is:global>
+	[data-fl] .fl__pre .g7__btn {
+		padding: 0.3rem 0.6rem;
+	}
 	[data-fl] .fl__dot {
 		fill: var(--sl-color-gray-4);
 	}
@@ -161,12 +177,12 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 		const qlabs = [$<SVGTextElement>('[data-qlab="1"]'), $<SVGTextElement>('[data-qlab="2"]')];
 		const dlab = $<SVGTextElement>('[data-dlab]');
 		type Pt = { x: number; y: number };
-		const placeLabels = (px: number, py: number, tips: { x: number; y: number; on: boolean; w: number }[], par: boolean) => {
+		const placeLabels = (px: number, py: number, tips: { x: number; y: number; sx: number; sy: number; on: boolean; w: number }[], par: boolean) => {
 			const pts: Pt[] = [];
 			const seg = (a: Pt, b: Pt, n = 30) => {
 				for (let k = 0; k <= n; k++) pts.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
 			};
-			for (const t of tips) if (t.on) seg({ x: px, y: py }, t, 24);
+			for (const t of tips) if (t.on) seg({ x: t.sx, y: t.sy }, t, 24);
 			for (const c of Q) seg({ x: CX + c.i * PX, y: CY }, { x: px, y: py });
 			if (par && tips[1].on && tips[2].on) {
 				seg(tips[1], tips[0]);
@@ -217,14 +233,14 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 					return;
 				}
 				labs[i].style.display = '';
-				const dx = t.x - px;
-				const dy = t.y - py;
+				const dx = t.x - t.sx;
+				const dy = t.y - t.sy;
 				const L = Math.hypot(dx, dy) || 1;
 				const ux = dx / L;
 				const uy = dy / L;
 				const cands: Pt[] = [];
 				for (const d of [13, 20, 28]) cands.push({ x: t.x + ux * d, y: t.y + uy * d });
-				for (const f of [0.85, 0.6, 0.4]) for (const s of [1, -1]) for (const d of [13, 20, 26]) cands.push({ x: px + dx * f - s * uy * d, y: py + dy * f + s * ux * d });
+				for (const f of [0.85, 0.6, 0.4]) for (const s of [1, -1]) for (const d of [13, 20, 26]) cands.push({ x: t.sx + dx * f - s * uy * d, y: t.sy + dy * f + s * ux * d });
 				for (let a = 0; a < 8; a++) for (const d of [15, 24]) cands.push({ x: t.x + d * Math.cos((a * Math.PI) / 4), y: t.y + d * Math.sin((a * Math.PI) / 4) });
 				for (let a = 0; a < 8; a++) for (const d of [18, 30, 42, 56, 70]) cands.push({ x: px + d * Math.cos((a * Math.PI) / 4 + Math.PI / 8), y: py + d * Math.sin((a * Math.PI) / 4 + Math.PI / 8) });
 				const p = best(cands, t.w + 2, 21);
@@ -235,11 +251,19 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 		const vec = (lc: string, hc: string, x: number, y: number, ex: number, ey: number) => {
 			// ex, ey in кН/Кл; y of the screen goes down
 			const L = Math.hypot(ex, ey) * SC;
-			const k = L > CUT ? CUT / L : 1;
+			let k = L > CUT ? CUT / L : 1;
+			// an arrow that would leave the drawing is cut at its edge (4 px margin) and dashed, like a long one
+			const dx = ex * SC;
+			const dy = ey * SC;
+			if (dx > 1e-9) k = Math.min(k, (336 - x) / dx);
+			if (dx < -1e-9) k = Math.min(k, (4 - x) / dx);
+			if (dy > 1e-9) k = Math.min(k, (228 - y) / dy);
+			if (dy < -1e-9) k = Math.min(k, (4 - y) / dy);
+			k = Math.max(0, k);
 			const a = arrow(x, y, x + ex * SC * k, y + ey * SC * k, 7);
 			const l = $(lc);
 			l.setAttribute('d', a.line);
-			l.classList.toggle('is-cut', L > CUT);
+			l.classList.toggle('is-cut', k < 1 - 1e-9);
 			$(hc).setAttribute('d', a.head);
 			return { x: x + ex * SC * k, y: y + ey * SC * k };
 		};
@@ -276,24 +300,29 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 				line.setAttribute('y2', String(py));
 				return { r: r * 100, E, ex: (s * E * dx) / r, ey: (s * E * dy) / r };
 			});
-			const t1 = vec('[data-e1l]', '[data-e1h]', px, py, parts[0].ex, parts[0].ey);
-			const t2 = vec('[data-e2l]', '[data-e2h]', px, py, parts[1].ex, parts[1].ey);
+			// on the line through the charges the arrows are collinear: the thin ones are shifted up and down
+			const on = P.j === 0;
+			const o1 = on ? -7 : 0;
+			const o2 = on ? 7 : 0;
+			const t1 = vec('[data-e1l]', '[data-e1h]', px, py + o1, parts[0].ex, parts[0].ey);
+			const t2 = vec('[data-e2l]', '[data-e2h]', px, py + o2, parts[1].ex, parts[1].ey);
 			const ex = parts[0].ex + parts[1].ex;
 			const ey = parts[0].ey + parts[1].ey;
 			const t = vec('[data-el]', '[data-eh]', px, py, ex, ey);
 			const E = Math.hypot(ex, ey);
 			// the parallelogram, only when both fields are there and no arrow is cut
 			const cut = [parts[0].E, parts[1].E, E].some((v) => v * SC > CUT);
-			$('[data-par]').setAttribute('d', parts[0].E > 0 && parts[1].E > 0 && !cut && E * SC > 3 ? `M${t1.x} ${t1.y} L${t.x} ${t.y} L${t2.x} ${t2.y}` : '');
+			const par = !on && parts[0].E > 0 && parts[1].E > 0 && !cut && E * SC > 3;
+			$('[data-par]').setAttribute('d', par ? `M${t1.x} ${t1.y} L${t.x} ${t.y} L${t2.x} ${t2.y}` : '');
 			placeLabels(
 				px,
 				py,
 				[
-					{ ...t, on: E * SC > 6, w: 12 },
-					{ ...t1, on: parts[0].E * SC > 6, w: 18 },
-					{ ...t2, on: parts[1].E * SC > 6, w: 18 },
+					{ ...t, sx: px, sy: py, on: E * SC > 6, w: 12 },
+					{ ...t1, sx: px, sy: py + o1, on: parts[0].E * SC > 6, w: 18 },
+					{ ...t2, sx: px, sy: py + o2, on: parts[1].E * SC > 6, w: 18 },
 				],
-				parts[0].E > 0 && parts[1].E > 0 && !cut && E * SC > 3,
+				par,
 			);
 			$('[data-rr]').textContent = `${fr(parts[0].r)} и ${fr(parts[1].r)} см`;
 			$('[data-e1]').textContent = `${sig(parts[0].E)} кН/Кл`;
@@ -312,6 +341,12 @@ for (let i = -8; i <= 8; i++) for (let j = -6; j <= 4; j++) dots.push({ x: CX + 
 			},
 		});
 		for (const s of [s1, s2]) s.addEventListener('input', draw);
+		for (const b of root.querySelectorAll<HTMLButtonElement>('[data-pre]'))
+			b.addEventListener('click', () => {
+				const [i, j] = b.dataset.pre!.split(',').map(Number);
+				P = { i, j };
+				draw();
+			});
 		draw();
 	}
 </script>
