@@ -1,18 +1,38 @@
 /**
  * Physics and formatting helpers for the chapter «Испарение и конденсация. Кипение».
- * Saturated vapour pressure from the Buck equation (fits steam tables to 0,1–0,3 %).
+ * Saturated vapour pressure from the Buck equation (fits steam tables to 0,1–0,3 %); saturated vapour density
+ * from a table (below).
  */
 import katex from 'katex';
+import { RHO0, T_MIN } from '../vlazhnost/data';
 
 /** Saturated vapour pressure of water, kPa, at t °C (Buck 1996: 0,1 % from 0 to 100 °C, 0,3 % at 120 °C). */
 export const pSatWater = (t: number) => 0.61121 * Math.exp((18.678 - t / 234.5) * (t / (257.14 + t)));
 
 /**
- * Density of saturated water vapour, kg/m³, at t °C: ideal gas ρ = pM/(RT) with a small correction
- * for non-ideality (+0,3 % at 50 °C, +1,5 % at 100 °C, +2,4 % at 120 °C) to match steam tables.
+ * Table of the density of saturated water vapour ρ₀, g/m³, at whole degrees from 0 to 125 °C.
+ * 0–30 °C: the chapter table of «Влажность воздуха» (vlazhnost/data.ts, the same numbers the pupil sees there);
+ * 31–125 °C: IAPWS (1992) «Revised Supplementary Release on Saturation Properties of Ordinary Water Substance»,
+ * saturated-vapour density ρ″ (0,1 g/m³ below 100 g/m³, then whole grams). The two sources agree at 30 °C (30,4).
  */
-export const rhoSatWater = (t: number) =>
-	((pSatWater(t) * 1000 * 0.018015) / (8.314 * (t + 273.15))) * (1 + 0.0155 * (Math.max(t, 0) / 100) ** 2.3);
+const RHO_SAT_HOT = [
+	32.1, 33.9, 35.7, 37.7, 39.7, 41.8, 44.0, 46.3, 48.7, 51.2, 53.9, 56.6, 59.5, 62.5, 65.6, 68.8, 72.2, 75.7, 79.3,
+	83.2, 87.1, 91.2, 95.5, 99.9, 105, 109, 114, 120, 125, 130, 136, 142, 148, 155, 161, 168, 175, 183, 191, 198, 207,
+	215, 224, 233, 242, 252, 262, 272, 283, 294, 305, 317, 329, 341, 354, 367, 381, 395, 409, 424, 439, 455, 471, 488,
+	505, 522, 541, 559, 578, 598, 618, 639, 660, 682, 705, 728, 752, 776, 801, 827, 853, 880, 908, 936, 965, 995, 1026,
+	1057, 1089, 1122, 1156, 1190, 1225, 1262, 1298,
+];
+export const RHO_SAT_TABLE: number[] = [...RHO0.slice(-T_MIN, -T_MIN + 31), ...RHO_SAT_HOT];
+
+/** Saturated-vapour density ρ₀ in g/m³ at t °C: read off the table, linear between whole degrees. */
+export const rhoSatTable = (t: number) => {
+	const x = Math.min(Math.max(t, 0), RHO_SAT_TABLE.length - 1);
+	const i = Math.min(Math.floor(x), RHO_SAT_TABLE.length - 2);
+	return RHO_SAT_TABLE[i] + (RHO_SAT_TABLE[i + 1] - RHO_SAT_TABLE[i]) * (x - i);
+};
+
+/** The same in kg/m³ (the model works in SI), so the model's saturated vapour equals the table value shown. */
+export const rhoSatWater = (t: number) => rhoSatTable(t) / 1000;
 
 /** Boiling temperature of water, °C, at pressure p (kPa): the t where p_sat(t) = p. */
 export const tBoilWater = (p: number) => {
