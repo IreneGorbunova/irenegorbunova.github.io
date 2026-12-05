@@ -5,7 +5,8 @@ import { docsSchema } from '@astrojs/starlight/schema';
 
 /**
  * A formula or concept card of a chapter. Strings may hold inline math in $…$.
- * A formula card has `tex`; a concept card has `def` (the definition) instead.
+ * A formula card has `tex`; a concept card has `def` (the definition) instead. A concept card may add `pic`, the file
+ * name of an SVG in public/cards/ drawn under the definition (inlined, so it takes the theme's colors).
  */
 const formula = z
 	.object({
@@ -20,10 +21,16 @@ const formula = z
 			.optional(),
 		/** What to remember about it: when it applies, a typical value. */
 		note: z.string().optional(),
+		/** A picture under the definition: an SVG file in public/cards/. */
+		pic: z
+			.string()
+			.regex(/^[a-z0-9-]+\.svg$/)
+			.optional(),
 	})
 	.refine((f) => Boolean(f.tex) !== Boolean(f.def), {
 		message: 'a card needs either tex (a formula) or def (a definition)',
-	});
+	})
+	.refine((f) => !f.pic || Boolean(f.def), { message: 'a picture (pic) goes with a definition (def)' });
 
 const formulas = z
 	.array(formula)

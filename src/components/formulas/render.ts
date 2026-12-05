@@ -2,6 +2,8 @@
  * Build-time HTML for formula cards. KaTeX throws on bad TeX, so a typo fails the build.
  */
 import katex from 'katex';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CollectionEntry } from 'astro:content';
 
 export type Formula = NonNullable<CollectionEntry<'docs'>['data']['formulas']>[number];
@@ -19,6 +21,20 @@ export const inline = (s: string) =>
 		.map((part) => (part.startsWith('$') && part.endsWith('$') ? tex(part.slice(1, -1)) : esc(part)))
 		.join('');
 
+/**
+ * The picture of a concept card (`pic`: an SVG in public/cards/), inlined so that its text and lines take the theme's
+ * colors (currentColor, theme variables). A missing file fails the build.
+ */
+const pics = new Map<string, string>();
+export const picHtml = (f: Formula) => {
+	if (!f.pic) return '';
+	if (!pics.has(f.pic)) {
+		const svg = readFileSync(join(process.cwd(), 'public/cards', f.pic), 'utf8').replace(/<!--[\s\S]*?-->\s*/g, '').trim();
+		pics.set(f.pic, `<div class="kf-pic">${svg}</div>`);
+	}
+	return pics.get(f.pic)!;
+};
+
 /** The parts a card face is built from (HTML strings; empty when absent). */
 export interface CardParts {
 	key: string;
@@ -28,6 +44,7 @@ export interface CardParts {
 	ask: string;
 	tex: string;
 	def: string;
+	pic: string;
 	symbols: string;
 	note: string;
 }
@@ -52,6 +69,7 @@ export const cardParts = (entryId: string, chapter: string, href: string, f: For
 	ask: inline(f.ask ?? f.name),
 	tex: f.tex ? tex(f.tex, true) : '',
 	def: f.def ? inline(f.def) : '',
+	pic: picHtml(f),
 	symbols: symbolsHtml(f),
 	note: f.note ? inline(f.note) : '',
 });

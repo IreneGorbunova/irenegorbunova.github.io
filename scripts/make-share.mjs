@@ -155,8 +155,14 @@ if (WHAT.includes('konspekt')) {
 		await open.click();
 		await page.evaluate(() => document.fonts.ready);
 		// the whole sheet, however long: the dialog grows for the shot
-		await page.addStyleTag({ content: '.konspekt{height:auto!important;max-height:none!important;position:absolute!important;top:0!important}.konspekt__scroll{overflow:visible!important}.konspekt__sheet{border-radius:0!important;border:0!important}' });
+		await page.addStyleTag({ content: '.konspekt{height:auto!important;max-height:none!important;position:absolute!important;top:0!important;bottom:auto!important}.konspekt__scroll{overflow:visible!important}.konspekt__sheet{border-radius:0!important;border:0!important}' });
+		// and the window grows with it: the open dialog lives in the top layer, and a shot taller than the window showed
+		// the page under the dialog instead of the sheet's lower part (public/konspekt/elektrostatika.png, 5 Dec 2026)
+		const tall = await page.evaluate(() => Math.ceil(document.querySelector('[data-konspekt]').getBoundingClientRect().bottom + 40));
+		await page.setViewportSize({ width: 900, height: Math.max(1000, tall) });
 		await page.waitForTimeout(300);
+		const fits = await page.evaluate(() => document.querySelector('[data-konspekt-sheet]').getBoundingClientRect().bottom <= innerHeight);
+		if (!fits) throw new Error(`konspekt/${ch.slug}: the sheet does not fit the window`);
 		const png = await page.locator('[data-konspekt-sheet]').screenshot({ animations: 'disabled' });
 		await page.close();
 		const out = await sharp(png).png({ palette: true, colors: 128, effort: 9 }).toBuffer();

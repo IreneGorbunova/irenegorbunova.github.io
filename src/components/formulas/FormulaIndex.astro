@@ -1,11 +1,15 @@
 ---
 /**
  * The page of all formulas: chapters with `formulas:` in their frontmatter, in sidebar (textbook) order.
- * Each grade has a block per section, closed at first: its name, how many chapters and cards it holds and
- * PREVIEW of its formulas (the first formula of each chapter in turn, then the second ones, …); open, its
- * chapters with their formula rows and a deck for the section.
- * The card deck also opens for a whole grade and for the cards due today. A link to #<grade>-<section>
- * (e.g. #8-klass-teplovye-yavleniya) opens that block.
+ * It opens with the grades only, as large buttons (Irina, 5 Dec 2026: «при открытии "формулы" просто перечисления
+ * классов, на которые когда уже нажимаешь, открываются окошки по разделам»). A grade opens its panel: the deck of the
+ * whole grade and a block per section, closed at first: its name, how many chapters and cards it holds and PREVIEW of
+ * its formulas (the first formula of each chapter in turn, then the second ones, …); open, its chapters with their
+ * formula rows and a deck for the section. One grade is open at a time; its button again closes it.
+ * The address keeps what is open: #<grade> (#8-klass) opens a grade, #<grade>-<section> (#8-klass-teplovye-yavleniya)
+ * a grade and that block, so a link can open either; Back returns to the previous grade. A closed grade is
+ * hidden="until-found", so the browser's find on the page still reaches it and opens it.
+ * The card deck also opens for the cards due today.
  */
 import { getCollection } from 'astro:content';
 import CardDeck from './CardDeck.astro';
@@ -41,6 +45,7 @@ const grades = Astro.locals.starlightRoute.sidebar
 	.filter((g) => g.type === 'group')
 	.map((g) => ({
 		label: g.label,
+		id: '',
 		sections: g.entries
 			.filter((s) => s.type === 'group')
 			.map((s) => ({
@@ -63,21 +68,40 @@ const grades = Astro.locals.starlightRoute.sidebar
 			})),
 	}))
 	.filter((g) => g.sections.length > 0)
-	.map((g) => ({ ...g, cards: g.sections.flatMap((s) => s.cards) }));
+	.map((g) => ({
+		...g,
+		id: g.sections[0].chapters[0].id.split('/')[1],
+		cards: g.sections.flatMap((s) => s.cards),
+	}));
 const all = grades.flatMap((g) => g.cards);
 const deckId = 'deck-all';
 ---
 
-<div class="fi">
+<div class="fi" data-fi>
 	<p class="fi__due" data-deck-due-wrap={deckId} hidden>
 		<button type="button" class="fi-btn" data-deck-open={deckId} data-deck-due>
 			Повторить сегодня (<span data-deck-due-count={deckId}>0</span>)
 		</button>
 	</p>
+	<div class="fi__grades not-content" role="group" aria-label="Классы">
+		{
+			grades.map((g) => (
+				<a class="fi__grade-btn" href={`#${g.id}`} role="button" aria-expanded="false" aria-controls={g.id} data-fi-grade={g.id}>
+					<span class="fi__grade-name">{g.label}</span>
+					<span class="fi__grade-meta">
+						<span>{plural(g.sections.length, ['раздел', 'раздела', 'разделов'])}</span>
+						<span>{plural(g.cards.length, ['карточка', 'карточки', 'карточек'])}</span>
+					</span>
+				</a>
+			))
+		}
+	</div>
 	{
 		grades.map((g) => (
-			<>
-				<h2>{g.label}</h2>
+			<section class="fi__grade" id={g.id} aria-labelledby={`${g.id}-title`} data-fi-panel>
+				<h2 class="fi__grade-title" id={`${g.id}-title`}>
+					{g.label}
+				</h2>
 				<p>
 					<button type="button" class="fi-btn" data-deck-open={deckId} data-deck-keys={g.cards.map((c) => c.key).join(' ')}>
 						Учить все карточки класса ({g.cards.length})
@@ -123,23 +147,77 @@ const deckId = 'deck-all';
 						</details>
 					))}
 				</div>
-			</>
+			</section>
 		))
 	}
 	<CardDeck id={deckId} cards={all} />
 </div>
 
-<script>
-	// A link to a section (#8-klass-teplovye-yavleniya) opens its block.
-	const openHash = () => {
-		const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-		if (el instanceof HTMLDetailsElement && el.classList.contains('fi__sec')) {
-			el.open = true;
-			el.scrollIntoView();
+<script is:inline>
+	// Runs as soon as the blocks are parsed, so a closed grade never flashes. Without JavaScript every grade shows.
+	(() => {
+		const root = document.querySelector('[data-fi]');
+		if (!root) return;
+		root.classList.add('is-js');
+		const tiles = [...root.querySelectorAll('[data-fi-grade]')];
+		const panels = [...root.querySelectorAll('[data-fi-panel]')];
+		let open = '';
+		const show = (id) => {
+			open = id;
+			for (const p of panels) {
+				if (p.id === id) p.removeAttribute('hidden');
+				else p.setAttribute('hidden', 'until-found');
+			}
+			for (const t of tiles) t.setAttribute('aria-expanded', String(t.dataset.fiGrade === id));
+		};
+		const setHash = (id, push) => {
+			const url = location.pathname + location.search + (id ? `#${id}` : '');
+			if (url !== location.pathname + location.search + location.hash) history[push ? 'pushState' : 'replaceState'](null, '', url);
+		};
+		// #8-klass opens the grade; #8-klass-teplovye-yavleniya also opens that block
+		const fromHash = () => {
+			const id = decodeURIComponent(location.hash.slice(1));
+			const el = id ? document.getElementById(id) : null;
+			const panel = el?.closest('[data-fi-panel]');
+			show(panel ? panel.id : '');
+			if (el instanceof HTMLDetailsElement && el.classList.contains('fi__sec')) {
+				el.open = true;
+				el.scrollIntoView();
+			}
+		};
+		for (const t of tiles) {
+			t.addEventListener('click', (e) => {
+				e.preventDefault();
+				const id = t.dataset.fiGrade === open ? '' : t.dataset.fiGrade;
+				show(id);
+				setHash(id, true);
+			});
+			// a link styled as a button: Space presses it too
+			t.addEventListener('keydown', (e) => {
+				if (e.key === ' ') {
+					e.preventDefault();
+					t.click();
+				}
+			});
 		}
-	};
-	openHash();
-	addEventListener('hashchange', openHash);
+		for (const p of panels) {
+			// the browser's find on the page reached a closed grade
+			p.addEventListener('beforematch', () => {
+				show(p.id);
+				setHash(p.id, false);
+			});
+			for (const d of p.querySelectorAll('details.fi__sec')) {
+				d.addEventListener('toggle', () => {
+					if (open !== p.id) return;
+					if (d.open) setHash(d.id, false);
+					else if (location.hash === `#${d.id}`) setHash(p.id, false);
+				});
+			}
+		}
+		fromHash();
+		addEventListener('popstate', fromHash);
+		addEventListener('hashchange', fromHash);
+	})();
 </script>
 
 <style>
@@ -165,6 +243,65 @@ const deckId = 'deck-all';
 	.fi-btn--line:hover {
 		filter: none;
 		background: var(--sl-color-accent-low);
+	}
+	/* ---------- the grades: large buttons; the open one is lit ---------- */
+	.fi__grades {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(8.2rem, 1fr));
+		gap: 0.75rem;
+	}
+	.fi__grade-btn {
+		display: grid;
+		align-content: center;
+		gap: 0.2rem;
+		min-height: 5.5rem;
+		padding: 0.8rem 1rem 0.9rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 1rem;
+		background: var(--ig-surface);
+		color: var(--sl-color-white);
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			border-color 0.2s,
+			background-color 0.2s;
+	}
+	.fi__grade-btn:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.fi__grade-btn:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.fi__grade-btn[aria-expanded='true'] {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent-low);
+		box-shadow: inset 0 -3px 0 var(--sl-color-accent);
+	}
+	.fi__grade-name {
+		font-family: var(--ig-font-display);
+		font-size: 2.1rem;
+		white-space: nowrap;
+		line-height: 1.1;
+	}
+	.fi__grade-meta {
+		display: grid;
+		font-size: var(--sl-text-xs);
+		line-height: 1.45;
+		color: var(--sl-color-gray-2);
+	}
+	.fi__grade {
+		scroll-margin-top: calc(var(--sl-nav-height, 4rem) + 1rem);
+	}
+	.fi__grade:not([hidden]) {
+		margin-top: 1.75rem;
+	}
+	.fi__grade > .fi__grade-title {
+		margin-top: 0;
+	}
+	/* a closed grade: hidden="until-found" (set by the script) keeps it reachable by the browser's find */
+	.fi__grade[hidden='until-found'] {
+		margin: 0;
 	}
 	.fi__sections {
 		display: grid;
@@ -263,12 +400,12 @@ const deckId = 'deck-all';
 	.fi__due[hidden] {
 		display: none;
 	}
-	/* The page opens straight with the first grade. */
-	.fi__due[hidden] + h2 {
-		margin-top: 0;
+	.fi__due:not([hidden]) {
+		margin-bottom: 1.25rem;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.fi__sec,
+		.fi__grade-btn,
 		.fi__sec > summary::after {
 			transition: none;
 		}
