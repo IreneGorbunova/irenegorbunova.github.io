@@ -5,7 +5,12 @@
  * dielectric, so its extra charges stay where they were rubbed on and only those that touch the ball
  * pass to the electroscope. The electroscope is a conductor: a charged rod nearby pushes or pulls its
  * free electrons (electrification by influence), so the leaves diverge even without contact; a finger
- * connects the electroscope with the Earth. Neutral pieces of paper are attracted by a strong enough
+ * connects the electroscope with the Earth. The cloth acts on the electroscope as the rod does: every charge of
+ * either body nearby shifts the free electrons (a body of the same sign as a charged electroscope opens the leaves
+ * wider, one of the opposite sign closes them and, very close, opens them again with the other sign); a touch moves
+ * the charges at the touching spot (the bodies are dielectrics): same sign adds to the electroscope, opposite sign
+ * neutralizes part of its charge or recharges it. Choosing the other pair keeps the electroscope's charge, so it can
+ * be tested with all four bodies. Neutral pieces of paper are attracted by a strong enough
  * field of either sign: the field shifts the bound charges inside every molecule of the paper (a
  * dielectric), so the side of a piece nearest the rod gets the sign opposite to the rod's. Each piece
  * shows three small «+ −» pairs, and a magnifier shows the piece in the strongest field with the
@@ -114,8 +119,8 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 		<span class="ell__sym ell__sym--n">−</span> лишний электрон, <span class="ell__sym ell__sym--p">+</span> место, где
 		электрона не хватает. Бледные пары «+&nbsp;−» показывают, что в незаряженном теле положительных и отрицательных
 		зарядов поровну. Каждый значок — это примерно миллиард (10<sup>9</sup>) электронов: на настоящей натёртой палочке
-		лишних электронов десятки миллиардов. Тяните ткань по палочке, чтобы потереть, и подносите палочку к шару
-		электроскопа и к бумажкам. В лупе — сильно увеличенная бумажка. Поле палочки сдвигает заряды внутри каждой её
+		лишних электронов десятки миллиардов. Тяните ткань по палочке, чтобы потереть, подносите палочку и ткань к шару
+		электроскопа, а палочку — к бумажкам. При выборе другой пары тел электроскоп остаётся заряженным. В лупе — сильно увеличенная бумажка. Поле палочки сдвигает заряды внутри каждой её
 		молекулы: «+» и «−» каждой пары немного расходятся, но остаются в своей молекуле.
 	</figcaption>
 </figure>
@@ -524,6 +529,7 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 	const RUB_STEP = 38; // px of rubbing per transferred electron
 	const KAPPA = 0.5; // share of the rod's influence that reaches the leaves
 	const A_INF = 75; // px: closer than that a charge acts in full
+	const CLOTH_TOUCH = 34; // px: charges of the cloth this close to the touching point pass to the ball
 	const LEAF_L = 70;
 	const LEAF_MAX = 46; // degrees
 	const BIT_LIFT = 2.4; // field strength that lifts a piece of paper
@@ -559,7 +565,8 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 	};
 
 	type RodQ = { u: number; v: number; s: 1 | -1; g: SVGGElement; leaving?: boolean };
-	type ClothQ = { x: number; y: number; s: 1 | -1; g: SVGGElement };
+	type ClothQ = { x: number; y: number; s: 1 | -1; g: SVGGElement; leaving?: boolean };
+	type Who = 'rod' | 'cloth';
 	type Pt = { x: number; y: number };
 	type Fly = { from: () => Pt; to: () => Pt; t: number; dur: number; g: SVGGElement; arrive: () => void; lift: number };
 	type Bit = {
@@ -621,7 +628,8 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 		let lastQB = 0;
 		let scopeKey = '';
 		let flowT = 0;
-		let touching = false;
+		let nearKey = '';
+		let lastAbsI = 0;
 		const flowDots: { t: number; dir: number; g: SVGCircleElement }[] = [];
 		let anim: null | { t: number; base: number; done: number; phase: 'in' | 'rub' | 'out'; from: Pt } = null;
 		const said = new Set<string>();
@@ -838,6 +846,39 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				}
 			}
 		};
+		/** The cloth cannot go into the ball, the stem or the case either. */
+		const clampCloth = () => {
+			cloth.x = Math.min(W - CW / 2, Math.max(CW / 2, cloth.x));
+			cloth.y = Math.min(TABLE - CH / 2, Math.max(CH / 2, cloth.y));
+			for (let it = 0; it < 3; it++) {
+				const n = clothNearest();
+				const dx = n.x - B.x;
+				const dy = n.y - B.y;
+				const d = Math.hypot(dx, dy);
+				if (d < B.r) {
+					if (d < 1e-6) cloth.y = B.y - B.r - CH / 2; // the ball inside the cloth's box: lift the cloth over it
+					else {
+						cloth.x += (dx / d) * (B.r - d);
+						cloth.y += (dy / d) * (B.r - d);
+					}
+				}
+				for (const r of [CASE, STEM]) {
+					const left = cloth.x - CW / 2;
+					const right = cloth.x + CW / 2;
+					const top = cloth.y - CH / 2;
+					const bottom = cloth.y + CH / 2;
+					if (right > r.x && left < r.x + r.w && bottom > r.y && top < r.y + r.h) {
+						const pushL = right - r.x;
+						const pushR = r.x + r.w - left;
+						const pushU = bottom - r.y;
+						const m = Math.min(pushL, pushR, pushU);
+						if (m === pushU) cloth.y -= pushU;
+						else if (m === pushL) cloth.x -= pushL;
+						else cloth.x += pushR;
+					}
+				}
+			}
+		};
 		const contactU = () => {
 			const cx = Math.min(rod.x + RL - RT / 2, Math.max(rod.x + RT / 2, B.x));
 			const d = Math.hypot(B.x - cx, B.y - rod.y);
@@ -845,61 +886,161 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 		};
 
 		// ---------- electroscope ----------
-		const influence = () => {
+		/** Names of the bodies in the cases the messages need. */
+		const body = (who: Who) => {
+			const glass = pair === 'glass';
+			if (who === 'rod')
+				return { nom: glass ? 'Стеклянная палочка' : 'Эбонитовая палочка', acc: 'палочку', gen: 'палочки', fem: true };
+			return glass
+				? { nom: 'Шёлк', acc: 'шёлк', gen: 'шёлка', fem: false }
+				: { nom: 'Шерсть', acc: 'шерсть', gen: 'шерсти', fem: true };
+		};
+		const clothAt = (q: ClothQ): Pt => ({ x: cloth.x + q.x, y: cloth.y + q.y });
+		const near = (p: Pt) => Math.min(1, (A_INF / Math.hypot(p.x - B.x, p.y - B.y)) ** 2);
+		/** Influence of each body on the electroscope: the sum of its charges, each weighted by closeness. */
+		const influenceOf = (who: Who) => {
 			let s = 0;
-			for (const q of rodQ) {
-				if (q.leaving) continue;
-				const p = rodPt(q.u, q.v);
-				const r = Math.hypot(p.x - B.x, p.y - B.y);
-				s += q.s * Math.min(1, (A_INF / r) ** 2);
-			}
+			if (who === 'rod') {
+				for (const q of rodQ) if (!q.leaving) s += q.s * near(rodPt(q.u, q.v));
+			} else for (const q of clothQ) if (!q.leaving) s += q.s * near(clothAt(q));
 			return s;
 		};
-		const touchTransfer = () => {
+		const influence = () => influenceOf('rod') + influenceOf('cloth');
+		/** The point of the cloth nearest to the ball (the cloth is a box CW x CH). */
+		const clothNearest = (): Pt => ({
+			x: Math.min(cloth.x + CW / 2, Math.max(cloth.x - CW / 2, B.x)),
+			y: Math.min(cloth.y + CH / 2, Math.max(cloth.y - CH / 2, B.y)),
+		});
+		const clothContact = () => {
+			const n = clothNearest();
+			return Math.hypot(n.x - B.x, n.y - B.y) <= B.r + 4 ? n : null;
+		};
+
+		/** One unit of charge passes between a body and the ball. */
+		const passCharge = (s: 1 | -1, at: () => Pt, remove: () => void) => {
+			const ball = () => {
+				const p = at();
+				return { x: B.x + (p.x - B.x) * 0.3, y: B.y + (p.y - B.y) * 0.3 };
+			};
+			if (s < 0)
+				// an extra electron of the body goes onto the electroscope
+				flyElectron(at, ball, () => {
+					remove();
+					Qe -= 1;
+					updateReadouts();
+				}, 0.3);
+			else {
+				// an electron of the electroscope fills a «+» of the body
+				Qe += 1;
+				flyElectron(ball, at, remove, 0.3);
+			}
+		};
+		const signWord = (v: number) => (v < 0 ? 'отрицательно' : 'положительно');
+		/** What a touch did to an electroscope that was already charged: net = sum of the signs that passed. */
+		const sayTouchResult = (who: Who, before: number, net: number) => {
+			const b = body(who);
+			const after = before + net;
+			const touched = `${b.nom} ${b.fem ? 'коснулась' : 'коснулся'} шара`;
+			const flow =
+				net < 0
+					? `лишние электроны ${b.gen} с этого места перешли на электроскоп`
+					: `электроны с электроскопа перешли на ${b.acc} и заполнили места, где их не хватало`;
+			const her = b.fem ? 'неё' : 'него';
+			let text: string;
+			if (Math.sign(net) === Math.sign(before))
+				text = `${touched}. ${b.fem ? 'Она' : 'Он'} заряжен${b.fem ? 'а' : ''} так же, как электроскоп: ${flow}. Заряд электроскопа вырос: уберите ${b.acc} — листочки останутся разведёнными сильнее, чем раньше.`;
+			else if (Math.round(after) === 0)
+				text = `${touched}. Заряды у ${her} и у электроскопа разных знаков: ${flow}. Заряды нейтрализовали друг друга, и электроскоп разрядился: уберите ${b.acc} — листочки опадут.`;
+			else if (Math.sign(after) === Math.sign(before))
+				text = `${touched}. Заряды у ${her} и у электроскопа разных знаков: ${flow}. Часть заряда электроскопа нейтрализовалась: уберите ${b.acc} — листочки разойдутся меньше, чем раньше.`;
+			else
+				text = `${touched}. Заряды у ${her} и у электроскопа разных знаков: ${flow}. ${
+					net > 0
+						? 'С электроскопа ушло больше электронов, чем у него было лишних'
+						: 'На электроскоп пришло больше электронов, чем ему не хватало'
+				}: теперь он заряжен ${signWord(after)}. Уберите ${b.acc} — листочки останутся разведёнными.`;
+			say('touch-result', text, false);
+		};
+
+		let touchingRod = false;
+		let touchingCloth = false;
+		const touchRod = () => {
 			const uc = contactU();
 			if (uc < 0) {
-				touching = false;
+				touchingRod = false;
 				return;
 			}
-			let moved = 0;
+			const before = Qe;
+			let net = 0;
 			for (const q of rodQ) {
 				if (q.leaving) continue;
 				if (Math.abs(q.u - uc) * RL > RT * 0.9) continue;
 				q.leaving = true;
-				moved += 1;
-				const at = () => rodPt(q.u, q.v);
-				const ball = () => ({ x: B.x + (rod.x + q.u * RL - B.x) * 0.3, y: B.y + (rod.y - B.y) * 0.3 });
-				const remove = () => {
+				net += q.s;
+				passCharge(q.s, () => rodPt(q.u, q.v), () => {
 					q.g.remove();
 					rodQ = rodQ.filter((x) => x !== q);
 					updateReadouts();
-				};
-				if (q.s < 0) {
-					flyElectron(at, ball, () => {
-						remove();
-						Qe -= 1;
-						updateReadouts();
-					}, 0.3);
-				} else {
-					Qe += 1;
-					flyElectron(ball, at, remove, 0.3);
-				}
+				});
 			}
-			if (moved === 0 && !touching && rodQ.length > 0)
+			if (net === 0 && !touchingRod && rodQ.length > 0)
 				say(
 					'dry-touch',
 					'Палочка коснулась шара, но в этом месте на ней нет лишних зарядов, и ничего не перешло. Палочка — диэлектрик: заряды остаются там, где её натирали. Коснитесь шара натёртой частью палочки.',
 				);
-			touching = true;
-			if (moved > 0) {
-				updateReadouts();
+			touchingRod = true;
+			if (net === 0) return;
+			updateReadouts();
+			if (Math.abs(before) >= 0.5) sayTouchResult('rod', before, net);
+			else
 				say(
 					'touch',
-					pair === 'ebonite'
+					net < 0
 						? 'Палочка коснулась шара, и лишние электроны с этого места перешли на электроскоп. Уберите палочку: листочки останутся разведёнными — электроскоп заряжен. Эбонит — диэлектрик, поэтому отдают заряд только те места, которые коснулись шара.'
 						: 'Палочка коснулась шара, и электроны с электроскопа перешли на стекло. Теперь электроскопу не хватает электронов — он заряжен положительно. Стекло — диэлектрик, поэтому заряд «забирают» только те места, которые коснулись шара.',
 				);
+		};
+		const touchCloth = () => {
+			const c = anim ? null : clothContact();
+			if (!c) {
+				touchingCloth = false;
+				return;
 			}
+			const before = Qe;
+			let net = 0;
+			for (const q of clothQ) {
+				if (q.leaving) continue;
+				const p = clothAt(q);
+				if (Math.hypot(p.x - c.x, p.y - c.y) > CLOTH_TOUCH) continue;
+				q.leaving = true;
+				net += q.s;
+				passCharge(q.s, () => clothAt(q), () => {
+					q.g.remove();
+					clothQ = clothQ.filter((x) => x !== q);
+					updateReadouts();
+				});
+			}
+			const b = body('cloth');
+			if (net === 0 && !touchingCloth && clothQ.length > 0)
+				say(
+					'dry-touch-cloth',
+					`${b.nom} ${b.fem ? 'коснулась' : 'коснулся'} шара, но в этом месте на ткани нет лишних зарядов, и ничего не перешло. Ткань — диэлектрик: заряды остаются на своих местах. Коснитесь шара другим краем ткани.`,
+				);
+			touchingCloth = true;
+			if (net === 0) return;
+			updateReadouts();
+			if (Math.abs(before) >= 0.5) sayTouchResult('cloth', before, net);
+			else
+				say(
+					'touch-cloth',
+					net < 0
+						? 'Шёлк коснулся шара, и его лишние электроны с этого места перешли на электроскоп: электроскоп заряжен отрицательно. Шёлк — диэлектрик, поэтому отдают заряд только те места, которые коснулись шара.'
+						: 'Шерсть коснулась шара, и электроны с электроскопа перешли на шерсть. Теперь электроскопу не хватает электронов — он заряжен положительно. Шерсть — диэлектрик, поэтому заряд «забирают» только те места, которые коснулись шара.',
+				);
+		};
+		const touchTransfer = () => {
+			touchRod();
+			touchCloth();
 		};
 
 		const leafG: SVGGElement[] = [];
@@ -916,7 +1057,8 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 			// leaves
 			leafG[0].setAttribute('transform', `translate(${PIVOT.x} ${PIVOT.y}) rotate(${theta.toFixed(2)})`);
 			leafG[1].setAttribute('transform', `translate(${PIVOT.x} ${PIVOT.y}) rotate(${(-theta).toFixed(2)})`);
-			const nL = Math.min(8, Math.round(Math.abs(qL)));
+			// at least one glyph as soon as the leaves visibly carry a charge (|qL| ≥ 0,4: about 4° of opening)
+			const nL = Math.abs(qL) < 0.4 ? 0 : Math.max(1, Math.min(8, Math.round(Math.abs(qL))));
 			const lk = `${nL}|${Math.sign(qL)}|${symR}`;
 			if (lk !== leafKey) {
 				leafKey = lk;
@@ -1298,20 +1440,66 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				omega += (60 * (goal - theta) - 9 * omega) * dt;
 				theta = Math.max(0, theta + omega * dt);
 			}
-			// direction from the ball to the rod: induced charges gather on the near side
+			// direction from the ball to the body that acts more: induced charges gather on the near side
+			const Irod = influenceOf('rod');
+			const Icloth = influenceOf('cloth');
+			const dom: Who = Math.abs(Icloth) > Math.abs(Irod) ? 'cloth' : 'rod';
 			let dir = -Math.PI / 2;
 			if (Math.abs(KAPPA * I) > 0.4) {
-				const cx = Math.min(rod.x + RL, Math.max(rod.x, B.x));
-				dir = Math.atan2(rod.y - B.y, cx - B.x);
+				if (dom === 'rod') {
+					const cx = Math.min(rod.x + RL, Math.max(rod.x, B.x));
+					dir = Math.atan2(rod.y - B.y, cx - B.x);
+				} else {
+					const n = clothNearest();
+					dir = Math.atan2(n.y - B.y, n.x - B.x);
+				}
 			}
 			drawScope(qL, qB, dir);
-			if (Math.abs(qL) > 0.8 && contactU() < 0 && Math.abs(Qe) < 0.5 && Math.abs(I) > 1)
-				say(
-					'influence',
-					sumRod() < 0
-						? 'Палочка ещё не коснулась шара, а листочки уже разошлись! Лишние электроны палочки отталкивают свободные электроны металла: они уходят вниз, на листочки. Оба листочка заряжаются отрицательно и отталкиваются. Это электризация через влияние. Уберите палочку — листочки сойдутся.'
-						: 'Палочка ещё не коснулась шара, а листочки уже разошлись! Положительный заряд стекла притягивает свободные электроны металла наверх, к шару. Внизу электронов не хватает, оба листочка заряжаются положительно и отталкиваются. Это электризация через влияние.',
-				);
+			const free = contactU() < 0 && !clothContact();
+			if (Math.abs(qL) > 0.8 && free && Math.abs(Qe) < 0.5 && Math.abs(I) > 1) {
+				if (dom === 'rod')
+					say(
+						'influence',
+						I < 0
+							? 'Палочка ещё не коснулась шара, а листочки уже разошлись! Лишние электроны палочки отталкивают свободные электроны металла: они уходят вниз, на листочки. Оба листочка заряжаются отрицательно и отталкиваются. Это электризация через влияние. Уберите палочку — листочки сойдутся.'
+							: 'Палочка ещё не коснулась шара, а листочки уже разошлись! Положительный заряд стекла притягивает свободные электроны металла наверх, к шару. Внизу электронов не хватает, оба листочка заряжаются положительно и отталкиваются. Это электризация через влияние.',
+					);
+				else
+					say(
+						'influence-cloth',
+						I < 0
+							? 'Шёлк ещё не коснулся шара, а листочки уже разошлись! Лишние электроны шёлка отталкивают свободные электроны металла: они уходят вниз, на листочки. Оба листочка заряжаются отрицательно и отталкиваются. Это электризация через влияние. Уберите шёлк — листочки сойдутся.'
+							: 'Шерсть ещё не коснулась шара, а листочки уже разошлись! Положительный заряд шерсти притягивает свободные электроны металла наверх, к шару. Внизу электронов не хватает, оба листочка заряжаются положительно и отталкиваются. Это электризация через влияние. Уберите шерсть — листочки сойдутся.',
+					);
+			}
+			// a charged body brought to an electroscope that is already charged; after a touch or the finger the
+			// message of that action stays until the bodies are taken away
+			if (!free || grounded || flies.length > 0) nearKey = 'hold';
+			else if (Math.abs(I) < 0.5 || Math.abs(Qe) < 0.5) nearKey = '';
+			else if (nearKey !== 'hold' && Math.abs(I) > 1 && Math.abs(I) > lastAbsI + 1e-4) {
+				const b = body(dom);
+				const same = Math.sign(I) === Math.sign(Qe);
+				const flip = !same && Math.sign(qL) !== Math.sign(Qe) && Math.abs(qL) > 0.4;
+				const key = `${dom}|${same}|${flip}|${Math.sign(Qe)}`;
+				if (key !== nearKey) {
+					nearKey = key;
+					const brought = `к нему поднесли ${signWord(I)} заряженн${b.fem ? 'ую' : 'ый'} ${b.acc}`;
+					const she = b.fem ? 'Она' : 'Он';
+					const moves =
+						I < 0
+							? `${she} отталкивает свободные электроны металла вниз, на листочки`
+							: `${she} притягивает свободные электроны металла вверх, к шару`;
+					let text: string;
+					if (same)
+						text = `Электроскоп уже заряжен ${signWord(Qe)}, и ${brought}. ${moves}: заряд листочков растёт, и они расходятся сильнее. Уберите ${b.acc} — листочки вернутся в прежнее положение.`;
+					else if (!flip)
+						text = `Электроскоп заряжен ${signWord(Qe)}, а ${brought}. ${moves}: заряд листочков уменьшается, и они сближаются. Уберите ${b.acc} — листочки снова разойдутся, как прежде.`;
+					else
+						text = `${b.nom} так близко, что листочки перезарядились: теперь они заряжены ${signWord(qL)} и снова расходятся. Общий заряд электроскопа прежний — электроны только переместились. Уберите ${b.acc} — листочки сначала сойдутся, а потом разойдутся, как прежде.`;
+					say('near-charged', text, false);
+				}
+			}
+			lastAbsI = Math.abs(I); // messages change only while a body approaches
 			if (Math.abs(qL - lastQL) > 0.01 || Math.abs(qB - lastQB) > 0.01) {
 				lastQL = qL;
 				lastQB = qB;
@@ -1363,8 +1551,9 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 					rubbing(rod.x - last.x, rod.y - last.y);
 					last = { ...rod };
 				} else {
-					cloth.x = Math.min(W - CW / 2, Math.max(CW / 2, p.x - grab.x));
-					cloth.y = Math.min(TABLE - CH / 2, Math.max(CH / 2, p.y - grab.y));
+					cloth.x = p.x - grab.x;
+					cloth.y = p.y - grab.y;
+					clampCloth();
 					placeCloth();
 					rubbing(cloth.x - last.x, cloth.y - last.y);
 					last = { ...cloth };
@@ -1389,7 +1578,10 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				if (target === 'rod') {
 					clampRod();
 					placeRod();
-				} else placeCloth();
+				} else {
+					clampCloth();
+					placeCloth();
+				}
 				rubbing(o.x - before.x, o.y - before.y);
 				wake();
 			});
@@ -1406,6 +1598,11 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				rod.y = ROD_HOME.y;
 				placeRod();
 			}
+			if (cloth.x + CW / 2 > CASE.x - 20) {
+				cloth.x = CLOTH_HOME.x;
+				cloth.y = CLOTH_HOME.y;
+				placeCloth();
+			}
 			anim = { t: 0, base: 0, done: 0, phase: 'in', from: { ...cloth } };
 			rubBtn.disabled = true;
 			wake();
@@ -1419,7 +1616,9 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				if (Math.abs(I) > 1)
 					say(
 						'ground-near',
-						'Палец соединил электроскоп с Землёй через тело человека. Пока палочка рядом, листочки сходятся, а на шаре остаётся заряд противоположного знака. Уберите палец, а потом палочку — электроскоп останется заряженным, хотя палочка его так и не коснулась!',
+						Math.abs(influenceOf('cloth')) > Math.abs(influenceOf('rod'))
+							? `Палец соединил электроскоп с Землёй через тело человека. Пока ${body('cloth').acc} рядом, листочки сходятся, а на шаре остаётся заряд противоположного знака. Уберите палец, а потом ${body('cloth').acc} — электроскоп останется заряженным, хотя ткань его так и не коснулась!`
+							: 'Палец соединил электроскоп с Землёй через тело человека. Пока палочка рядом, листочки сходятся, а на шаре остаётся заряд противоположного знака. Уберите палец, а потом палочку — электроскоп останется заряженным, хотя палочка его так и не коснулась!',
 						false,
 					);
 				else if (Math.abs(Qe) > 0.5)
@@ -1433,7 +1632,7 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 		};
 		groundBtn.addEventListener('click', () => setGround(!grounded));
 
-		const reset = () => {
+		const reset = (keepScope = false) => {
 			anim = null;
 			rubBtn.disabled = false;
 			for (const f of flies) f.g.remove();
@@ -1442,9 +1641,13 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 			clothQ = [];
 			transferred = 0;
 			rubAcc = 0;
-			Qe = 0;
-			theta = 0;
-			omega = 0;
+			if (!keepScope) {
+				Qe = 0;
+				theta = 0;
+				omega = 0;
+			}
+			Qe = Math.round(Qe);
+			nearKey = '';
 			scopeKey = '';
 			said.clear();
 			setGround(false);
@@ -1464,9 +1667,13 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 				pair === 'ebonite'
 					? 'Потрите эбонитовую палочку шерстью: перетащите шерсть на палочку и поводите ею туда-сюда или нажмите «Потереть».'
 					: 'Потрите стеклянную палочку шёлком: перетащите шёлк на палочку и поводите им туда-сюда или нажмите «Потереть».';
+			if (Math.abs(Qe) >= 0.5)
+				live.textContent = `Электроскоп остался заряженным ${signWord(Qe)}. ${
+					pair === 'ebonite' ? 'Потрите эбонитовую палочку шерстью' : 'Потрите стеклянную палочку шёлком'
+				} и поднесите к шару палочку или ${pair === 'ebonite' ? 'шерсть' : 'шёлк'}.`;
 			wake();
 		};
-		resetBtn.addEventListener('click', reset);
+		resetBtn.addEventListener('click', () => reset());
 		pairBtns.forEach((b) =>
 			b.addEventListener('click', () => {
 				pair = b.dataset.pair as Pair;
@@ -1474,7 +1681,7 @@ const uid = `ell-${Math.random().toString(36).slice(2, 8)}`;
 					o.classList.toggle('is-on', o === b);
 					o.setAttribute('aria-checked', String(o === b));
 				});
-				reset();
+				reset(true);
 			}),
 		);
 		reset();
