@@ -67,7 +67,7 @@ const drawCard = async (page, { kicker, title, pics, contain, bg }) => {
 					<p class="brand">Учебник физики</p>
 					<p class="kicker"></p>
 					<p class="title"></p>
-					<p class="foot">irenegorbunova.github.io</p>
+					<p class="foot">physig.ru</p>
 				</div>
 				<div class="pic${pics.length > 1 ? ' four' : ''}">${pics.map((p) => `<img src="${p}" alt="">`).join('')}</div>`;
 			card.querySelector('.kicker').textContent = kicker;

@@ -23,7 +23,7 @@ const section = (/** @type {string} */ label, /** @type {string} */ dir, /** @ty
 });
 
 export default defineConfig({
-	site: 'https://irenegorbunova.github.io',
+	site: 'https://physig.ru',
 	// «Отражение и преломление света» was split in two (14 Nov 2026): the old address leads to its first part
 	redirects: {
 		'/uchebnik/8-klass/svetovye-yavleniya/otrazhenie-i-prelomlenie': '/uchebnik/8-klass/svetovye-yavleniya/otrazhenie-sveta/',
