@@ -1,0 +1,443 @@
+---
+/**
+ * «Домены под микроскопом» (grade 11; grade 8 «Постоянные магниты» has Magnetize.astro, where small regions of a bar
+ * simply turn when a magnet passes; here the regions are true domains of a crystal with walls, and the model shows the
+ * two stages of magnetization, saturation, the residual magnetization and the Curie temperature).
+ * A piece of a ferromagnet seen through a round field of view: 18 domains with straight walls (a power diagram,
+ * ./p3-domains.ts), each magnetized along one of four easy directions (arrows). The external field B⃗₀ (purple, to the
+ * right) is set by a slider in parts of the field that saturates the piece («слабое → сильное», arbitrary units).
+ *
+ * Magnetization (along B⃗₀, in parts of the saturation at the lowest temperature) s·m(T):
+ *   s — the order of the domains: on the first rise of B₀ it follows mv(h) = (1 − e^(−3h^1,5))/(1 − e^(−3)) (h = B₀ in
+ *     parts of the slider); the picture shows it first by wall motion (the domains along B⃗₀ grow, u ≤ 0,7 of the
+ *     state in p3-domains.ts, 70–90 % of s for most layouts), then by rotation of the rest (to 100 %: one domain);
+ *     when B₀ falls from its largest value h_max the piece keeps a part: s = s_max·(R + (1 − R)·mv(h)/mv(h_max)) with
+ *     R = 0,3 (residual magnetization ≈ 30 % of the reached one, as the OUTLINE asks; illustrative, real iron depends on
+ *     its treatment); raising B₀ again below h_max retraces this curve, above it the first curve.
+ *   m(T) — the spontaneous order of the atoms' magnetic moments, mean-field (Weiss) curve m = tanh(m·T_C/T), T in
+ *     kelvins: at 20 °C iron gives m = 1,00, nickel 0,97, gadolinium at 0 °C 0,44 and at −40 °C 0,72; near T_C it drops fast; above T_C it is 0: the domains
+ *     disappear, the moments of single atoms flicker at random (drawn as a grid of small arrows, re-drawn every 0,12 с),
+ *     and the piece is a paramagnet: the readout shows 1 % of the field setting (a faint response, illustrative).
+ *     Cooling below T_C again: the domains reappear with new random directions (new seeds), demagnetized.
+ * Curie temperatures (CRC Handbook, «Magnetic properties of the elements»: Fe 1043 K, Ni 627–631 K, Gd 293 K):
+ *   iron 770 °C, nickel 358 °C, gadolinium 20 °C. Temperature sliders: iron 20–1000 °C, nickel 20–600 °C (step 10),
+ *   gadolinium −40…+80 °C (step 5, starts at 0 °C).
+ * Not to scale: real domains are 1–100 мкм across and there are millions of them in a nail; the walls move smoothly
+ * here (time constant 0,25 с), in a real piece they jump (the caption says the picture is a scheme).
+ * Colors: B⃗₀ purple (the chapter's color of B⃗), domain arrows ink; a domain's tint shows how close its arrow is to B⃗₀.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import VlabStyles from '../elektrostatika/VlabStyles.astro';
+
+// a clip id of its own for every instance (several on a page must not clash)
+const clipId = `mpdom-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<G7Styles />
+<VlabStyles />
+<figure class="g7 mpdom not-content" data-mp-dom>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 240" role="img" aria-label="Кусок ферромагнетика под микроскопом: области-домены со стрелками, показывающими, куда каждая из них намагничена; внешнее магнитное поле направлено вправо" data-svg>
+			<defs>
+				<clipPath id={clipId}><circle cx="190" cy="120" r="108"></circle></clipPath>
+			</defs>
+			<circle class="mpdom__lens" cx="190" cy="120" r="111"></circle>
+			<g clip-path={`url(#${clipId})`}>
+				<rect class="mpdom__bg" x="80" y="10" width="220" height="220"></rect>
+				<g data-cells></g>
+				<g data-walls></g>
+				<g data-arrows></g>
+				<g data-atoms></g>
+			</g>
+			<circle class="mpdom__rim" cx="190" cy="120" r="108"></circle>
+			<g data-b0>
+				<path class="mpdom__b" data-bl></path>
+				<path class="mpdom__bh" data-bh></path>
+				<g data-blab></g>
+			</g>
+			<text class="t-small" x="8" y="232">поле зрения микроскопа</text>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row" role="group" aria-label="Вещество">
+				<div class="g7__seg">
+					<button type="button" class="g7__btn" aria-pressed="true" data-mat="fe">Железо</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-mat="ni">Никель</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-mat="gd">Гадолиний</button>
+				</div>
+			</div>
+			<label class="g7__slider">
+				<span>Внешнее поле <i>B</i><sub>0</sub></span>
+				<output data-oh></output>
+				<input type="range" min="0" max="100" step="5" value="0" data-h aria-label="Внешнее магнитное поле, от слабого к сильному" />
+			</label>
+			<div class="mpdom__ends" aria-hidden="true"><span>слабое</span><span>сильное</span></div>
+			<label class="g7__slider">
+				<span>Температура <i>t</i></span>
+				<output data-ot></output>
+				<input type="range" min="20" max="1000" step="10" value="20" data-t aria-label="Температура, градусы Цельсия" />
+			</label>
+			<ul class="g7__read" aria-live="polite">
+				<li class="is-key"><span>намагниченность</span> <b data-m></b></li>
+			</ul>
+			<div class="mpdom__meter" aria-hidden="true"><div class="mpdom__fill" data-fill></div></div>
+			<ul class="g7__read">
+				<li><span>температура Кюри <i>t</i><sub>К</sub></span> <b data-tc></b></li>
+			</ul>
+			<p class="g7__msg" data-msg></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Схема: настоящие домены размером 1–100&nbsp;мкм. Чем светлее домен, тем ближе его стрелка к направлению поля; намагниченность — в процентах от наибольшей.</figcaption>
+</figure>
+
+<style is:global>
+	[data-mp-dom] .mpdom__lens {
+		fill: var(--sl-color-gray-6);
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 5;
+	}
+	[data-mp-dom] .mpdom__bg {
+		fill: var(--g7-paper);
+	}
+	[data-mp-dom] .mpdom__rim {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.5;
+	}
+	/* the tint of a domain: light when it points along B⃗₀, dark when against, in both themes */
+	[data-mp-dom] {
+		--mpdom-along: color-mix(in oklab, var(--g7-steel) 80%, var(--g7-paper));
+		--mpdom-against: color-mix(in oklab, var(--g7-steel) 25%, var(--g7-paper));
+	}
+	:root[data-theme='light'] [data-mp-dom] {
+		--mpdom-along: color-mix(in oklab, var(--g7-steel) 12%, var(--g7-paper));
+		--mpdom-against: color-mix(in oklab, var(--g7-steel) 70%, var(--g7-paper));
+	}
+	[data-mp-dom] .mpdom__cell {
+		stroke-width: 0.8;
+	}
+	[data-mp-dom] .mpdom__wall {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.3;
+		stroke-linecap: round;
+	}
+	[data-mp-dom] .mpdom__arr {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	[data-mp-dom] .mpdom__head {
+		fill: var(--sl-color-gray-1);
+	}
+	[data-mp-dom] .mpdom__atom {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+		stroke-linecap: round;
+	}
+	[data-mp-dom] .mpdom__atomh {
+		fill: var(--sl-color-gray-2);
+	}
+	[data-mp-dom] .mpdom__b {
+		fill: none;
+		stroke: var(--g7-violet);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	[data-mp-dom] .mpdom__bh {
+		fill: var(--g7-violet);
+	}
+	[data-mp-dom] .mpdom__ends {
+		display: flex;
+		justify-content: space-between;
+		margin-top: -0.45rem;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+	}
+	[data-mp-dom] .mpdom__meter {
+		height: 0.7rem;
+		border-radius: 0.35rem;
+		background: var(--sl-color-gray-6);
+		border: 1px solid var(--sl-color-gray-5);
+		overflow: hidden;
+	}
+	[data-mp-dom] .mpdom__fill {
+		height: 100%;
+		width: 0;
+		background: var(--g7-blue);
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { arrow } from '../elektrostatika/vec';
+	import { vlabSvg } from '../elektrostatika/vlab';
+	import { makeSeeds, balance, cells, areaOf, stateAt, table, rng, type Seed } from './p3-domains';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const BOX = { x0: 80, y0: 10, x1: 300, y1: 230 };
+	const CX = 190;
+	const CY = 120;
+	const RV = 108;
+	const R_RES = 0.3;
+	const MAT = {
+		fe: { tc: 770, min: 20, max: 1000, step: 10, t0: 20, name: 'железа' },
+		ni: { tc: 358, min: 20, max: 600, step: 10, t0: 20, name: 'никеля' },
+		gd: { tc: 20, min: -40, max: 80, step: 5, t0: 0, name: 'гадолиния' },
+	} as const;
+	type Mat = keyof typeof MAT;
+	const mv = (h: number) => (1 - Math.exp(-3 * h ** 1.5)) / (1 - Math.exp(-3));
+	/** Mean-field order m = tanh(m/τ), τ = T/T_C (kelvins). */
+	const weiss = (tC: number, tcC: number) => {
+		const tau = (tC + 273) / (tcC + 273);
+		if (tau >= 1) return 0;
+		let m = 1;
+		for (let k = 0; k < 200; k++) m = Math.tanh(m / tau);
+		return m;
+	};
+	const fmtT = (t: number) => `${t < 0 ? '−' : ''}${Math.abs(t)} °C`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mp-dom]')) {
+		const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const gCells = $<SVGGElement>('[data-cells]');
+		const gWalls = $<SVGGElement>('[data-walls]');
+		const gArr = $<SVGGElement>('[data-arrows]');
+		const gAtoms = $<SVGGElement>('[data-atoms]');
+		const hIn = $<HTMLInputElement>('[data-h]');
+		const tIn = $<HTMLInputElement>('[data-t]');
+		$('[data-blab]').innerHTML = vlabSvg('B', '0', 'vl--violet', 14);
+		let mat: Mat = 'fe';
+		let seeds: Seed[] = [];
+		let tab: ReturnType<typeof table>;
+		let gen = 1;
+		const fresh = () => {
+			gen += 1;
+			// balanced seeds: the starting piece is nearly demagnetized (checked in node for gen 2…11: |M(0)| ≤ 4 %, and the
+			// readout counts from M(0), so it starts at 0 %)
+			seeds = balance(makeSeeds(18, BOX, 7 + 13 * gen), BOX);
+			tab = table(seeds, BOX);
+		};
+		// the state of the order: s now (shown), its target, the largest field reached and s there
+		let sShow = 0;
+		let sTarget = 0;
+		let hMax = 0;
+		let sMax = 0;
+		let above = false;
+
+		const mk = (parent: Element, tag: string, attrs: Record<string, string>) => {
+			const e = document.createElementNS(NS, tag);
+			for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+			parent.append(e);
+			return e;
+		};
+		const f = (v: number) => v.toFixed(1);
+
+		const drawDomains = (m: number) => {
+			gCells.replaceChildren();
+			gWalls.replaceChildren();
+			gArr.replaceChildren();
+			const u = tab.uOf(Math.max(0, Math.min(1, sShow)));
+			const st = stateAt(seeds, u);
+			const cs = cells(seeds, st.w, BOX);
+			// neighbors that point the same way form one domain (no wall between them): union-find over the edges
+			const up = seeds.map((_, i) => i);
+			const top = (i: number): number => (up[i] === i ? i : (up[i] = top(up[i])));
+			const info = cs.map((poly) => (poly.length ? areaOf(poly) : { A: 0, c: { x: 0, y: 0 } }));
+			cs.forEach((poly, i) => {
+				if (info[i].A < 1) return;
+				const d = 'M' + poly.map((e) => `${f(e.a.x)} ${f(e.a.y)}`).join('L') + 'Z';
+				const p = mk(gCells, 'path', { d, class: 'mpdom__cell' });
+				// the tint (opaque, so cells of one color join without seams): light when the domain points along B⃗₀
+				const pc = Math.round(100 * ((1 + Math.cos(st.th[i])) / 2));
+				const col = `color-mix(in oklab, var(--mpdom-along) ${pc}%, var(--mpdom-against))`;
+				p.setAttribute('style', `fill: ${col}; stroke: ${col}`);
+				for (const e of poly) {
+					if (e.j <= i) continue;
+					const diff = Math.abs(Math.sin((st.th[i] - st.th[e.j]) / 2));
+					if (diff < 0.02) {
+						up[top(e.j)] = top(i);
+						continue;
+					}
+					mk(gWalls, 'path', { d: `M${f(e.a.x)} ${f(e.a.y)}L${f(e.b.x)} ${f(e.b.y)}`, class: 'mpdom__wall', 'stroke-opacity': (0.25 + 0.75 * diff).toFixed(2) });
+				}
+			});
+			// one arrow per domain: at the center of its largest cell that lies well inside the view; length by the
+			// domain's whole area (capped at 30 px) and by the order m(T)
+			const groups = new Map<number, { A: number; best: number; bestA: number }>();
+			cs.forEach((_, i) => {
+				if (info[i].A < 1) return;
+				const g = groups.get(top(i)) ?? { A: 0, best: -1, bestA: 0 };
+				g.A += info[i].A;
+				const c = info[i].c;
+				if (Math.hypot(c.x - CX, c.y - CY) < RV - 16 && info[i].A > g.bestA) {
+					g.best = i;
+					g.bestA = info[i].A;
+				}
+				groups.set(top(i), g);
+			});
+			const total = info.reduce((a, x) => a + x.A, 0);
+			for (const g of groups.values()) {
+				if (g.best < 0 || g.bestA < 160) continue;
+				const i = g.best;
+				// a domain that fills most of the view gets its arrow in the middle, longer
+				const big = g.A > 0.6 * total;
+				const c = big ? { x: CX, y: CY } : info[i].c;
+				const L = (big ? 46 : Math.min(30, 0.55 * Math.sqrt(g.A), 0.9 * Math.sqrt(g.bestA))) * m;
+				if (L < 4) continue;
+				const dx = (Math.cos(st.th[i]) * L) / 2;
+				const dy = (-Math.sin(st.th[i]) * L) / 2;
+				const a = arrow(c.x - dx, c.y - dy, c.x + dx, c.y + dy, 7);
+				mk(gArr, 'path', { d: a.line, class: 'mpdom__arr' });
+				mk(gArr, 'path', { d: a.head, class: 'mpdom__head' });
+			}
+		};
+		// atoms above the Curie point: a grid of small arrows, random directions (a faint bias along B⃗₀)
+		const atomPts: { x: number; y: number }[] = [];
+		for (let x = CX - RV + 10; x <= CX + RV - 10; x += 18)
+			for (let y = CY - RV + 10; y <= CY + RV - 10; y += 18) if (Math.hypot(x - CX, y - CY) < RV - 9) atomPts.push({ x, y });
+		let rnd = rng(5);
+		const drawAtoms = () => {
+			gAtoms.replaceChildren();
+			const h = +hIn.value / 100;
+			for (const p of atomPts) {
+				let a = rnd() * 2 * Math.PI;
+				// a weak preference for the field: 1 atom in 20 at full field turns along it
+				if (rnd() < 0.05 * h) a = 0;
+				const a2 = arrow(p.x - 5 * Math.cos(a), p.y + 5 * Math.sin(a), p.x + 5 * Math.cos(a), p.y - 5 * Math.sin(a), 4);
+				mk(gAtoms, 'path', { d: a2.line, class: 'mpdom__atom' });
+				mk(gAtoms, 'path', { d: a2.head, class: 'mpdom__atomh' });
+			}
+		};
+
+		const drawB0 = () => {
+			const h = +hIn.value / 100;
+			const L = 62 * h;
+			const y = 30;
+			const a = arrow(8, y, 8 + L, y, 9);
+			$('[data-bl]').setAttribute('d', L > 2 ? a.line : '');
+			$('[data-bh]').setAttribute('d', L > 2 ? a.head : '');
+			$<SVGGElement>('[data-blab]').style.display = L > 2 ? '' : 'none';
+			$('[data-blab]').setAttribute('transform', `translate(${f(8 + Math.max(L, 20) / 2)} ${y - 9})`);
+		};
+
+		const readouts = () => {
+			const M = MAT[mat];
+			const t = +tIn.value;
+			const h = +hIn.value / 100;
+			const m = weiss(t, M.tc);
+			const pct = above ? Math.round(h) : Math.round(100 * sShow * m);
+			$('[data-m]').textContent = `${pct} %`;
+			$<HTMLElement>('[data-fill]').style.width = `${pct}%`;
+			$('[data-oh]').textContent = `${Math.round(h * 100)} %`;
+			$('[data-ot]').textContent = fmtT(t);
+			$('[data-tc]').textContent = fmtT(M.tc);
+			const msg = $<HTMLElement>('[data-msg]');
+			if (above) msg.textContent = `Выше температуры Кюри ${M.name} доменов нет: стрелки атомов повёрнуты беспорядочно, вещество стало парамагнетиком.`;
+			else if (h === 0 && sShow > 0.05) msg.textContent = 'Поля нет, но домены, повёрнутые вдоль прежнего поля, остались большими: кусок остался намагниченным.';
+			else if (sShow > 0.995) msg.textContent = 'Все домены слились в один, направленный вдоль поля: намагниченность больше не растёт.';
+			else if (sShow < 0.01) msg.textContent = 'Домены намагничены в разные стороны, их действия компенсируют друг друга.';
+			else if (tab.uOf(sShow) <= 0.7) msg.textContent = 'Растут домены, направленные вдоль поля, их стенки сдвигаются.';
+			else msg.textContent = 'Стенки почти не сдвигаются, оставшиеся домены поворачиваются вдоль поля.';
+		};
+
+		const draw = () => {
+			drawB0();
+			const M = MAT[mat];
+			const m = weiss(+tIn.value, M.tc);
+			if (above) {
+				gCells.replaceChildren();
+				gWalls.replaceChildren();
+				gArr.replaceChildren();
+			} else {
+				gAtoms.replaceChildren();
+				drawDomains(m);
+			}
+			readouts();
+		};
+
+		const onField = () => {
+			if (above) return;
+			const h = +hIn.value / 100;
+			if (h >= hMax) {
+				hMax = h;
+				sTarget = mv(h);
+				sMax = sTarget;
+			} else sTarget = hMax > 0 ? sMax * (R_RES + ((1 - R_RES) * mv(h)) / mv(hMax)) : 0;
+		};
+		const onTemp = () => {
+			const M = MAT[mat];
+			const nowAbove = +tIn.value >= M.tc;
+			if (nowAbove && !above) {
+				// the order is lost
+				above = true;
+				sShow = sTarget = sMax = hMax = 0;
+			} else if (!nowAbove && above) {
+				// cooled: new domains, random directions, then the present field acts on them
+				above = false;
+				fresh();
+				hMax = 0;
+				sShow = 0;
+				onField();
+			}
+		};
+
+		let flick = 0;
+		const wake = loop(root, (dt) => {
+			if (above) {
+				flick += dt;
+				if (flick > 0.12) {
+					flick = 0;
+					drawAtoms();
+					readouts();
+				}
+				return true;
+			}
+			const d = sTarget - sShow;
+			if (Math.abs(d) < 0.002) {
+				if (sShow !== sTarget) {
+					sShow = sTarget;
+					draw();
+				}
+				return false;
+			}
+			sShow += d * Math.min(1, dt / 0.25);
+			draw();
+			return true;
+		});
+
+		const setMat = (m: Mat) => {
+			mat = m;
+			const M = MAT[m];
+			tIn.min = String(M.min);
+			tIn.max = String(M.max);
+			tIn.step = String(M.step);
+			tIn.value = String(M.t0);
+			hIn.value = '0';
+			above = M.t0 >= M.tc;
+			fresh();
+			sShow = sTarget = sMax = hMax = 0;
+			rnd = rng(5);
+			if (above) drawAtoms();
+			draw();
+			wake();
+		};
+		for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mat]'))
+			b.addEventListener('click', () => {
+				for (const o of root.querySelectorAll('[data-mat]')) o.setAttribute('aria-pressed', String(o === b));
+				setMat(b.dataset.mat as Mat);
+			});
+		hIn.addEventListener('input', () => {
+			onField();
+			drawB0();
+			readouts();
+			wake();
+		});
+		tIn.addEventListener('input', () => {
+			onTemp();
+			if (above) drawAtoms();
+			draw();
+			wake();
+		});
+		setMat('fe');
+	}
+</script>

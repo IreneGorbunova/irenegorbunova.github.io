@@ -100,7 +100,7 @@ export default defineConfig({
 					section('Электродинамика', '10-klass/elektrodinamika', ['elektrostatika', 'kondensatory', 'zakony-postoyannogo-toka', 'tok-v-sredah']),
 				]),
 				grade(11, [
-					section('Электродинамика', '11-klass/elektrodinamika', ['elektromagnitnaya-indukciya']),
+					section('Электродинамика', '11-klass/elektrodinamika', ['magnitnoe-pole', 'elektromagnitnaya-indukciya']),
 					section('Квантовая физика', '11-klass/kvantovaya-fizika', ['fotoeffekt']),
 					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
 				]),
