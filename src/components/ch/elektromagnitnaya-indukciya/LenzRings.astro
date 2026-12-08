@@ -5,12 +5,14 @@
  * facing us is drawn true to shape. A bar magnet (S red near us, N blue towards the ring) is pushed into the solid
  * ring: the induced current (arrows, glow) runs anticlockwise as we see it, the ring is pushed away and the beam turns;
  * the magnet is pulled out: the current reverses and the ring follows the magnet back. The same with the slit ring:
- * no current, nothing moves. Plays only while visible.
+ * no circulating current, nothing moves. The normal points toward the viewer on the magnet side.
+ * Signs follow a qualitative axial dipole flux profile through each moving ring, with distant-ring coupling neglected.
+ * Beam deflection is a prescribed illustrative motion, not a torque simulation. No spatial or time calibration.
  */
 ---
 
 <figure class="lr not-content" data-lr>
-	<svg class="lr__svg" viewBox="0 0 360 212" role="img" aria-label="Опыт с кольцами на коромысле. Магнит вносят в сплошное алюминиевое кольцо — в кольце возникает ток, кольцо отталкивается, и коромысло поворачивается. Магнит вынимают — ток идёт в обратную сторону, и кольцо тянется за магнитом. Магнит вносят в кольцо с разрезом — тока нет, кольцо стоит на месте">
+	<svg class="lr__svg" viewBox="-40 0 440 212" role="img" aria-label="Опыт с кольцами на коромысле. Магнит вносят в сплошное алюминиевое кольцо — в кольце возникает ток, кольцо отталкивается, и коромысло поворачивается. Магнит вынимают — ток идёт в обратную сторону, и кольцо тянется за магнитом. Магнит вносят в кольцо с разрезом — тока нет, кольцо стоит на месте">
 		<path class="lr__base" data-base></path>
 		<line class="lr__stand" data-stand></line>
 		<g data-mag-back></g>
@@ -26,8 +28,10 @@
 		<g data-mag-front></g>
 		<text class="lr__label" text-anchor="middle" data-label-solid>сплошное кольцо</text>
 		<text class="lr__label" text-anchor="middle" data-label-cut>кольцо с разрезом</text>
-		<text class="lr__status" x="180" y="205" text-anchor="middle" data-status></text>
+		
 	</svg>
+	<div class="lr__read"><p data-status></p><p data-solid-reading></p><p data-cut-reading></p></div>
+	<figcaption>Нормаль направлена к магниту. ЭДС есть в обоих кольцах, но ток — только в сплошном. Отклонение коромысла показано условно.</figcaption>
 </figure>
 
 <style>
@@ -106,29 +110,30 @@
 	}
 	:global(.lr__pole) {
 		fill: var(--sl-color-black);
-		font-size: 10px;
+		font-size: 16px;
 		font-weight: 700;
 	}
 	.lr__label {
 		fill: var(--sl-color-gray-2);
-		font-size: 11px;
+		font-size: 15px;
 	}
 	.lr__status {
 		fill: var(--sl-color-white);
 		font-size: 12.5px;
 		font-weight: 600;
 	}
+.lr__read{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:.3rem;font-size:var(--sl-text-sm);padding:.5rem}.lr__read p{margin:0}.lr__read [data-status]{grid-column:1/-1}.lr figcaption{font-size:var(--sl-text-sm);color:var(--sl-color-gray-2)}
+.lr .lr__svg{max-height:215px}.lr .lr__read{padding:.2rem .4rem;line-height:1.35}.lr figcaption{line-height:1.35;margin-top:.25rem;font-size:var(--sl-text-xs)}
 </style>
 
 <script>
-	import { loop, clamp } from '@components/intro/scene';
+	import { loop, clamp } from '../g7/kit';
 
 	const smooth = (a: number, b: number, x: number) => {
 		const t = clamp((x - a) / (b - a));
 		return t * t * (3 - 2 * t);
 	};
-	const bump = (a: number, b: number, x: number) => (x <= a || x >= b ? 0 : Math.sin((Math.PI * (x - a)) / (b - a)));
-	const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+		const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 	const f1 = (v: number) => v.toFixed(1);
 	type V3 = [number, number, number];
 	const X0 = 180;
@@ -155,7 +160,7 @@
 		const frontG = $<SVGGElement>('[data-mag-front]');
 		const labSolid = $<SVGTextElement>('[data-label-solid]');
 		const labCut = $<SVGTextElement>('[data-label-cut]');
-		const status = $<SVGTextElement>('[data-status]');
+		const status = $<HTMLElement>('[data-status]');
 
 		// the stand and its round base do not move
 		const ZB = -92;
@@ -232,8 +237,7 @@
 		const YFAR = -170; // the magnet's near end when it is away from the rings
 		const YIN = -64; // … when it is pushed in
 		let t = 0;
-		const draw = () => {
-			const x = (t % RUN) / RUN;
+		const geometry = (x:number) => {
 			// the magnet: its x (at a ring) and the y of its near end (the S pole)
 			let mx = L;
 			let my = YFAR;
@@ -245,6 +249,22 @@
 			} else mx = lerp(-L, L, smooth(0.88, 0.98, x));
 			// the beam turns only while the solid ring is pushed (anticlockwise from above) and pulled back
 			const ph = ((14 * Math.PI) / 180) * (smooth(0.1, 0.27, x) - smooth(0.32, 0.47, x));
+			return {mx,my,ph};
+    };
+    const relativeFlux=(x:number,solid:boolean)=>{
+      const {mx,my,ph}=geometry(x);
+      const side=solid?1:-1, cx=side*L*Math.cos(ph),cy=side*L*Math.sin(ph);
+      const center=my+ML/2,dy=cy-center,dx=mx-cx;
+      // Negative signed flux: the approaching north pole points away from the viewer.
+      return -Math.cos(ph)*Math.exp(-((dx/70)**2))/(1+(dy/R)**2)**1.5;
+    };
+    const emf=(x:number,solid:boolean)=>{
+      const h=1e-4,a=Math.max(0,x-h),b=Math.min(1,x+h);
+      return -(relativeFlux(b,solid)-relativeFlux(a,solid))/(b-a);
+    };
+    const label=(e:number)=>Math.abs(e)<.005?'0':e>0?'+':'−';
+    const draw=()=>{
+      const x=(t%RUN)/RUN,{mx,my,ph}=geometry(x);
 			const cs = Math.cos(ph);
 			const sn = Math.sin(ph);
 			const cR: V3 = [L * cs, L * sn, 0];
@@ -253,14 +273,13 @@
 			ring.setAttribute('d', ringPath(cR[0], cR[1], ph, false));
 			ringCut.setAttribute('d', ringPath(cL[0], cL[1], ph, true));
 			glow.setAttribute('d', ring.getAttribute('d')!);
-			const [lsx, lsy] = P([cR[0], cR[1], R + 10]);
-			labSolid.setAttribute('x', f1(lsx));
-			labSolid.setAttribute('y', f1(lsy));
-			const [lcx, lcy] = P([cL[0], cL[1], R + 10]);
-			labCut.setAttribute('x', f1(lcx));
-			labCut.setAttribute('y', f1(lcy));
+						labSolid.setAttribute('x','285');labSolid.setAttribute('y','22');
+						labCut.setAttribute('x','75');labCut.setAttribute('y','22');
 			// the induced current in the solid ring: + is anticlockwise as we see it (the magnet comes in), − when it leaves
-			const I = 0.9 * bump(0.07, 0.21, x) - 0.9 * bump(0.27, 0.41, x);
+			const Esolid=emf(x,true),Ecut=emf(x,false);
+			const I=Math.max(-1,Math.min(1,Esolid/5));
+			$('[data-solid-reading]').textContent='Сплошное: ЭДС '+label(Esolid)+' · ток '+label(Esolid);
+			$('[data-cut-reading]').textContent='С разрезом: ЭДС '+label(Ecut)+' · ток 0';
 			glow.style.opacity = (0.95 * Math.abs(I)).toFixed(2);
 			arrows.style.opacity = Math.min(1, 1.6 * Math.abs(I)).toFixed(2);
 			[Math.PI / 2, (3 * Math.PI) / 2].forEach((tt, k) => {
