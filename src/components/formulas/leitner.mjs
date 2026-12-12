@@ -102,6 +102,18 @@ const MOVES = [
 		to: 'uchebnik/9-klass/zakony-dvizheniya/zakon-vsemirnogo-tyagoteniya',
 		ids: ['iskusstvennyy-sputnik', 'pervaya-kosmicheskaya'],
 	},
+	// 12 Dec 2026: «Магнитное поле» of grade 11 was split, and these cards went to «Сила Лоренца. Магнитные свойства вещества».
+	{
+		from: 'uchebnik/11-klass/elektrodinamika/magnitnoe-pole',
+		to: 'uchebnik/11-klass/elektrodinamika/sila-lorenca',
+		ids: ['sila-lorenca-11', 'radius-okruzhnosti-chasticy', 'period-obrashcheniya-chasticy', 'mass-spektrograf', 'ciklotron', 'mp11-gipoteza-ampera', 'magnitnaya-pronicaemost', 'dia-i-paramagnetiki', 'ferromagnetiki', 'temperatura-kyuri'],
+	},
+	// 12 Dec 2026: «Электромагнитная индукция» of grade 11 was split, and these cards went to «Вихревое электрическое поле. Самоиндукция».
+	{
+		from: 'uchebnik/11-klass/elektrodinamika/elektromagnitnaya-indukciya',
+		to: 'uchebnik/11-klass/elektrodinamika/samoindukciya',
+		ids: ['eds-v-dvizhushchemsya-provodnike', 'samoindukciya', 'induktivnost', 'eds-samoindukcii', 'energiya-magnitnogo-polya'],
+	},
 ];
 
 /** Old card key → new card key. */

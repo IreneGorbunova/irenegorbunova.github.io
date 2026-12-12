@@ -31,7 +31,12 @@ const zem = 'uchebnik/8-klass/elektromagnitnye-yavleniya/magnitnoe-pole-zemli';
 const orp = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-i-prelomlenie';
 const otr = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-sveta';
 const pre = 'uchebnik/8-klass/svetovye-yavleniya/prelomlenie-sveta';
-assert.equal(Object.keys(MOVED).length, 34);
+assert.equal(Object.keys(MOVED).length, 51);
+const ed = 'uchebnik/11-klass/elektrodinamika/';
+assert.equal(MOVED[`${ed}magnitnoe-pole/sila-lorenca-11`], `${ed}sila-lorenca/sila-lorenca-11`);
+assert.equal(MOVED[`${ed}magnitnoe-pole/sila-ampera-11`], undefined); // stays in «Магнитное поле. Сила Ампера»
+assert.equal(MOVED[`${ed}elektromagnitnaya-indukciya/samoindukciya`], `${ed}samoindukciya/samoindukciya`);
+assert.equal(MOVED[`${ed}elektromagnitnaya-indukciya/magnitnyj-potok`], undefined); // stays in «Электромагнитная индукция»
 const vs = 'uchebnik/11-klass/stroenie-vselennoy/';
 assert.equal(MOVED[`${vs}vselennaya/kepler-3`], `${vs}solnechnaya-sistema/kepler-3`);
 assert.equal(MOVED[`${vs}vselennaya/hr`], `${vs}zvezdy/hr`);

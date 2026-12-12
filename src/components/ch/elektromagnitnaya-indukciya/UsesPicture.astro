@@ -1,418 +1,738 @@
 ---
 /**
- * Seven schematic applications. The passive wheel-speed sensor has a ferromagnetic wheel with 12 teeth, a magnet and
- * pickup coil. Its flux varies periodically with tooth passage, so the signal is proportional to angular speed.
- * The falling magnets start together. Outside: s=gt²/2. Inside: linear magnetic drag with illustrative τ=0.02 s,
- * s=gτ[t−τ(1−exp(−t/τ))]. The drawn 0.8 m path is scaled 100 px/m, g=9.8 m/s². The final frames stop at the edge,
- * not at a physical rest inside the tube. Other drawings are qualitative, AC cycles are greatly slowed.
- * The pole colors are N blue and S red, magnetic field lines gray.
+ * «Где это встречается» of «Электромагнитная индукция» (grade 11): one big picture per call, `<UsesPicture item="…" />`,
+ * the author's explanation follows it in the text (picture → explanation, picture → explanation; Irina, items 15, 39).
+ * Items: generator | transformer | card | guitar | sensor | cooktop | detector | tube. A call without a valid item
+ * renders nothing. Each picture is drawn once and rendered in two layouts (uses.ts): wide (desktop, labels at the sides)
+ * and narrow (phones, labels above and below), switched by the width of the figure. Schemes, not to scale. Colors as in
+ * the whole chapter: field lines gray, N blue, S red, current red, the field of the induced current teal, EMF orange.
+ *   generator: a wire frame turns between the poles N and S (one turn per 4 с; a power-station generator makes 50 turns
+ *     a second); slip rings and brushes take the current to a lamp. The flux through the frame ∝ sin φ, the EMF ∝ cos φ:
+ *     the current is largest when the frame's plane lies along the lines. Current in a side of the frame: up when the
+ *     side moves toward us (q υ⃗ × B⃗ with B⃗ to the right). The lamp's glow ∝ cos² φ (it flashes twice a turn).
+ *   transformer: a closed steel core with a primary winding of 12 turns (to the AC mains) and a secondary of 5 turns with
+ *     a lamp; the flux in the core Φ ∝ sin ωt (gray chevrons), the secondary current ∝ −dΦ/dt (Lenz: its flux opposes the
+ *     change), the lamp's glow ∝ cos² ωt. One period per 2 с instead of 1/50 с. Beside it a wireless charger: the field
+ *     of the pad's flat coil passes through the flat coil in the phone; the battery fills over 8 с (really about an hour).
+ *   card: oblique view of a turnstile reader (its flat coil under the cover, dashed) and a transport card 8,6 × 5,4 см
+ *     (1,86 units per мм) with its flat coil antenna round the edge and the chip. The card comes down from 6,7 см to 2 см
+ *     and goes back (7 с loop); closer than 4 см (74 units) the chip is powered: it glows, a current runs in the antenna,
+ *     the reader's light turns green. The field (13,56 МГц) is shown only as pulsing gray lines.
+ *   guitar: a steel string over the pickup (a magnet N up, S down, in a coil of 9 turns), the guitar body cut open round
+ *     the pickup; the string is pulled toward the pickup and released every 5 с, u = A e^(−t/τ)(cos ωt + sin ωt/(ωτ)) with
+ *     ω = 2π · 1,2 рад/с (a real string 80–1000 Гц), τ = 2,2 с, A exaggerated. The flux grows when the string comes
+ *     closer, so the EMF ∝ −du/dt ∝ e^(−t/τ) sin ωt, drawn on the amplifier's screen over the last 2,5 с.
+ *   sensor: a steel wheel with 12 teeth turns past a rod magnet (N toward the wheel) in a coil; a tooth in front of the
+ *     magnet makes the flux largest, Φ ∝ 1 + cos 12θ, so the EMF ∝ n sin 12θ: pulses that come more often and grow higher
+ *     when the wheel turns faster. The wheel speeds up to 0,12 об/с, then to 0,25 об/с, then stops (9 с loop; slowed).
+ *   cooktop: a cut through the middle: the flat coil under the glass-ceramic plate (turns cut: current toward us / away
+ *     from us), the lines of its field pass through the steel bottom of the pot, where eddy currents flow opposite to the
+ *     coil's current (Lenz); the bottom is hot, the water boils, the glass is heated only by the pot. The current changes
+ *     direction once per 0,8 с (really 20 000–100 000 times a second).
+ *   detector: the search coil (about 25 см across) sweeps above the ground (8 с there and back); a stone gives nothing;
+ *     over a coin 15 см deep eddy currents appear in the coin, their field (teal) reaches the coil and the detector lights
+ *     its signal; the response falls off as exp(−(Δx/36)²) with the coil's distance from the coin (illustrative).
+ *   tube: two equal magnets are released together from 0,8 м (250 units per м): outside s = gt²/2, it lands after
+ *     √(2 · 0,8/9,8) = 0,40 с; in the copper tube the drag of the eddy currents is taken as linear with τ = 0,02 с, so
+ *     s = gτ(t − τ(1 − e^(−t/τ))), the speed settles at gτ ≈ 0,2 м/с and it lands after 4,10 с (real time). The magnets
+ *     are drawn larger than real. Below the magnet (N down) the flux grows, the ring current makes a field upward and
+ *     repels; above it the flux falls and the ring current attracts: both brake the magnet. Ring brightness ∝ speed.
  */
-const uid = Math.random().toString(36).slice(2, 8);
-const mB = `eu-b-${uid}`;
-const teeth=Array.from({length:12},(_,i)=>i*30);
+import G7Styles from '../g7/G7Styles.astro';
+import UsesLabels from './UsesLabels.astro';
+import { ITEMS, DATA, chev, arrow, ringHalves, obl, oblRect, wheelPath, type Item, type Layout } from './uses';
+interface Props {
+	item: Item;
+}
+const { item } = Astro.props;
+const ok = (ITEMS as readonly string[]).includes(item);
+const d = ok ? DATA[item] : undefined;
+const LAYOUTS: Layout[] = ['w', 'n'];
+
+// generator
+const genLines = [58, 82, 106, 130, 154];
+// transformer: primary 12 turns on the left leg, secondary 5 turns on the right leg
+const prim = Array.from({ length: 12 }, (_, i) => ringHalves(85, 92 + 6 * i, 22, 5));
+const sec = Array.from({ length: 5 }, (_, i) => ringHalves(195, 105 + 10 * i, 22, 5));
+// card, drawn at the height cardZ and moved by the script
+const pt = (p: [number, number]) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+const cardZ = 80;
+const chip = 'M' + [obl(-40, -9, cardZ), obl(-22, -9, cardZ), obl(-22, 9, cardZ), obl(-40, 9, cardZ)].map(pt).join(' L') + ' Z';
+const cf = [obl(-80, -50, cardZ), obl(80, -50, cardZ)];
+const cardFront = `M${pt(cf[0])} L${pt(cf[1])} l0 4 L${cf[0][0].toFixed(1)} ${(cf[0][1] + 4).toFixed(1)} Z`;
+const antFront = obl(0, -42, cardZ);
+const chipC = obl(-31, 0, cardZ);
+// guitar: 9 turns round the middle of the magnet
+const gTurns = Array.from({ length: 9 }, (_, i) => ringHalves(150, 152 + 6 * i, 22, 5));
+// sensor: 10 turns round the rod
+const sTurns = Array.from({ length: 10 }, (_, i) => 241 + 6.4 * i);
+// cooktop: cut turns of the coil and of the eddy currents; sign +1 = toward us in phase +
+const coilTurns: [number, number][] = [135, 155, 175, 195, 225, 245, 265, 285].map((x) => [x, x < 210 ? 1 : -1]);
+const eddyTurns: [number, number][] = [150, 185, 235, 270].map((x) => [x, x < 210 ? -1 : 1]);
+const loopPath = (x1: number, x2: number, y1: number, y2: number, r = 8) => {
+	const s = Math.sign(x2 - x1);
+	return `M${x1} ${y1 + r} Q${x1} ${y1} ${x1 + s * r} ${y1} H${x2 - s * r} Q${x2} ${y1} ${x2} ${y1 + r} V${y2 - r} Q${x2} ${y2} ${x2 - s * r} ${y2} H${x1 + s * r} Q${x1} ${y2} ${x1} ${y2 - r} Z`;
+};
+const cookLoops = [loopPath(206, 112, 162, 226), loopPath(165, 120, 168, 219), loopPath(214, 308, 162, 226), loopPath(255, 300, 168, 219)];
+const cookChev = (p: number) =>
+	[...[206, 214, 165, 255].map((x) => chev(x, 196 - 4 * p, -90 * p)), ...[112, 120, 308, 300].map((x) => chev(x, 196 + 4 * p, 90 * p))].join(' ');
+const chargerLines = 'M90 211 C 90 120, 12 112, 12 211 C 12 248, 90 248, 90 211 M100 211 C 100 120, 178 112, 178 211 C 178 248, 100 248, 100 211 M86 211 C 86 160, 40 150, 38 211 C 38 232, 86 232, 86 211 M104 211 C 104 160, 150 150, 152 211 C 152 232, 104 232, 104 211';
 ---
 
-<figure class="eu not-content" data-emi-uses>
-	<div class="eu__grid">
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Генератор: рамка из провода вращается между северным и южным полюсами магнита">
-			<defs>
-				<marker id={mB} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
-					<path class="eu__bhead" d="M0 0 L10 5 L0 10 z"></path>
-				</marker>
-			</defs>
-			<text class="eu__title" x="10" y="18">Генератор</text>
-			<rect class="eu__n" x="14" y="40" width="40" height="76" rx="4"></rect>
-			<rect class="eu__s" x="146" y="40" width="40" height="76" rx="4"></rect>
-			<text class="eu__pole" x="34" y="83" text-anchor="middle">N</text>
-			<text class="eu__pole" x="166" y="83" text-anchor="middle">S</text>
-			{[54, 78, 102].map((y) => <line class="eu__b" x1="56" y1={y} x2="142" y2={y} marker-end={`url(#${mB})`} />)}
-			<line class="eu__axis" x1="100" y1="34" x2="100" y2="134"></line>
-			<rect class="eu__frame eu__spin" x="80" y="48" width="40" height="62" rx="2"></rect>
-			<ellipse class="eu__slip" cx="100" cy="124" rx="9" ry="3"></ellipse>
-			<ellipse class="eu__slip" cx="100" cy="132" rx="9" ry="3"></ellipse>
-		</svg>
-    <svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Индукционный датчик скорости: зубчатое колесо меняет магнитный поток через катушку, на выходе возникает переменное напряжение">
-      <text class="eu__title" x="10" y="18">Датчик скорости</text>
-      <g data-sensor-wheel>
-        <circle cx="60" cy="82" r="36" fill="var(--sl-color-gray-4)" stroke="var(--sl-color-gray-2)" stroke-width="2"/>
-        {teeth.map(a=><rect x="54" y="39" width="12" height="14" rx="1" transform={`rotate(${a} 60 82)`} fill="var(--sl-color-gray-3)"/>)}
-        <circle cx="60" cy="82" r="12" fill="var(--ig-surface)" stroke="var(--sl-color-gray-2)" stroke-width="2"/>
-        <path d="M60 59 V70" stroke="var(--sl-color-gray-1)" stroke-width="2"/>
-      </g>
-      <rect x="106" y="73" width="19" height="18" rx="2" class="eu__n"/>
-      <rect x="125" y="73" width="19" height="18" rx="2" class="eu__s"/>
-      <text class="eu__pole" x="115" y="86" text-anchor="middle">N</text>
-      <text class="eu__pole" x="135" y="86" text-anchor="middle">S</text>
-      {[110,115,120,125,130,135,140].map(x=><ellipse cx={x} cy="82" rx="2.5" ry="15" class="eu__turn"/>)}
-      <path d="M109 68 V45 H151 M141 96 V109 H151" class="eu__lead"/>
-      <rect x="151" y="45" width="40" height="64" rx="3" fill="var(--ig-surface)" stroke="var(--sl-color-gray-2)"/>
-      <path d="M156 77 H186" stroke="var(--sl-color-gray-3)" stroke-width="1"/>
-      <path data-sensor-wave fill="none" stroke="var(--ig-v)" stroke-width="1.7"/>
-      <text class="eu__note" x="150" y="129" text-anchor="middle">сигнал</text>
-    </svg>
+{
+	ok && d && (
+		<>
+			<G7Styles />
+			<figure class={`g7 g7--pic usx usx--${item} not-content`} data-usx={item}>
+				{LAYOUTS.map((L) => (
+					<svg class={`g7__svg usx__svg usx__svg--${L}`} viewBox={d.vb[L]} role="img" aria-label={d.aria} data-item={item}>
+						{item === 'generator' && (
+							<g>
+								{genLines.map((y) => (
+									<path class="u-ln" d={`M95 ${y} H305 ${chev(132, y, 0)} ${chev(282, y, 0)}`} />
+								))}
+								<rect class="u-n" x="20" y="40" width="75" height="130" rx="6" />
+								<rect class="u-s" x="305" y="40" width="75" height="130" rx="6" />
+								<text class="u-pole" x="57.5" y="114" text-anchor="middle">N</text>
+								<text class="u-pole" x="342.5" y="114" text-anchor="middle">S</text>
+								<path class="u-shaft" d="M200 24 V216" />
+								<rect class="u-brush" x="193" y="16" width="14" height="9" rx="2" />
+								<ellipse class="u-ring" cx="200" cy="190" rx="16" ry="5" />
+								<ellipse class="u-ring" cx="200" cy="205" rx="16" ry="5" />
+								<rect class="u-brush" x="215" y="185" width="16" height="9" rx="1.5" />
+								<rect class="u-brush" x="215" y="200" width="16" height="9" rx="1.5" />
+								<path class="u-wire" d="M231 189.5 H300 V218 H317 M231 204.5 H288 V252 H330 V243" />
+								<circle class="u-glow" data-glow cx="330" cy="218" r="26" />
+								<circle class="u-bulb" cx="330" cy="218" r="13" />
+								<path class="u-fil" d="M324 222 L327 213 L330 220 L333 213 L336 222" />
+								<rect class="u-base" x="323" y="230" width="14" height="13" rx="2" />
+								<path class="u-cu u-cu--thick" data-frame />
+								<path class="u-cur" data-ia />
+								<path class="u-cur" data-ib />
+							</g>
+						)}
 
+						{item === 'transformer' && (
+							<g>
+								<g transform={L === 'w' ? undefined : 'translate(84 0)'}>
+									<path class="u-wire" d="M63 92 H24 V109 M63 158 H24 V141" />
+									<circle class="u-src" cx="24" cy="125" r="16" />
+									<text class="u-tilde" x="24" y="132" text-anchor="middle">~</text>
+									{prim.map((h) => (
+										<path class="u-cu u-cu--back" d={h.back} />
+									))}
+									{sec.map((h) => (
+										<path class="u-cu u-cu--back" d={h.back} />
+									))}
+									<path class="u-core" fill-rule="evenodd" d="M70 50 H210 V200 H70 Z M100 80 V170 H180 V80 Z" />
+									<path class="u-ln u-ln--core" d="M85 65 H195 V185 H85 Z" />
+									<path class="u-ln u-ln--core" data-ph="flux" data-s="1" d={[chev(144, 65, 0), chev(195, 170, 90), chev(136, 185, 180)].join(' ')} />
+									<path class="u-ln u-ln--core" data-ph="flux" data-s="-1" d={[chev(136, 65, 180), chev(195, 162, -90), chev(144, 185, 0)].join(' ')} />
+									{prim.map((h) => (
+										<path class="u-cu" d={h.front} />
+									))}
+									{sec.map((h) => (
+										<path class="u-cu" d={h.front} />
+									))}
+									<path class="u-wire" d="M173 105 V94 H240 V114 M217 145 H240 V136" />
+									<circle class="u-glow" data-glow cx="240" cy="125" r="20" />
+									<circle class="u-bulb" cx="240" cy="125" r="11" />
+									<path class="u-fil" d="M235 128 L237.5 120 L240 126 L242.5 120 L245 128" />
+									<path class="u-cur" data-ph="i2" data-s="1" d={arrow(228, 94, 204, 94)} />
+									<path class="u-cur" data-ph="i2" data-s="-1" d={arrow(204, 94, 228, 94)} />
+									<UsesLabels labels={d.labels} L={L} g="tr" />
+								</g>
+								<g transform={L === 'w' ? 'translate(276 0)' : 'translate(115 150)'}>
+									<path class="u-ln" d={chargerLines} />
+									<path class="u-ln" data-ph="flux" data-s="1" d={`${chev(90, 176, -90)} ${chev(100, 176, -90)} ${chev(12, 190, 90)} ${chev(178, 190, 90)}`} />
+									<path class="u-ln" data-ph="flux" data-s="-1" d={`${chev(90, 184, 90)} ${chev(100, 184, 90)} ${chev(12, 182, -90)} ${chev(178, 182, -90)}`} />
+									<rect class="u-pad" x="10" y="205" width="170" height="22" rx="8" />
+									{[60, 48, 36].map((r, i) => (
+										<ellipse class="u-cu u-cu--thin" cx="95" cy="212" rx={r} ry={6 - i} />
+									))}
+									<rect class="u-phone" x="25" y="150" width="140" height="12" rx="5" />
+									{[40, 30, 20].map((r, i) => (
+										<ellipse class="u-cu u-cu--thin" cx="95" cy="157" rx={r} ry={3.5 - i * 0.5} />
+									))}
+									<rect class="u-batt" x="75" y="112" width="40" height="20" rx="3" />
+									<rect class="u-batt-nub" x="115" y="118" width="4" height="8" rx="1" />
+									<rect class="u-batt-fill" data-batt x="78" y="115" width="10" height="14" rx="1.5" />
+									<UsesLabels labels={d.labels} L={L} g="ch" />
+								</g>
+							</g>
+						)}
 
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Беспроводная зарядка: магнитное поле катушки в зарядной площадке проходит сквозь катушку в телефоне">
-			<text class="eu__title" x="10" y="18">Беспроводная зарядка</text>
-			<ellipse class="eu__pad" cx="100" cy="118" rx="76" ry="18"></ellipse>
-			<ellipse class="eu__copper-thin" cx="100" cy="116" rx="40" ry="8"></ellipse>
-			<ellipse class="eu__copper-thin" cx="100" cy="116" rx="30" ry="6"></ellipse>
-			<ellipse class="eu__copper-thin" cx="100" cy="116" rx="20" ry="4"></ellipse>
-			<g class="eu__pulse">
-				<path class="eu__b" d="M 86 112 C 84 60 40 54 44 112"></path>
-				<path class="eu__b" d="M 114 112 C 116 60 160 54 156 112"></path>
-				<path class="eu__b" d="M 94 112 C 94 40 30 36 30 112"></path>
-				<path class="eu__b" d="M 106 112 C 106 40 170 36 170 112"></path>
-			</g>
-			<path class="eu__phone" d="M 50 86 L 140 86 L 152 76 L 62 76 Z"></path>
-			<ellipse class="eu__copper-thin eu__glow" cx="101" cy="81" rx="26" ry="3.5"></ellipse>
-			<ellipse class="eu__copper-thin eu__glow" cx="101" cy="81" rx="16" ry="2"></ellipse>
-		</svg>
+						{item === 'card' && (
+							<g>
+								<path class="u-reader-top" d={oblRect(140, 50)} />
+								<path class="u-reader-front" d="M60 200 H340 V235 H60 Z" />
+								<path class="u-reader-side" d="M340 200 L380 170 V205 L340 235 Z" />
+								{[
+									[60, 30],
+									[50, 24],
+									[40, 18],
+								].map(([a, b]) => (
+									<path class="u-cu u-cu--under" d={oblRect(a, b)} />
+								))}
+								<circle class="u-light" data-light cx="306" cy="218" r="6" />
+								<g data-card>
+									<path class="u-card" d={oblRect(80, 50, cardZ)} />
+									<path class="u-card-edge" d={cardFront} />
+									{[
+										[72, 42],
+										[66, 37],
+										[60, 32],
+									].map(([a, b]) => (
+										<path class="u-cu u-cu--thin" d={oblRect(a, b, cardZ)} />
+									))}
+									<circle class="u-glow" data-chipglow cx={chipC[0]} cy={chipC[1]} r="16" />
+									<path class="u-chip" d={chip} />
+									<path class="u-cur" data-ph="ant" data-s="1" d={chev(antFront[0] + 5, antFront[1], 0, 7)} />
+									<path class="u-cur" data-ph="ant" data-s="-1" d={chev(antFront[0] - 5, antFront[1], 180, 7)} />
+									<UsesLabels labels={d.labels} L={L} g="card" />
+								</g>
+								<path class="u-ln" data-field d="M226 185 C 226 128, 296 128, 298 185 M232 185 C 232 64, 352 64, 352 185 M214 185 C 214 128, 144 128, 142 185 M208 185 C 208 64, 88 64, 88 185" />
+							</g>
+						)}
 
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Индукционная плита: магнитное поле катушки под стеклом проходит через дно кастрюли и нагревает его; вода закипает">
-			<text class="eu__title" x="10" y="18">Индукционная плита</text>
-			<g class="eu__pulse">
-				<path class="eu__b" d="M 76 116 C 70 80 40 80 40 116"></path>
-				<path class="eu__b" d="M 124 116 C 130 80 160 80 160 116"></path>
-			</g>
-			<path class="eu__pot" d="M 52 58 H 148 V 98 Q 148 102 144 102 H 56 Q 52 102 52 98 Z"></path>
-			<path class="eu__water" d="M 55 70 H 145 V 97 Q 145 99 143 99 H 57 Q 55 99 55 97 Z"></path>
-			<line class="eu__handle" x1="40" y1="64" x2="52" y2="64"></line>
-			<line class="eu__handle" x1="148" y1="64" x2="160" y2="64"></line>
-			<line class="eu__hot" x1="56" y1="101" x2="144" y2="101"></line>
-			<g class="eu__bubbles">
-				<circle cx="78" cy="90" r="2"></circle>
-				<circle cx="100" cy="94" r="2.4"></circle>
-				<circle cx="122" cy="88" r="1.8"></circle>
-			</g>
-			<path class="eu__steam" d="M 84 52 q -5 -8 0 -16 q 5 -8 0 -16 M 112 52 q -5 -8 0 -16 q 5 -8 0 -16"></path>
-			<rect class="eu__glass" x="16" y="104" width="168" height="6" rx="2"></rect>
-			{[62, 76, 90, 110, 124, 138].map((x) => <circle class="eu__wire-dot" cx={x} cy="118" r="4" />)}
-		</svg>
+						{item === 'guitar' && (
+							<g>
+								<rect class="u-wood" x="0" y="150" width="308" height="102" />
+								<rect class="u-cut" x="70" y="150" width="162" height="96" />
+								<path class="u-ln" d={`M153 136 C 158 86, 222 92, 224 176 C 226 228, 168 232, 153 216 M147 136 C 142 86, 78 92, 76 176 C 74 228, 132 232, 147 216 ${chev(224, 172, 90)} ${chev(76, 172, 90)}`} />
+								{gTurns.map((h) => (
+									<path class="u-cu u-cu--back" d={h.back} />
+								))}
+								<rect class="u-n" x="140" y="136" width="20" height="40" rx="2" />
+								<rect class="u-s" x="140" y="176" width="20" height="40" rx="2" />
+								{gTurns.map((h) => (
+									<path class="u-cu" d={h.front} />
+								))}
+								<text class="u-pole u-pole--sm" x="150" y="149" text-anchor="middle">N</text>
+								<text class="u-pole u-pole--sm" x="150" y="213" text-anchor="middle">S</text>
+								<path class="u-saddle" d="M16 112 L9 150 H23 Z M300 112 L293 150 H307 Z" />
+								<path class="u-string" data-string d="M16 112 H300" />
+								<path class="u-wire" d="M172 152 H262 V180 H316 M172 200 H262 V196 H316" />
+								<rect class="u-box" x="316" y="140" width="90" height="100" rx="6" />
+								<rect class="u-screen" x="322" y="164" width="78" height="66" rx="3" />
+								<path class="u-axis" d="M326 197 H396" />
+								<path class="u-trace" data-trace />
+							</g>
+						)}
 
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Металлоискатель: поле его катушки наводит вихревые токи в монете, спрятанной в земле, и прибор это замечает">
-			<text class="eu__title" x="10" y="18">Металлоискатель</text>
-			<rect class="eu__ground" x="0" y="100" width="200" height="50"></rect>
-			<line class="eu__stick" x1="104" y1="86" x2="166" y2="28"></line>
-			<rect class="eu__grip" x="158" y="24" width="22" height="9" rx="3" transform="rotate(-43 169 28)"></rect>
-			<g class="eu__pulse">
-				<path class="eu__b" d="M 76 92 C 70 126 130 126 124 92"></path>
-				<path class="eu__b" d="M 66 92 C 56 142 144 142 134 92"></path>
-			</g>
-			<ellipse class="eu__coil" cx="100" cy="88" rx="40" ry="8"></ellipse>
-			<ellipse class="eu__coin" cx="100" cy="130" rx="12" ry="3.5"></ellipse>
-			<ellipse class="eu__eddy" cx="100" cy="130" rx="17" ry="6"></ellipse>
-		</svg>
+						{item === 'sensor' && (
+							<g>
+								<path class="u-ln" d={`M235 128 C 205 100, 240 72, 280 76 C 322 80, 332 112, 315 128 M235 142 C 205 170, 240 198, 280 194 C 322 190, 332 158, 315 142 ${chev(284, 76.5, 0)} ${chev(284, 193.5, 0)}`} />
+								<path class="u-ln" data-gap d={`M235 131 H226 M235 135 H226 M235 139 H226`} />
+								<g data-wheel>
+									<path class="u-steel" d={wheelPath()} />
+									<circle class="u-hub" cx="130" cy="135" r="26" />
+									<circle class="u-axle" cx="130" cy="135" r="7" />
+								</g>
+								{sTurns.map((x) => (
+									<path class="u-cu u-cu--back" d={`M${x} 118 A4 17 0 0 0 ${x} 152`} />
+								))}
+								<rect class="u-n" x="235" y="125" width="40" height="20" rx="2" />
+								<rect class="u-s" x="275" y="125" width="40" height="20" rx="2" />
+								{sTurns.map((x) => (
+									<path class="u-cu" d={`M${x} 118 A4 17 0 0 1 ${x} 152`} />
+								))}
+								<path class="u-wire" d="M243 152 V172 H270 V188 M297 152 V188" />
+								<rect class="u-box" x="250" y="188" width="156" height="76" rx="6" />
+								<rect class="u-screen" x="257" y="196" width="142" height="60" rx="3" />
+								<path class="u-axis" d="M261 226 H395" />
+								<path class="u-trace" data-trace />
+							</g>
+						)}
 
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Электрогитара: стальная струна колеблется над звукоснимателем — магнитом с катушкой; в катушке возникает переменная ЭДС">
-			<text class="eu__title" x="10" y="18">Электрогитара</text>
-			<line class="eu__nut" x1="20" y1="38" x2="20" y2="62"></line>
-			<line class="eu__nut" x1="180" y1="38" x2="180" y2="62"></line>
-			<path class="eu__string" d="M 20 50 Q 100 38 180 50"></path>
-			<rect class="eu__n" x="92" y="66" width="16" height="22" rx="2"></rect>
-			<rect class="eu__s" x="92" y="88" width="16" height="22" rx="2"></rect>
-			{[70, 77, 84, 91, 98, 105].map((y) => <ellipse class="eu__turn" cx="100" cy={y} rx="16" ry="2.6" />)}
-			<text class="eu__side" x="122" y="81">N</text>
-			<text class="eu__side" x="122" y="103">S</text>
-			<path class="eu__lead" d="M 84 106 Q 70 132 40 130 M 116 106 Q 130 132 160 130"></path>
-			<text class="eu__note" x="100" y="144" text-anchor="middle">к усилителю</text>
-		</svg>
+						{item === 'cooktop' && (
+							<g>
+								<g data-steam>
+									<path class="u-steam" d="M170 52 q-7 -10 0 -20 q7 -10 0 -20" />
+									<path class="u-steam" d="M216 52 q-7 -10 0 -20 q7 -10 0 -20" />
+									<path class="u-steam" d="M256 52 q-7 -10 0 -20 q7 -10 0 -20" />
+								</g>
+								<rect class="u-handle" x="74" y="68" width="26" height="8" rx="3" />
+								<rect class="u-handle" x="320" y="68" width="26" height="8" rx="3" />
+								<rect class="u-water" x="106" y="80" width="208" height="78" />
+								{[0, 1, 2, 3, 4, 5].map((i) => (
+									<circle class="u-bub" data-bub={i} cx={128 + 34 * i} cy="150" r="3" />
+								))}
+								<path class="u-pot" d="M100 60 H106 V158 H314 V60 H320 V172 H100 Z" />
+								<rect class="u-heat" data-heat x="100" y="158" width="220" height="14" />
+								<rect class="u-glass" x="30" y="176" width="360" height="11" rx="2" />
+								<path class="u-case" d="M30 187 V236 H390 V187" />
+								{cookLoops.map((p) => (
+									<path class="u-ln" d={p} />
+								))}
+								<path class="u-ln" data-ph="flux" data-s="1" d={cookChev(1)} />
+								<path class="u-ln" data-ph="flux" data-s="-1" d={cookChev(-1)} />
+								{coilTurns.map(([x, s]) => (
+									<g data-turn={s}>
+										<circle class="u-cu-fill" cx={x} cy="205" r="8" />
+										<circle class="u-sym-bg" cx={x} cy="205" r="5.4" />
+										<circle class="u-sym-dot" data-dot cx={x} cy="205" r="2.6" />
+										<path class="u-sym-x u-sym-x--big" data-cross d={`M${x - 3.6} 201.4 L${x + 3.6} 208.6 M${x + 3.6} 201.4 L${x - 3.6} 208.6`} />
+									</g>
+								))}
+								{eddyTurns.map(([x, s]) => (
+									<g data-turn={s}>
+										<circle class="u-sym u-sym--sm" cx={x} cy="165" r="4.8" />
+										<circle class="u-sym-dot" data-dot cx={x} cy="165" r="1.7" />
+										<path class="u-sym-x" data-cross d={`M${x - 2.6} 162.4 L${x + 2.6} 167.6 M${x + 2.6} 162.4 L${x - 2.6} 167.6`} />
+									</g>
+								))}
+							</g>
+						)}
 
-		<svg class="eu__svg" viewBox="0 0 200 150" role="img" aria-label="Два одинаковых магнита отпускают одновременно: снаружи магнит падает быстро, а внутри медной трубы — медленно">
-			<text class="eu__title" x="10" y="18">Магнит в медной трубе</text>
-			<rect class="eu__tube" x="44" y="28" width="9" height="104"></rect>
-			<rect class="eu__tube" x="81" y="28" width="9" height="104"></rect>
-			<rect class="eu__tube-in" x="53" y="28" width="28" height="104"></rect>
-			<g data-slow>
-				<rect class="eu__n" x="58" y="30" width="18" height="10" rx="2"></rect>
-				<rect class="eu__s" x="58" y="40" width="18" height="10" rx="2"></rect>
-				<ellipse data-eddy-ring class="eu__eddy-ring" cx="67" cy="32" rx="16" ry="3"></ellipse>
-				<ellipse data-eddy-ring class="eu__eddy-ring" cx="67" cy="49" rx="16" ry="3"></ellipse>
-			</g>
-			<g data-fast>
-				<rect class="eu__n" x="138" y="30" width="18" height="10" rx="2"></rect>
-				<rect class="eu__s" x="138" y="40" width="18" height="10" rx="2"></rect>
-			</g>
-			<line class="eu__floor" x1="110" y1="133" x2="190" y2="133"></line>
-			<text class="eu__note" x="67" y="146" text-anchor="middle">медленно</text>
-			<text class="eu__note" x="147" y="146" text-anchor="middle">быстро</text>
-		</svg>
-	</div>
-<figcaption>Датчик скорости реагирует на движение зубьев. Отклик металлоискателя зависит от материала и формы предмета. В трубе магнит приближается к постоянной скорости. Быстрые изменения поля замедлены.</figcaption>
-</figure>
+						{item === 'detector' && (
+							<g>
+								<rect class="u-ground" x="-120" y="176" width="660" height="100" />
+								<path class="u-surface" d="M-120 176 H540" />
+								<path class="u-stone" d="M92 228 Q88 214 102 210 Q118 206 126 214 Q132 226 120 232 Q100 236 92 228 Z" />
+								<path class="u-bi-line" data-resp d="M282 236 C 276 192, 236 192, 244 230 C 248 250, 276 252, 282 241 M294 236 C 300 192, 340 192, 332 230 C 328 250, 300 252, 294 241" />
+								<ellipse class="u-coin" cx="288" cy="238" rx="18" ry="4.5" />
+								<g data-resp>
+									<ellipse class="u-cur u-cur--thin" cx="288" cy="238" rx="30" ry="8" />
+									<path class="u-cur" data-ph="ed" data-s="1" d={chev(292, 246, 0, 6)} />
+									<path class="u-cur" data-ph="ed" data-s="-1" d={chev(284, 246, 180, 6)} />
+								</g>
+								<g data-det>
+									<path class="u-ln" data-dfield d="M0 96 V262 M-8 158 C -12 262, -100 262, -96 158 C -92 98, -12 98, -8 158 M8 158 C 12 262, 100 262, 96 158 C 92 98, 12 98, 8 158" />
+									<ellipse class="u-dcoil" cx="0" cy="158" rx="50" ry="11" />
+									<path class="u-stick" d="M10 150 L84 44" />
+									<rect class="u-dbox" x="74" y="22" width="46" height="24" rx="5" />
+									<circle class="u-led" data-led cx="108" cy="34" r="5" />
+									<path class="u-snd" data-snd d="M88 15 q9 -7 18 0 M83 8 q14 -11 28 0" />
+									<UsesLabels labels={d.labels} L={L} g="det" />
+								</g>
+							</g>
+						)}
 
-<style>
-	.eu {
-		margin: 1.25rem 0 1.5rem;
+						{item === 'tube' && (
+							<g>
+								<path class="u-floor" d="M60 268 H380" />
+								<rect class="u-tube-in" x="122" y="30" width="56" height="238" />
+								<text class="u-clock" data-clock x="226" y="18" text-anchor="middle">t = 0,0 с</text>
+								<g data-slow>
+									<g data-rings>
+										<path class="u-cur u-cur--thin" d={ringHalves(150, 27, 36, 5).back} />
+										<path class="u-cur u-cur--thin" d={ringHalves(150, 73, 36, 5).back} />
+									</g>
+									<rect class="u-s" x="130" y="34" width="40" height="16" rx="2" />
+									<rect class="u-n" x="130" y="50" width="40" height="16" rx="2" />
+									<text class="u-pole u-pole--sm" x="150" y="47" text-anchor="middle">S</text>
+									<text class="u-pole u-pole--sm" x="150" y="63" text-anchor="middle">N</text>
+									<UsesLabels labels={d.labels} L={L} g="slow" />
+								</g>
+								<rect class="u-cu-fill" x="114" y="30" width="8" height="238" />
+								<rect class="u-cu-fill" x="178" y="30" width="8" height="238" />
+								<g data-slow>
+									<g data-rings>
+										<path class="u-cur" d={`${ringHalves(150, 27, 36, 5).front} ${chev(145, 32, 180, 6)}`} />
+										<path class="u-cur" d={`${ringHalves(150, 73, 36, 5).front} ${chev(155, 78, 0, 6)}`} />
+									</g>
+								</g>
+								<g data-fast>
+									<rect class="u-s" x="260" y="34" width="40" height="16" rx="2" />
+									<rect class="u-n" x="260" y="50" width="40" height="16" rx="2" />
+									<text class="u-pole u-pole--sm" x="280" y="47" text-anchor="middle">S</text>
+									<text class="u-pole u-pole--sm" x="280" y="63" text-anchor="middle">N</text>
+									<UsesLabels labels={d.labels} L={L} g="fast" />
+								</g>
+								<text class="u-time" data-tslow x="150" y="290" text-anchor="middle" />
+								<text class="u-time" data-tfast x="280" y="290" text-anchor="middle" />
+							</g>
+						)}
+
+						<UsesLabels labels={d.labels} L={L} />
+					</svg>
+				))}
+			</figure>
+		</>
+	)
+}
+
+<style is:global>
+	.usx {
+		--usx-cu: color-mix(in oklab, var(--ig-v) 62%, var(--sl-color-gray-3));
+		--usx-cur: var(--g7-red);
+		--usx-bi: color-mix(in oklab, var(--g7-green) 55%, var(--ig-vx));
+		--usx-e: color-mix(in oklab, var(--ig-v) 45%, var(--ig-vy));
+		--usx-heat: hsl(24, 95%, 58%);
+		--usx-ln: var(--sl-color-gray-3);
 	}
-	.eu__grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.6rem;
+	:root[data-theme='light'] .usx {
+		--usx-heat: hsl(22, 88%, 46%);
+		--usx-cu: color-mix(in oklab, var(--ig-v) 75%, var(--sl-color-gray-3));
 	}
-	@media (max-width: 40rem) {
-		.eu__grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+	.usx__svg--n {
+		display: none;
+	}
+	/* compact on a wide page: 28rem keeps the 15 px labels at about 14 px (coordinator, 12 Dec 2026: the section was
+	   about 4 700 px tall) */
+	.usx .usx__svg--w {
+		max-width: 28rem;
+		margin-inline: auto;
+	}
+	.usx--transformer .usx__svg--w {
+		max-width: 34rem;
+	}
+	.usx.g7--pic {
+		margin-block: 1rem;
+	}
+	@container (max-width: 34rem) {
+		.usx__svg--w {
+			display: none;
+		}
+		.usx__svg--n {
+			display: block;
 		}
 	}
-	@media(max-width:440px){.eu__grid{grid-template-columns:1fr}.eu__svg{max-width:250px;margin:auto}}
-	.eu figcaption{font-size:var(--sl-text-sm);color:var(--sl-color-gray-2);margin-top:.6rem}
-	.eu__svg {
-		display: block;
-		width: 100%;
-		height: auto;
-		padding: 0.3rem;
-		border: 1px solid var(--sl-color-gray-5);
-		border-radius: 0.8rem;
-		background: var(--ig-surface);
-		box-sizing: border-box;
+	.usx .g7__svg .u-text {
+		font-size: 15px;
+		fill: var(--sl-color-gray-1);
+		paint-order: stroke fill;
+		stroke: var(--g7-paper);
+		stroke-width: 4px;
+		stroke-linejoin: round;
 	}
-	.eu__svg text {
-		font-family: var(--__sl-font);
+	.usx .g7__svg .u-lab--cur .u-text {
+		fill: var(--usx-cur);
 	}
-	.eu__title {
-		fill: var(--sl-color-white);
-		font-size: 14px;
-		font-weight: 600;
+	.usx .g7__svg .u-lab--bi .u-text {
+		fill: var(--usx-bi);
 	}
-	.eu__note {
-		fill: var(--sl-color-gray-2);
-		font-size: 13px;
+	.usx .g7__svg .u-lab--e .u-text {
+		fill: var(--usx-e);
 	}
-	.eu__n {
+	.usx .u-leader {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+	.usx .u-key-line,
+	.usx .u-ln {
+		fill: none;
+		stroke: var(--usx-ln);
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.usx .u-ln--core {
+		stroke: var(--sl-color-gray-1);
+	}
+	.usx .u-n {
 		fill: var(--ig-vx);
 	}
-	.eu__s {
+	.usx .u-s {
 		fill: var(--ig-vy);
 	}
-	.eu__pole {
+	.usx .g7__svg .u-pole {
 		fill: var(--sl-color-black);
-		font-size: 15px;
+		font-size: 26px;
 		font-weight: 700;
 	}
-	.eu__side {
-		fill: var(--sl-color-gray-2);
-		font-size: 11px;
-		font-weight: 700;
+	.usx .g7__svg .u-pole--sm {
+		font-size: 14px;
 	}
-	.eu__b {
+	.usx .usx__svg--w .u-text {
+		font-size: 13px;
+	}
+	.usx .u-cu {
 		fill: none;
-		stroke: var(--sl-color-gray-3);
-		stroke-width: 1.5;
+		stroke: var(--usx-cu);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.usx .u-cu--thick {
+		stroke-width: 5;
+	}
+	.usx .u-cu--thin {
+		stroke-width: 1.8;
+	}
+	.usx .u-cu--back {
+		opacity: 0.45;
+	}
+	.usx .u-cu--under {
+		stroke-width: 1.8;
 		stroke-dasharray: 5 4;
 	}
-	.eu__bhead {
-		fill: var(--sl-color-gray-3);
+	.usx .u-cu-fill {
+		fill: var(--usx-cu);
 	}
-	.eu__axis {
-		stroke: var(--sl-color-gray-3);
+	.usx .u-cur {
+		fill: none;
+		stroke: var(--usx-cur);
+		stroke-width: 2.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.usx .u-cur--thin {
 		stroke-width: 2;
 	}
-	.eu__frame {
+	.usx .u-bi-line {
 		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
+		stroke: var(--usx-bi);
+		stroke-width: 2;
+	}
+	.usx .u-trace {
+		fill: none;
+		stroke: var(--usx-e);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.usx .u-shaft {
+		stroke: var(--sl-color-gray-2);
 		stroke-width: 4;
 	}
-	.eu__slip {
+	.usx .u-brush,
+	.usx .u-base {
+		fill: var(--sl-color-gray-3);
+	}
+	.usx .u-ring {
 		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
-		stroke-width: 2;
+		stroke: var(--usx-cu);
+		stroke-width: 3.2;
 	}
-	.eu__spin {
-		transform-box: fill-box;
-		transform-origin: 50% 50%;
-		animation: eu-spin 2.4s ease-in-out infinite alternate;
+	.usx .u-wire {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
 	}
-	@keyframes eu-spin {
-		from {
-			transform: scaleX(1);
-		}
-		to {
-			transform: scaleX(-1);
-		}
+	.usx .u-glow {
+		fill: var(--ig-v);
+		opacity: 0;
+		filter: blur(5px);
 	}
-	.eu__pad {
-		fill: var(--sl-color-gray-4);
+	.usx .u-bulb {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.6;
+	}
+	.usx .u-fil {
+		fill: none;
+		stroke: var(--ig-v);
+		stroke-width: 1.4;
+	}
+	.usx .u-core {
+		fill: var(--g7-steel-dark);
 		stroke: var(--sl-color-gray-3);
 		stroke-width: 1.2;
 	}
-	.eu__copper-thin {
-		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
+	.usx .u-src {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-1);
 		stroke-width: 1.6;
 	}
-	.eu__phone {
-		fill: color-mix(in srgb, var(--sl-color-gray-3) 55%, transparent);
-		stroke: var(--sl-color-gray-2);
-		stroke-width: 1.4;
-		stroke-linejoin: round;
+	.usx .g7__svg .u-tilde {
+		font-size: 24px;
+		fill: var(--sl-color-gray-1);
 	}
-	.eu__pulse {
-		animation: eu-pulse 1.4s ease-in-out infinite alternate;
-	}
-	@keyframes eu-pulse {
-		from {
-			opacity: 0.35;
-		}
-		to {
-			opacity: 1;
-		}
-	}
-	.eu__glow {
-		stroke: var(--ig-v);
-		animation: eu-pulse 1.4s ease-in-out infinite alternate;
-	}
-	.eu__pot {
-		fill: var(--sl-color-gray-3);
-		stroke: var(--sl-color-gray-2);
-		stroke-width: 1.4;
-	}
-	.eu__water {
-		fill: color-mix(in srgb, var(--ig-vx) 45%, var(--sl-color-gray-4));
-	}
-	.eu__handle {
-		stroke: var(--sl-color-gray-2);
-		stroke-width: 4;
-		stroke-linecap: round;
-	}
-	.eu__hot {
-		stroke: var(--ig-v);
-		stroke-width: 3;
-		animation: eu-pulse 1.4s ease-in-out infinite alternate;
-	}
-	.eu__bubbles circle {
-		fill: none;
-		stroke: var(--sl-color-white);
-		stroke-width: 1;
-		animation: eu-rise 1.6s linear infinite;
-	}
-	.eu__bubbles circle:nth-child(2) {
-		animation-delay: -0.6s;
-	}
-	.eu__bubbles circle:nth-child(3) {
-		animation-delay: -1.1s;
-	}
-	@keyframes eu-rise {
-		from {
-			transform: translateY(0);
-			opacity: 1;
-		}
-		to {
-			transform: translateY(-20px);
-			opacity: 0;
-		}
-	}
-	.eu__steam {
-		fill: none;
+	.usx .u-pad {
+		fill: var(--sl-color-gray-5);
 		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-phone {
+		fill: color-mix(in oklab, var(--sl-color-gray-4) 70%, transparent);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.usx .u-batt {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
 		stroke-width: 1.6;
-		stroke-linecap: round;
-		opacity: 0.7;
 	}
-	.eu__glass {
-		fill: color-mix(in srgb, var(--sl-color-gray-1) 70%, transparent);
-	}
-	:root[data-theme='light'] .eu__glass {
+	.usx .u-batt-nub,
+	.usx .u-batt-fill {
 		fill: var(--sl-color-gray-2);
 	}
-	.eu__wire-dot {
+	.usx .u-reader-top {
+		fill: var(--sl-color-gray-4);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-reader-front {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-reader-side {
+		fill: var(--sl-color-gray-6);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-light {
+		fill: var(--g7-red);
+	}
+	.usx .u-light.is-on,
+	.usx .u-led.is-on {
+		fill: var(--g7-green);
+	}
+	.usx .u-card {
+		fill: color-mix(in oklab, var(--ig-vx) 22%, var(--sl-color-gray-5));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.usx .u-card-edge {
+		fill: var(--sl-color-gray-3);
+	}
+	.usx .u-chip {
+		fill: var(--sl-color-gray-6);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1;
+	}
+	.usx .u-wood {
+		fill: var(--g7-wood);
+	}
+	.usx .u-cut {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-3);
+		stroke-dasharray: 5 4;
+	}
+	.usx .u-saddle {
+		fill: var(--sl-color-gray-3);
+	}
+	.usx .u-string {
 		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2;
+	}
+	.usx .u-box {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-screen {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-4);
+	}
+	.usx .u-axis {
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1;
+	}
+	.usx .u-steel {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.usx .u-hub {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+	}
+	.usx .u-axle,
+	.usx .u-handle {
+		fill: var(--sl-color-gray-3);
+	}
+	.usx .u-water {
+		fill: var(--g7-water);
+	}
+	.usx .u-pot {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.usx .u-heat {
+		fill: var(--usx-heat);
+		opacity: 0.75;
+	}
+	.usx .u-glass {
+		fill: var(--sl-color-gray-4);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-case {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.4;
+	}
+	.usx .u-sym {
+		fill: var(--g7-paper);
+		stroke: var(--usx-cur);
+		stroke-width: 1.4;
+	}
+	.usx .u-sym--sm {
+		stroke-width: 1.1;
+	}
+	.usx .u-sym-bg {
+		fill: var(--g7-paper);
+	}
+	.usx .u-sym-dot {
+		fill: var(--usx-cur);
+	}
+	.usx .u-sym-x {
+		fill: none;
+		stroke: var(--usx-cur);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	.usx .u-sym-x--big {
 		stroke-width: 2.4;
 	}
-	.eu__ground {
-		fill: color-mix(in srgb, var(--ig-v) 22%, var(--sl-color-gray-5));
+	.usx .u-bub {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.1;
 	}
-	.eu__stick {
+	.usx .u-steam {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	.usx .u-ground {
+		fill: var(--g7-ground);
+	}
+	.usx .u-surface {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.5;
+	}
+	.usx .u-stone {
+		fill: var(--sl-color-gray-4);
+		stroke: var(--sl-color-gray-3);
+	}
+	.usx .u-coin {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+	}
+	.usx .u-dcoil {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 5;
+	}
+	.usx .u-stick {
 		stroke: var(--sl-color-gray-2);
 		stroke-width: 4;
 		stroke-linecap: round;
 	}
-	.eu__grip {
-		fill: var(--sl-color-gray-3);
-	}
-	.eu__coil {
-		fill: color-mix(in srgb, var(--sl-color-gray-3) 40%, transparent);
+	.usx .u-dbox {
+		fill: var(--sl-color-gray-4);
 		stroke: var(--sl-color-gray-2);
-		stroke-width: 3;
 	}
-	.eu__coin {
-		fill: var(--ig-v);
+	.usx .u-led {
+		fill: var(--sl-color-gray-5);
 	}
-	.eu__eddy {
+	.usx .u-snd {
 		fill: none;
-		stroke: var(--ig-v);
-		stroke-width: 1.4;
-		stroke-dasharray: 4 3;
-		animation: eu-pulse 0.7s ease-in-out infinite alternate;
-	}
-	.eu__nut {
-		stroke: var(--sl-color-gray-3);
-		stroke-width: 4;
-	}
-	.eu__string {
-		fill: none;
-		stroke: var(--sl-color-gray-2);
+		stroke: var(--sl-color-gray-1);
 		stroke-width: 1.6;
-		transform-box: view-box;
-		transform-origin: 100px 50px;
-		animation: eu-string 0.16s ease-in-out infinite alternate;
+		stroke-linecap: round;
 	}
-	@keyframes eu-string {
-		from {
-			transform: scaleY(1);
-		}
-		to {
-			transform: scaleY(-1);
-		}
+	.usx .u-tube-in {
+		fill: color-mix(in oklab, var(--usx-cu) 30%, var(--g7-paper));
 	}
-	.eu__turn {
-		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
-		stroke-width: 1.8;
-	}
-	.eu__lead {
-		fill: none;
-		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
-		stroke-width: 1.6;
-	}
-	.eu__tube {
-		fill: color-mix(in oklab, var(--ig-v) 55%, var(--ig-vy));
-	}
-	.eu__tube-in {
-		fill: color-mix(in oklab, var(--ig-v) 20%, var(--ig-surface));
-	}
-	.eu__eddy-ring {
-		fill: none;
-		stroke: var(--ig-v);
-		stroke-width: 1.4;
-		stroke-dasharray: 3 2;
-	}
-	.eu__floor {
+	.usx .u-floor {
 		stroke: var(--sl-color-gray-3);
 		stroke-width: 2;
 	}
-	/* both magnets start together: outside it falls in 0,5 s (free fall), in the tube it
-	   sinks steadily, about 9 times slower */
-.eu .eu__grid{gap:.4rem}.eu figcaption{font-size:var(--sl-text-xs);line-height:1.35;margin-top:.35rem}
+	.usx .g7__svg .u-clock,
+	.usx .g7__svg .u-time {
+		font-size: 15px;
+		fill: var(--sl-color-gray-1);
+		font-variant-numeric: tabular-nums;
+	}
 </style>
+
 <script>
-import { loop } from '../g7/kit';
-const g=9.8,tau=.02,scale=100,limit=.8;
-for(const root of document.querySelectorAll<HTMLElement>('[data-emi-uses]')){
-  const q=<T extends Element>(s:string)=>root.querySelector<T>(s)!;
-  let t=0;
-  const draw=()=>{
-    const s=t%5.5;
-    const free=Math.min(limit,g*s*s/2),slow=Math.min(limit,g*tau*(s-tau*(1-Math.exp(-s/tau))));
-    q('[data-fast]').setAttribute('transform','translate(0 '+scale*free+')');
-    q('[data-slow]').setAttribute('transform','translate(0 '+scale*slow+')');
-    for(const e of root.querySelectorAll('[data-eddy-ring]'))e.setAttribute('opacity',String(slow>=limit?0:1-Math.exp(-s/tau)));
-    const u=t%5.5,omega=u<.6?0:u<1.6?3*(u-.6):u<3.6?3:u<4.6?3*(4.6-u):0;
-    const angle=(u<.6?0:u<1.6?1.5*(u-.6)**2:u<3.6?1.5+3*(u-1.6):u<4.6?9-1.5*(4.6-u)**2:9)*2*Math.PI/9;
-    q('[data-sensor-wheel]').setAttribute('transform','rotate('+angle*180/Math.PI+' 60 82)');
-    q('[data-sensor-wave]').setAttribute('d',Array.from({length:61},(_,i)=>(i?'L':'M')+(156+i*.5)+' '+(77+8*omega/3*Math.sin(12*angle-i*.32))).join(' '));
-  };
-  draw();loop(root,dt=>{t+=dt;draw();return true;});
-}
+	import { start } from './usesAnim';
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-usx] svg[data-item]')) start(svg);
 </script>

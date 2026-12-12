@@ -1,130 +1,394 @@
 ---
 /**
- * Isolated ideal linear coil with a discharge resistor. L=0.5/1/2 H, I0=1/2/3 A, R=2/4/8 Ω.
- * The initial energy is LI0²/2. Current decays exponentially and all lost magnetic energy becomes resistor heat.
- * No parasitic resistance or losses elsewhere. The flux versus current graph has area LI²/2 below the straight line.
- * Schematic circuit, no spatial scale. Playback is slowed fourfold; the clock and the readouts use physical time.
- * All values use rl.ts. The magnetic field depiction is qualitative and proportional to current, not energy.
+ * The energy of a coil's magnetic field. A source keeps the current I₀ (1, 2 or 3 А) in an ideal coil L (0,5, 1 or 2 Гн);
+ * a resistor R (2, 4 or 8 Ом) is joined in parallel to the coil. While the key is closed the coil (no resistance) shorts
+ * the resistor, so the resistor carries no current. «Разрядить» opens the key: the coil's current now goes round the
+ * coil and the resistor, I = I₀e^(−Rt/L) (rl.ts discharge). The field's energy W = LI²/2 falls from W₀ = LI₀²/2; the
+ * resistor's heat is the Joule integral Q = ∫I²R dt = W₀(1 − e^(−2Rt/L)), so W + Q = W₀ at every moment.
+ * Check: L = 1 Гн, I₀ = 2 А, R = 4 Ом → W₀ = 2 Дж; at 0,25 с I = 0,7358 А, W = 0,2707 Дж, Q = 1,7293 Дж.
+ * Drawing: the coil from the side with its own gray field lines (selfind-coil.ts): their number ∝ I, 5 lines at 3 А.
+ * Red chevrons: the current, 20 px/с per ампер. The resistor's glow ∝ the power I²R (full at the start), qualitative.
+ * Graph Φ(I) on fixed axes (I 0…3 А, Φ 0…6 Вб): the line Φ = LI; the violet triangle under it up to the present I has
+ * the area LI²/2 = W. The bar on the right: W₀ split into W (violet) and Q (warm), its height is W₀ at every setting.
+ * The discharge lasts 7τ (τ = L/R) and is always played in 4 с, so its tempo is not real; the clock and every number use
+ * the physical time.
  */
----
-<figure class="energy not-content" data-emi-energy>
-  <div class="energy-panes">
-    <svg viewBox="0 0 300 210" role="img" aria-label="Замкнутая цепь с катушкой и резистором">
-      <g fill="none" stroke="var(--sl-color-gray-2)" stroke-width="2.5" stroke-linejoin="round">
-        <path d="M75 68 H95 M207 68 H225 V167 H180 M120 167 H75 V68"/>
-        <path d="M95 68 a14 14 0 0 1 28 0 a14 14 0 0 1 28 0 a14 14 0 0 1 28 0 a14 14 0 0 1 28 0"/>
-        <rect x="120" y="160" width="60" height="14" fill="var(--ig-surface)"/>
-      </g>
-      <g data-field-lines stroke="var(--sl-color-gray-3)" fill="none" stroke-width="1.5">
-        <path d="M101 77 C65 103 236 103 202 77 M101 83 C44 127 256 127 202 83 M101 89 C30 148 270 148 202 89"/>
-      </g>
-      <text x="150" y="37" text-anchor="middle">Катушка L</text>
-      <text x="150" y="198" text-anchor="middle">Резистор R</text>
-      <path d="M75 104 V137 l-5 -9 m5 9 5 -9 M225 137 V104 l-5 9 m5 -9 5 9" fill="none" stroke="var(--ig-vx)" stroke-width="2.4" data-flow/>
-      <text x="53" y="125" data-i-label>I</text>
-    </svg>
-    <svg viewBox="0 0 300 210" role="img" aria-label="Площадь под графиком полного магнитного потока от тока">
-      <text x="12" y="20">Φ, Вб</text>
-      <path class="en-axis" d="M47 32 V169 H280"/>
-      <path data-triangle fill="var(--ig-vy)" opacity=".22"/>
-      <path data-line stroke="var(--ig-vy)" stroke-width="2.6" fill="none"/>
-      <path data-guide stroke="var(--sl-color-gray-3)" stroke-dasharray="4 4" fill="none"/>
-      <circle data-point r="4" fill="var(--ig-vy)"/>
-      <text x="40" y="174" text-anchor="end">0</text>
-      <text x="40" y="38" text-anchor="end" data-flux-max></text>
-      <text x="280" y="187" text-anchor="end" data-current-max></text>
-      <text x="279" y="204" text-anchor="end">I, А</text>
-      <text x="154" y="199" text-anchor="middle">Площадь = W</text>
-    </svg>
-  </div>
-  <div class="energy-controls">
-    <label>Индуктивность L, Гн <select data-ind><option value=".5">0,5</option><option selected>1</option><option>2</option></select></label>
-    <label>Начальный ток I₀, А <select data-initial><option>1</option><option selected>2</option><option>3</option></select></label>
-    <label>Сопротивление R, Ом <select data-res><option>2</option><option selected>4</option><option>8</option></select></label>
-    <div class="energy-buttons"><button type="button" data-play>Начать разряд</button><button type="button" data-reset>Сброс</button></div>
-    <label class="energy-clock">Время разряда, с <output data-time></output><input type="range" min="0" max="1.25" step=".001" value="0" data-clock/></label>
-  </div>
-  <div class="energy-bars">
-    <div>Энергия поля W <output data-w></output></div><div class="energy-track"><span data-w-bar></span></div>
-    <div>Выделившееся тепло Q <output data-q></output></div><div class="energy-track"><span data-q-bar></span></div>
-    <p data-total></p>
-  </div>
-  <p data-read></p>
-  <details class="energy-extra"><summary>График энергии и тепла от времени</summary><svg class="energy-chart" viewBox="0 0 300 188" role="img" aria-label="Энергия поля и выделившееся тепло в зависимости от времени" data-chart></svg></details>
-  <figcaption>Линейная идеальная катушка. Энергия поля превращается в тепло резистора. Полосы имеют общую шкалу W₀. Анимация замедлена в 4 раза, ползунок показывает физическое время.</figcaption>
-</figure>
-<style>
-.energy{margin:1rem 0;padding:.7rem;border:1px solid var(--sl-color-gray-5);border-radius:1rem;background:var(--ig-surface)}
-.energy-panes,.energy-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:.6rem}
-.energy svg{display:block;width:100%;height:auto;max-width:30rem;margin:auto}
-.energy svg text{font-size:14px;fill:var(--sl-color-white)}
-.en-axis,.energy :global(.emi-axis),.energy :global(.emi-grid){fill:none;stroke:var(--sl-color-gray-3);stroke-width:1}
-.energy :global(.emi-grid){stroke-dasharray:3 4;opacity:.5}.energy :global(.emi-cursor){stroke:var(--sl-color-white);stroke-width:1;stroke-dasharray:3 3}
-.energy-controls label{display:grid;gap:.3rem;font-size:var(--sl-text-sm)}
-.energy-buttons,.energy-clock{grid-column:1/-1}.energy-buttons{display:flex;flex-wrap:wrap;gap:.5rem}
-.energy select,.energy button{font:inherit;background:var(--sl-color-gray-6);color:var(--sl-color-white);border:1px solid var(--sl-color-gray-3);border-radius:.5rem;padding:.4rem .7rem;min-height:40px}
-.energy select:disabled{opacity:.5}.energy input{width:100%;accent-color:var(--ig-vx)}
-.energy-bars{display:grid;gap:.3rem;margin-top:1rem}.energy-bars>div:not(.energy-track){display:flex;justify-content:space-between;gap:.4rem}
-.energy-track{height:18px;border:1px solid var(--sl-color-gray-3);border-radius:5px;overflow:hidden}.energy-track span{height:100%;display:block}
-.energy-track [data-w-bar]{background:var(--ig-vy)}.energy-track [data-q-bar]{background:var(--ig-v)}
-.energy figcaption{font-size:var(--sl-text-sm);color:var(--sl-color-gray-2)}
+import G7Styles from '../g7/G7Styles.astro';
 
-.energy .energy-panes{gap:.35rem}
-.energy .energy-panes svg{max-height:200px;min-width:0}
-.energy .energy-controls{gap:.35rem;margin:.25rem 0}
-.energy .energy-controls label{gap:.15rem;line-height:1.35}
-.energy .energy-buttons{gap:.3rem}
-.energy button,.energy select{padding:.3rem .55rem;min-height:36px;font-size:var(--sl-text-sm)}
-.energy .energy-bars{gap:.15rem;margin:.25rem 0;font-size:var(--sl-text-xs);line-height:1.4}
-.energy .energy-track{height:12px}
-.energy [data-total],.energy [data-read]{margin:.2rem 0;font-size:var(--sl-text-xs);line-height:1.4}
-.energy .energy-extra{margin:.25rem 0;font-size:var(--sl-text-sm)}
-.energy summary{cursor:pointer}
-.energy .energy-chart{max-height:190px}
-.energy .energy-chart :global(text){font-size:15px;fill:var(--sl-color-white)}
-.energy figcaption{font-size:var(--sl-text-xs);line-height:1.35;margin-top:.3rem}
-@media(min-width:650px){.energy .energy-panes{grid-template-columns:repeat(2,minmax(0,1fr))}.energy .energy-controls{grid-template-columns:repeat(3,minmax(0,1fr))}.energy .energy-panes svg{max-height:175px}}
+const uid = Math.random().toString(36).slice(2, 8);
+const glow = `enl-glow-${uid}`;
+const OX = 52;
+const OY = 380;
+const PA = 66; // px per А
+const PW = 20; // px per Вб
+---
+
+<G7Styles />
+<figure class="g7 enl not-content" data-enl>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 360 404" role="img" aria-label="Катушка с током от источника, параллельно катушке подключён резистор. Ключ размыкают, ток катушки идёт через резистор и постепенно исчезает, резистор нагревается. Ниже — график полного магнитного потока катушки от силы тока: площадь треугольника под ним равна энергии поля">
+			<defs>
+				<radialGradient id={glow}>
+					<stop offset="0" class="enl-heat-a"></stop>
+					<stop offset="1" class="enl-heat-b"></stop>
+				</radialGradient>
+			</defs>
+			<g data-lines></g>
+			<g data-back></g>
+			<ellipse cx="180" cy="150" rx="44" ry="20" fill={`url(#${glow})`} opacity="0" data-glow></ellipse>
+			<path class="enl-wire" d="M110 60 H50 V215 H110 M120 215 H220 M256 215 H310 V108 H240 M50 150 H155 M205 150 H310"></path>
+			<circle class="enl-node" cx="50" cy="150" r="3"></circle>
+			<circle class="enl-node" cx="310" cy="150" r="3"></circle>
+			<g data-flow></g>
+			<g data-front></g>
+			<g data-ifront></g>
+			<rect class="enl-res" x="155" y="143" width="50" height="14"></rect>
+			<text class="t-i enl-lab" x="180" y="177" text-anchor="middle">R</text>
+			<text class="t-i enl-lab" x="298" y="60">L</text>
+			<!-- the source: the long plate is «+» -->
+			<line class="enl-plate" x1="110" y1="202" x2="110" y2="228"></line>
+			<line class="enl-plate enl-plate--short" x1="120" y1="208" x2="120" y2="222"></line>
+			<text class="enl-sign" x="103" y="204" text-anchor="end">+</text>
+			<text x="115" y="244" text-anchor="middle">источник</text>
+			<!-- the key -->
+			<circle class="enl-node" cx="220" cy="215" r="2.6"></circle>
+			<circle class="enl-node" cx="256" cy="215" r="2.6"></circle>
+			<line class="enl-lever" x1="220" y1="215" x2="256" y2="215" data-lever></line>
+			<text x="238" y="236" text-anchor="middle">ключ</text>
+
+			<!-- Φ(I) and the energy bar -->
+			{[0, 1, 2, 3].map((i) => (
+				<>
+					<line class="enl-grid" x1={OX + i * PA} x2={OX + i * PA} y1={OY} y2={OY - 6 * PW} />
+					<text x={OX + i * PA} y={OY + 16} text-anchor="middle">{i}</text>
+				</>
+			))}
+			{[0, 2, 4, 6].map((f) => (
+				<>
+					<line class="enl-grid" x1={OX} x2={OX + 3 * PA} y1={OY - f * PW} y2={OY - f * PW} />
+					<text x={OX - 6} y={OY - f * PW + 4} text-anchor="end">{f}</text>
+				</>
+			))}
+			<path class="ln" d={`M${OX} ${OY} H${OX + 3 * PA + 8} M${OX} ${OY} V${OY - 6 * PW - 8}`}></path>
+			<text x="8" y="250">Φ, Вб</text>
+			<text x={OX + 3 * PA + 12} y={OY + 4}><tspan class="t-i">I</tspan>, А</text>
+			<path class="enl-tri" data-tri></path>
+			<path class="enl-line" data-line></path>
+			<path class="enl-guide" data-guide></path>
+			<circle class="enl-point" r="4.5" data-pt></circle>
+			<text class="enl-w" x="0" y="0" text-anchor="middle" data-tri-label>площадь = <tspan class="t-i">W</tspan></text>
+			<text class="t-i enl-w" x="0" y="0" text-anchor="middle" data-tri-w>W</text>
+			<text x="313" y="254" text-anchor="middle"><tspan class="t-i">W</tspan><tspan class="enl-sub" dy="3">0</tspan></text>
+			<rect class="enl-bar-q" x="300" y="260" width="26" height="120"></rect>
+			<rect class="enl-bar-w" x="300" y="260" width="26" height="120" data-wbar></rect>
+			<rect class="enl-bar" x="300" y="260" width="26" height="120"></rect>
+			<text class="t-i enl-w" x="331" y="0" data-wl>W</text>
+			<text class="t-i enl-q" x="331" y="0" data-ql>Q</text>
+		</svg>
+		<div class="g7__side">
+			<label class="g7__slider">
+				<span>Индуктивность катушки <i>L</i></span>
+				<output data-out-l></output>
+				<input type="range" min="0" max="2" step="1" value="1" data-l aria-label="Индуктивность катушки" />
+			</label>
+			<label class="g7__slider">
+				<span>Начальный ток <i>I</i><sub>0</sub></span>
+				<output data-out-i></output>
+				<input type="range" min="1" max="3" step="1" value="2" data-i aria-label="Начальный ток" />
+			</label>
+			<label class="g7__slider">
+				<span>Сопротивление резистора <i>R</i></span>
+				<output data-out-r></output>
+				<input type="range" min="0" max="2" step="1" value="1" data-r aria-label="Сопротивление резистора" />
+			</label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Разрядить</button>
+				<button type="button" class="g7__btn" data-reset>Сброс</button>
+			</div>
+			<label class="g7__slider">
+				<span>Время после размыкания <i>t</i></span>
+				<output data-out-t></output>
+				<input type="range" min="0" max="1" step="0.005" value="0" data-t aria-label="Время после размыкания ключа" />
+			</label>
+			<ul class="g7__read" aria-live="polite">
+				<li><span>Сила тока <i>I</i></span><b data-cur></b></li>
+				<li><span>Полный поток Φ = <i>LI</i></span><b data-flux></b></li>
+				<li><span>Начальная энергия <i>W</i><sub>0</sub> = <i>LI</i><sub>0</sub><sup>2</sup>/2</span><b data-w0></b></li>
+				<li><span>Энергия поля <i>W</i> = <i>LI</i><sup>2</sup>/2</span><b data-w></b></li>
+				<li><span>Выделилось тепла <i>Q</i></span><b data-q></b></li>
+				<li class="is-key"><span><i>W</i> + <i>Q</i></span><b data-sum></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">
+		Катушка без потерь. Пока ключ замкнут, ток идёт через катушку, а резистор она замыкает накоротко. После размыкания ток катушки идёт через резистор и постепенно исчезает. Серые линии — линии магнитного поля катушки, их тем больше, чем больше ток. Площадь треугольника под графиком Φ(<i>I</i>) равна энергии поля <i>W</i>. Столбик справа — начальная энергия <i>W</i><sub>0</sub>: её часть ещё в поле, часть уже стала теплом <i>Q</i>. Весь разряд показан за 4&nbsp;с, часы и расчёты идут по настоящему времени.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.enl {
+		--enl-heat: hsl(24, 95%, 58%);
+	}
+	:root[data-theme='light'] .enl {
+		--enl-heat: hsl(22, 88%, 46%);
+	}
+	.enl .enl-wire {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.enl .enl-node {
+		fill: var(--g7-ink);
+	}
+	.enl .enl-plate {
+		stroke: var(--g7-ink);
+		stroke-width: 2.2;
+	}
+	.enl .enl-plate--short {
+		stroke-width: 5;
+	}
+	.enl .enl-lever {
+		stroke: var(--g7-ink);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+	}
+	.enl .enl-res {
+		fill: var(--g7-paper);
+		stroke: var(--g7-ink);
+		stroke-width: 1.8;
+	}
+	.enl .enl-heat-a {
+		stop-color: var(--enl-heat);
+		stop-opacity: 0.9;
+	}
+	.enl .enl-heat-b {
+		stop-color: var(--enl-heat);
+		stop-opacity: 0;
+	}
+	.enl .g7__svg .enl-lab {
+		font-size: 15px;
+		fill: var(--g7-ink);
+	}
+	.enl .g7__svg .enl-sign {
+		font-size: 15px;
+		font-weight: 700;
+		fill: var(--g7-ink);
+	}
+	.enl .g7__svg .enl-sub {
+		font-size: 11.5px;
+	}
+	.enl .g7__svg .enl-w,
+	.enl .g7__svg .enl-w tspan {
+		fill: var(--g7-violet);
+	}
+	.enl .g7__svg .enl-q {
+		fill: var(--enl-heat);
+	}
+	.enl .enl-grid {
+		stroke: var(--g7-faint);
+		stroke-width: 0.6;
+	}
+	.enl .enl-tri {
+		fill: color-mix(in oklab, var(--g7-violet) 42%, transparent);
+	}
+	.enl .enl-line {
+		fill: none;
+		stroke: var(--g7-violet);
+		stroke-width: 2.4;
+	}
+	.enl .enl-guide {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+	.enl .enl-point {
+		fill: var(--g7-violet);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.enl .enl-bar {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.2;
+	}
+	.enl .enl-bar-w {
+		fill: color-mix(in oklab, var(--g7-violet) 75%, transparent);
+	}
+	.enl .enl-bar-q {
+		fill: color-mix(in oklab, var(--enl-heat) 75%, transparent);
+	}
+	/* the coil (selfind-coil.ts) */
+	.enl .sic-front {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.enl .sic-back {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.5;
+		opacity: 0.7;
+	}
+	.enl .sic-line {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.3;
+	}
+	.enl .sic-lhead {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.enl .sic-ihead,
+	.enl .sic-flow {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.enl .g7__read li {
+		flex-wrap: wrap;
+		gap: 0.1rem 0.75rem;
+	}
+	.enl .g7__read li b {
+		margin-left: auto;
+	}
 </style>
+
 <script>
-import { loop, fmtTrim } from '../g7/kit';
-import { discharge } from './rl';
-import { plot } from './rl-view';
-for(const root of document.querySelectorAll<HTMLElement>('[data-emi-energy]')){
-  const q=<T extends Element>(s:string)=>root.querySelector<T>(s)!;
-  const l=q<HTMLSelectElement>('[data-ind]'),r=q<HTMLSelectElement>('[data-res]'),i=q<HTMLSelectElement>('[data-initial]');
-  const clock=q<HTMLInputElement>('[data-clock]'),play=q<HTMLButtonElement>('[data-play]');
-  let t=0,running=false,started=false;
-  const L=()=>Number(l.value),R=()=>Number(r.value),I0=()=>Number(i.value),span=()=>5*L()/R();
-  const f=(v:number)=>fmtTrim(v,4);
-  const draw=()=>{
-    const s=discharge(I0(),L(),R(),t);
-    const duration=span(),frac=s.i/I0();
-    clock.max=String(duration);clock.value=String(t);
-    q('[data-time]').textContent=f(t);
-    q('[data-w]').textContent=f(s.stored)+' Дж';q('[data-q]').textContent=f(s.heat)+' Дж';
-    q<HTMLElement>('[data-w-bar]').style.width=100*s.stored/s.total+'%';
-    q<HTMLElement>('[data-q-bar]').style.width=100*s.heat/s.total+'%';
-    q('[data-total]').textContent='W + Q = '+f(s.total)+' Дж';
-    q('[data-read]').textContent='I = '+f(s.i)+' А · Φ = '+f(s.flux)+' Вб · P = '+f(s.power)+' Вт';
-    q('[data-field-lines]').setAttribute('opacity',String(frac));q('[data-field-lines]').setAttribute('stroke-width',String(.6+1.6*frac));
-    q('[data-flow]').setAttribute('opacity',String(frac));q('[data-i-label]').setAttribute('opacity',String(frac));
-    const x=47+233*frac,y=169-137*frac;
-    q('[data-line]').setAttribute('d','M47 169 L280 32');
-    q('[data-triangle]').setAttribute('d','M47 169 H'+x+' V'+y+' Z');
-    q('[data-guide]').setAttribute('d','M47 '+y+' H'+x+' V169');
-    q('[data-point]').setAttribute('cx',String(x));q('[data-point]').setAttribute('cy',String(y));
-    q('[data-flux-max]').textContent=f(L()*I0());q('[data-current-max]').textContent=f(I0());
-    const samples=Array.from({length:101},(_,k)=>discharge(I0(),L(),R(),duration*k/100));
-    plot(q('[data-chart]'),[{values:samples.map(v=>v.stored),color:'var(--ig-vy)'},{values:samples.map(v=>v.heat),color:'var(--ig-v)'}],duration,t,0,s.total,'W, Q, Дж');
-    for(const input of [l,r,i])input.disabled=started;
-    play.textContent=running?'Пауза':!started?'Начать разряд':t>=duration?'Повторить':'Продолжить';
-  };
-  const wake=loop(root,dt=>{if(!running)return false;t=Math.min(span(),t+dt/4);if(t>=span())running=false;draw();return running;});
-  play.addEventListener('click',()=>{if(t>=span())t=0;started=true;running=!running;draw();if(running)wake();});
-  const reset=()=>{t=0;running=false;started=false;draw();};
-  q('[data-reset]').addEventListener('click',reset);
-  for(const input of [l,r,i])input.addEventListener('change',reset);
-  clock.addEventListener('input',()=>{started=true;running=false;t=Number(clock.value);draw();});
-  draw();
-}
+	import { fmt, fmtTrim, loop } from '../g7/kit';
+	import { discharge } from './rl';
+	import { coil, flow } from './selfind-coil';
+
+	const LS = [0.5, 1, 2];
+	const RS = [2, 4, 8];
+	const OX = 52;
+	const OY = 380;
+	const PA = 66;
+	const PW = 20;
+	const RUNS = 7; // the discharge lasts 7τ
+	const PLAY = 4; // s of the animation for the whole discharge
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-enl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const lIn = q<HTMLInputElement>('[data-l]');
+		const iIn = q<HTMLInputElement>('[data-i]');
+		const rIn = q<HTMLInputElement>('[data-r]');
+		const tIn = q<HTMLInputElement>('[data-t]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		const L = () => LS[Number(lIn.value)];
+		const I0 = () => Number(iIn.value);
+		const R = () => RS[Number(rIn.value)];
+		const span = () => (RUNS * L()) / R();
+		let t = 0;
+		let running = false;
+		let started = false;
+
+		const c = coil(q('[data-lines]'), q('[data-back]'), q('[data-front]'), { x0: 110, yc: 84, r: 24, turns: 7, pitch: 20, groups: 3, axis: [62, 298] });
+		q('[data-ifront]').append(...root.querySelectorAll('.sic-ihead'));
+		const fg = q<SVGGElement>('[data-flow]');
+		const near = (x: number, y: number, x0: number, x1: number, yy: number) => Math.abs(y - yy) < 1 && x > x0 && x < x1;
+		const hide = (x: number, y: number) => near(x, y, 104, 126, 215) || near(x, y, 214, 262, 215) || near(x, y, 150, 210, 150) || near(x, y, 98, 120, 60) || near(x, y, 236, 256, 108);
+		const coilA = flow(fg, 'M50 150 V60 H106', 24, hide);
+		const coilB = flow(fg, 'M240 108 H310 V150', 24, hide);
+		const source = flow(fg, 'M310 150 V215 H50 V150', 24, hide);
+		const res = flow(fg, 'M310 150 H50', 24, hide);
+
+		const draw = () => {
+			const s = discharge(I0(), L(), R(), t);
+			q('[data-out-l]').textContent = `${fmtTrim(L(), 1)} Гн`;
+			q('[data-out-i]').textContent = `${I0()} А`;
+			q('[data-out-r]').textContent = `${R()} Ом`;
+			q('[data-out-t]').textContent = `${fmt(t, 3)} с`;
+			tIn.max = String(span());
+			tIn.value = String(t);
+			q('[data-cur]').textContent = `${fmt(s.i, 4)} А`;
+			q('[data-flux]').textContent = `${fmtTrim(L(), 1)} · ${fmt(s.i, 4)} = ${fmt(s.flux, 4)} Вб`;
+			q('[data-w0]').textContent = `${fmtTrim(L(), 1)} · ${I0()}² / 2 = ${fmtTrim(s.total, 4)} Дж`;
+			q('[data-w]').textContent = `${fmtTrim(L(), 1)} · ${fmt(s.i, 4)}² / 2 = ${fmt(s.stored, 4)} Дж`;
+			q('[data-q]').textContent = `${fmt(s.heat, 4)} Дж`;
+			q('[data-sum]').textContent = `${fmt(s.stored, 4)} + ${fmt(s.heat, 4)} = ${fmtTrim(s.stored + s.heat, 4)} Дж`;
+			// the picture
+			c.set(s.i / 3);
+			q('[data-lever]').setAttribute('x2', started ? (220 + 36 * Math.cos(-0.52)).toFixed(1) : '256');
+			q('[data-lever]').setAttribute('y2', started ? (215 + 36 * Math.sin(-0.52)).toFixed(1) : '215');
+			q('[data-glow]').setAttribute('opacity', started ? ((s.i / I0()) ** 2).toFixed(2) : '0');
+			// Φ(I): the line Φ = LI over the whole axis, the triangle up to the present current
+			const x = OX + s.i * PA;
+			const y = OY - s.flux * PW;
+			q('[data-line]').setAttribute('d', `M${OX} ${OY} L${OX + 3 * PA} ${(OY - 3 * L() * PW).toFixed(1)}`);
+			q('[data-tri]').setAttribute('d', `M${OX} ${OY} H${x.toFixed(1)} V${y.toFixed(1)} Z`);
+			q('[data-guide]').setAttribute('d', `M${OX} ${y.toFixed(1)} H${x.toFixed(1)}`);
+			q('[data-pt]').setAttribute('cx', x.toFixed(1));
+			q('[data-pt]').setAttribute('cy', y.toFixed(1));
+			// «площадь = W» inside the triangle when it fits, else «W», else nothing
+			const big = x - OX > 125 && OY - y > 40;
+			const mid = x - OX > 34 && OY - y > 16;
+			const tl = q('[data-tri-label]');
+			const tw = q('[data-tri-w]');
+			tl.setAttribute('x', (x - 0.4 * (x - OX)).toFixed(1));
+			tl.setAttribute('y', String(OY - 8));
+			tl.setAttribute('opacity', big ? '1' : '0');
+			tw.setAttribute('x', ((OX + 2 * x) / 3).toFixed(1));
+			tw.setAttribute('y', ((2 * OY + y) / 3 + 5).toFixed(1));
+			tw.setAttribute('opacity', !big && mid ? '1' : '0');
+			// the bar: W at the bottom, Q above it
+			const hw = (120 * s.stored) / s.total;
+			const bw = q('[data-wbar]');
+			bw.setAttribute('y', (380 - hw).toFixed(1));
+			bw.setAttribute('height', hw.toFixed(1));
+			const wl = q('[data-wl]');
+			wl.setAttribute('y', (380 - hw / 2 + 5).toFixed(1));
+			wl.setAttribute('opacity', hw > 14 ? '1' : '0');
+			const ql = q('[data-ql]');
+			ql.setAttribute('y', (260 + (120 - hw) / 2 + 5).toFixed(1));
+			ql.setAttribute('opacity', 120 - hw > 14 ? '1' : '0');
+			const done = started && t >= span() - 1e-9;
+			play.disabled = running || done;
+			play.textContent = started && !running && !done ? 'Продолжить' : 'Разрядить';
+		};
+
+		const wake = loop(root, (dt) => {
+			if (running) {
+				t = Math.min(span(), t + (dt * span()) / PLAY);
+				if (t >= span()) running = false;
+				draw();
+			}
+			const s = discharge(I0(), L(), R(), t);
+			const v = 20 * s.i * dt;
+			const on = s.i > 0.004 ? 1 : 0;
+			coilA(v, 1, on);
+			coilB(v, 1, on);
+			source(started ? 0 : v, 1, started ? 0 : on);
+			res(started ? v : 0, 1, started ? on : 0);
+			return true;
+		});
+		play.addEventListener('click', () => {
+			started = true;
+			running = true;
+			draw();
+			wake();
+		});
+		const reset = () => {
+			t = 0;
+			running = false;
+			started = false;
+			draw();
+		};
+		q('[data-reset]').addEventListener('click', reset);
+		for (const x of [lIn, iIn, rIn]) x.addEventListener('input', reset);
+		tIn.addEventListener('input', () => {
+			started = true;
+			running = false;
+			t = Number(tIn.value);
+			draw();
+		});
+		reset();
+	}
 </script>

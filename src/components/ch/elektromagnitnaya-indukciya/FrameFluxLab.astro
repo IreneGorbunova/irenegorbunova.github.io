@@ -1,0 +1,154 @@
+---
+/**
+ * «Магнитный поток через рамку» (grade 11, «Магнитный поток»; Irina 12 Dec 2026, items 19, 21, 22): a square frame
+ * of N turns in a uniform magnetic field, Φ_вит = BS cos α through one turn and Φ = NΦ_вит through the coil.
+ * The 3D scene (frame3d.ts): vertical gray lines of B⃗, one line = 2 мВб, so their density is proportional to B; the
+ * lines through the frame are highlighted and counted, round(BS|cos α| / 2 мВб); the frame turns about a horizontal
+ * axis; the normal n⃗ (blue) and the angle α between B⃗ (violet, dashed from the center) and n⃗; the shadow of the frame
+ * along the lines (area S|cos α|) on the floor. Equal scales on all axes, 8,6 px per см.
+ * Controls: B = 0,1…1,0 Тл (step 0,1), side a = 10…30 см (step 5), α = 0…180° (step 15, also by dragging the frame
+ * sideways, snapped to 5°), N = 1, 10, 50, 100. Calculations at the bottom, always shown.
+ * Check (python): B = 0,5 Тл, a = 20 см: S = 0,04 м²; α = 0/60/90/120/180° → Φ_вит = +20/+10/0/−10/−20 мВб and 10/5/0/5/10
+ * lines; N = 10 → Φ = 200 мВб at 0°. B = 1 Тл → 40 мВб, 20 lines; a = 10 см → 5 мВб (a fourth of 20).
+ * Nothing moves by itself; no EMF here (the uniform rotation is RotFrameLab).
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import EmiStyles from './EmiStyles.astro';
+import Frame3dStyles from './Frame3dStyles.astro';
+---
+
+<G7Styles />
+<EmiStyles />
+<Frame3dStyles />
+<figure class="g7 emi11 ffl not-content" data-ffl>
+	<div class="g7__grid">
+		<svg class="g7__svg ffl__scene" viewBox="0 0 420 410" role="img" aria-label="Рамка из нескольких витков в однородном магнитном поле. Вертикальные линии магнитной индукции, выделены линии, проходящие через рамку; показаны нормаль к рамке и угол между нормалью и вектором магнитной индукции" data-scene>
+			<g data-back></g>
+			<g data-frame></g>
+			<g data-front></g>
+			<g data-labels></g>
+		</svg>
+		<div class="g7__side">
+			<label class="g7__slider">
+				<span>Магнитная индукция <i>B</i></span>
+				<output data-b-out></output>
+				<input type="range" min="0.1" max="1" step="0.1" value="0.5" data-b aria-label="Магнитная индукция, тесла" />
+			</label>
+			<label class="g7__slider">
+				<span>Сторона рамки <i>a</i></span>
+				<output data-a-out></output>
+				<input type="range" min="10" max="30" step="5" value="20" data-a aria-label="Сторона рамки, сантиметры" />
+			</label>
+			<label class="g7__slider">
+				<span>Угол <i>α</i> между <i>B</i> и нормалью <i>n</i></span>
+				<output data-al-out></output>
+				<input type="range" min="0" max="180" step="15" value="0" data-al aria-label="Угол между вектором магнитной индукции и нормалью, градусы" />
+			</label>
+			<div class="g7__row">
+				<span class="g7__label">Число витков <i>N</i>:</span>
+				<div class="g7__seg" role="group" aria-label="Число витков" data-n>
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="1">1</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="10">10</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="50">50</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="100">100</button>
+				</div>
+			</div>
+			<p class="emi-hint">Рамку можно поворачивать и на рисунке: потяните её вбок.</p>
+		</div>
+	</div>
+		<ul class="g7__read emi-calc" aria-live="polite">
+			<li><span>Площадь рамки <i>S</i> = <i>a</i>²</span><b data-s></b></li>
+			<li><span>cos <i>α</i></span><b data-cos></b></li>
+			<li><span>Поток через виток Φ<sub>вит</sub> = <i>BS</i> cos <i>α</i></span><b data-p1></b></li>
+			<li class="is-key"><span>Поток через катушку Φ = <i>N</i>Φ<sub>вит</sub></span><b data-p></b></li>
+			<li><span>Линий через рамку</span><b data-k></b></li>
+		</ul>
+	<figcaption class="g7__caption">
+		Поле однородное, одна линия — 2&nbsp;мВб, поэтому густота линий пропорциональна индукции. Выделены линии, проходящие через рамку; пунктир внизу — тень рамки вдоль линий площадью <i>S</i>&nbsp;|cos&nbsp;<i>α</i>|. Синяя стрелка — нормаль, фиолетовая — направление вектора магнитной индукции. При <i>α</i> больше 90° линии входят в рамку с другой стороны, поток отрицателен.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.ffl .ffl__scene {
+		touch-action: pan-y;
+		cursor: ew-resize;
+	}
+	.ffl .g7__read sub {
+		font-size: 0.72em;
+	}
+</style>
+
+<script>
+	import { segment } from '../g7/kit';
+	import { drawFrame, PER_LINE } from './frame3d';
+	import { vecAuto, vecArrows, numT } from './emi';
+
+	const par = (t: string) => (t.startsWith('−') ? `(${t})` : t);
+	const EXACT: Record<number, number> = { 0: 1, 60: 0.5, 90: 0, 120: -0.5, 180: -1 };
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-ffl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const scene = q<SVGSVGElement>('[data-scene]');
+		const g = { back: q('[data-back]'), frame: q('[data-frame]'), front: q('[data-front]'), labels: q('[data-labels]') };
+		const bIn = q<HTMLInputElement>('[data-b]');
+		const aIn = q<HTMLInputElement>('[data-a]');
+		const alIn = q<HTMLInputElement>('[data-al]');
+		let N = 1;
+		let alpha = Number(alIn.value);
+		const update = () => {
+			const B = Number(bIn.value);
+			const a = Number(aIn.value);
+			const k = drawFrame(g, { B, a, alpha, N });
+			vecArrows(root);
+			const S = (a / 100) ** 2;
+			const deg = Math.round(alpha);
+			const exact = deg in EXACT;
+			const c = exact ? EXACT[deg] : Math.cos((deg * Math.PI) / 180);
+			const p1 = B * S * c * 1000; // мВб
+			const p = N * p1;
+			const eq = exact ? '=' : '≈';
+			q('[data-b-out]').textContent = `${numT(B, 1)} Тл`;
+			q('[data-a-out]').textContent = `${a} см`;
+			q('[data-al-out]').textContent = `${deg}°`;
+			q('[data-s]').textContent = `${numT(a / 100, 2)}² = ${numT(S, 4)} м²`;
+			q('[data-cos]').textContent = `cos ${deg}° ${eq} ${numT(c, 3)}`;
+			q('[data-p1]').textContent = `${numT(B, 1)} · ${numT(S, 4)} · ${par(numT(c, 3))} ${eq} ${numT(p1, 2)} мВб`;
+			const pv = Math.abs(p) >= 1000 ? `${numT(p / 1000, 3)} Вб` : `${numT(p, 1)} мВб`;
+			q('[data-p]').textContent = N === 1 ? pv : `${N} · ${par(numT(p1, 2))} ${eq} ${pv}`;
+			q('[data-k]').textContent = `${k} (одна линия — ${numT(PER_LINE * 1000, 0)} мВб)`;
+		};
+		segment(q('[data-n]'), (b) => {
+			N = Number(b.dataset.v);
+			update();
+		});
+		bIn.addEventListener('input', update);
+		aIn.addEventListener('input', update);
+		alIn.addEventListener('input', () => {
+			alpha = Number(alIn.value);
+			update();
+		});
+		// drag sideways on the scene to turn the frame (snapped to 5°)
+		let dragX: number | null = null;
+		let dragA = 0;
+		scene.addEventListener('pointerdown', (e) => {
+			dragX = e.clientX;
+			dragA = alpha;
+			scene.setPointerCapture(e.pointerId);
+		});
+		scene.addEventListener('pointermove', (e) => {
+			if (dragX === null) return;
+			const w = scene.getBoundingClientRect().width;
+			const raw = Math.min(180, Math.max(0, dragA + ((e.clientX - dragX) / w) * 240));
+			const snapped = Math.round(raw / 5) * 5;
+			if (snapped === alpha) return;
+			alpha = snapped;
+			alIn.value = String(Math.round(alpha / 15) * 15);
+			update();
+		});
+		const end = () => (dragX = null);
+		scene.addEventListener('pointerup', end);
+		scene.addEventListener('pointercancel', end);
+		update();
+		vecAuto(root);
+	}
+</script>

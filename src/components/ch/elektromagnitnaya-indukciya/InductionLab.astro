@@ -1,0 +1,576 @@
+---
+/**
+ * «Электромагнитная индукция» (grade 11, first section; Irina 12 Dec 2026, items 17–18): a coil of 200 turns joined to a
+ * zero-center galvanometer, no source in its circuit. Two modes by buttons:
+ *   «Магнит» — a bar magnet (N blue, S red) is dragged along the axis (mouse, touch, keys ← →) or moved by «Внести» /
+ *   «Вынуть» at 0,3 м/с (smooth start and stop, coil-motion.ts); «Перевернуть магнит» turns it round outside the coil.
+ *   «Катушка с током» — a smaller coil (10 см, turns of radius 1,5 см on a steel core) in a circuit with a 4,5 В battery,
+ *   a key and a rheostat 0…12 Ом (its own resistance 3 Ом, so I₁ = 1,5…0,3 А); it is dragged or moved like the magnet.
+ * Physics (physics.ts, the drawing from coilscene.ts): the magnet is two magnetic poles at ±4,2 см from its center
+ * (ferrite, B_r = 0,35 Тл); the flux per turn is the stream function of the poles averaged over the coil. The small
+ * coil with its core is taken as the same magnet whose strength is proportional to its current: at 1,5 А it is 0,4 of
+ * the magnet (B ≈ 0,14 Тл in the core: μ₀nI = 5,7 мТл for 300 turns on 10 см, times an effective permeability of the
+ * short core ≈ 25). On closing and opening the key and on moving the rheostat the current goes to its new value with
+ * the time constant 0,1 с (slowed down for the eye: a real coil settles faster, and opening a key breaks the current
+ * in a spark). Induced current I = −N·(dΦ_вит/dt)/R with R = 10 Ом (coil and galvanometer); self-induction of the
+ * coil is neglected. Full scale of the galvanometer ±10 мА. No EMF in this model (item 18: it is introduced later).
+ * Readouts: Φ = N·|Φ_вит| with «растёт / убывает / не меняется» (|I| < 0,05 мА counts as «не меняется»), the induced
+ * current with the side of the needle, the largest current of the last experiment, the current of the small coil.
+ * Check (python, the formulas of physics.ts): magnet at −21 см Φ = 0,10 мВб, in the middle 24,01 мВб; «Внести» at
+ * 0,3 м/с takes 0,715 с, largest current 9,5 мА; small coil in the middle with 1,5 А: Φ = 9,60 мВб, closing the key
+ * gives 9,6 мА at once (ΔΦ/(τR)); with R = 12 Ом (0,3 А) Φ = 1,92 мВб; «Внести» of the small coil with 1,5 А: 3,8 мА.
+ * Directions (right-hand grip rule): N enters from the left → the needle to the right; N leaves → to the left; the
+ * turned magnet (S first) the other way; the small coil has N at its right end, so it acts as the magnet N first.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import EmiStyles from './EmiStyles.astro';
+import { lab } from './emi';
+import { COIL_CSS, CA, CL, H, LEAD_L, LEAD_R, ML, MR, W, XL, XR, Y0, coilTurns, galvanoMarkup, sceneDefs, magnetMarkup } from './coilscene';
+
+const uid = `ind-${Math.random().toString(36).slice(2, 8)}`;
+const turns = coilTurns(200);
+// the small coil around its center: 16 drawn turns of radius 1,5 см over a steel core of radius 1,2 см
+const SR = 19.5;
+let sBack = '';
+let sFront = '';
+for (let k = 0; k < 16; k++) {
+	const x = (-ML / 2 + 5 + ((k + 0.5) * (ML - 10)) / 16).toFixed(1);
+	sFront += `<path d="M${x} ${-SR}A4 ${SR} 0 0 1 ${x} ${SR}"/>`;
+	sBack += `<path d="M${x} ${SR}A4 ${SR} 0 0 1 ${x} ${-SR}"/>`;
+}
+const rheoTurns = Array.from({ length: 20 }, (_, i) => `M${130 + i * 4} 353V367`).join('');
+---
+
+<G7Styles />
+<EmiStyles />
+<style is:inline set:html={COIL_CSS}></style>
+<figure class="g7 emi11 ind not-content" data-ind>
+	<svg class="g7__svg cs-svg" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Катушка соединена с гальванометром. В катушку вносят магнит или малую катушку с током" data-scene>
+		<defs set:html={sceneDefs(uid)}></defs>
+		<g class="cs-turn cs-turn--back" set:html={turns.back}></g>
+		<g mask={`url(#${uid}-fade)`}><g class="cs-fl" data-fl><use href={`#${uid}-fl`}></use></g></g>
+		<g clip-path={`url(#${uid}-in)`}><g class="cs-fl cs-fl--in" data-fl-in><use href={`#${uid}-fl`}></use></g></g>
+
+		<!-- the source circuit of the small coil -->
+		<g data-only="coil" hidden>
+			<path class="cs-wire" d="M30 304V262H56M96 262H222V328M30 316V360H55M100 360H128"></path>
+			<path class="cs-wire" data-slider-wire></path>
+			<path class="ind__plate" d="M16 304H44"></path>
+			<path class="ind__plate ind__plate--short" d="M23 316H37"></path>
+			<text class="cs-note" x="50" y="300">+</text>
+			<text class="cs-note" x="50" y="334">−</text>
+			<rect class="ind__rheo" x="128" y="353" width="84" height="14" rx="2"></rect>
+			<path class="ind__rheo-turns" d={rheoTurns}></path>
+			<path class="ind__rheo-on" data-rheo-on></path>
+			<path class="ind__contact" data-contact></path>
+			<text class="cs-note" x="170" y="402" text-anchor="middle">реостат</text>
+			<g class="ind__key" tabindex="0" role="button" aria-pressed="false" aria-label="Ключ" data-key>
+				<rect class="cs-hit" x="44" y="318" width="68" height="54"></rect>
+				<path class="ind__blade" data-blade></path>
+				<circle class="cs-term" cx="55" cy="360" r="3.6"></circle>
+				<circle class="cs-term" cx="100" cy="360" r="3.6"></circle>
+			</g>
+			<text class="cs-note" x="77" y="402" text-anchor="middle">ключ</text>
+			<path class="ind__cpath" d="M30 304V262H56"></path>
+			<path class="ind__cpath" d="M96 262H222V328"></path>
+			<path class="ind__cpath" d="M128 360H100"></path>
+			<path class="ind__cpath" d="M55 360H30V316"></path>
+			<g data-chev1></g>
+			<path class="ind__lead" data-lead-a></path>
+			<path class="ind__lead" data-lead-b></path>
+			<circle class="cs-term" cx="56" cy="262" r="4"></circle>
+			<circle class="cs-term" cx="96" cy="262" r="4"></circle>
+		</g>
+
+		<!-- the magnet -->
+		<g class="cs-drag" tabindex="0" role="slider" aria-label="Магнит. Двигайте стрелками влево и вправо" aria-valuemin="-21" aria-valuemax="21" data-only="mag" data-mag set:html={magnetMarkup()}></g>
+		<!-- the small coil with a steel core -->
+		<g class="cs-drag" tabindex="0" role="slider" aria-label="Малая катушка с током. Двигайте стрелками влево и вправо" aria-valuemin="-21" aria-valuemax="0" data-only="coil" hidden data-sc>
+			<rect class="cs-hit" x={-ML / 2 - 12} y={-SR - 22} width={ML + 24} height={2 * SR + 44}></rect>
+			<g class="cs-turn cs-turn--back" set:html={sBack}></g>
+			<rect class="ind__core" x={-ML / 2} y={-MR} width={ML} height={2 * MR} rx="3"></rect>
+			<g class="cs-turn ind__sturn" set:html={sFront}></g>
+			<g class="cs-flow" data-sflow set:html={sFront}></g>
+		</g>
+
+		<g class="cs-turn" set:html={turns.front} style={`--cs-turn:${turns.wide}`}></g>
+		<g class="cs-flow" data-flow set:html={turns.front}></g>
+		<ellipse class="cs-end" cx={XR} cy={Y0} rx="6" ry={CA}></ellipse>
+
+		<path class="cs-b" data-b></path>
+		<path class="cs-bh" data-bh></path>
+		<text class="t-lab t-b" data-blab set:html={lab([['B', '', true]])}></text>
+
+		<path class="cs-wire" d={LEAD_L} data-lead-l></path>
+		<path class="cs-wire" d={LEAD_R} data-lead-r></path>
+		<g data-chev></g>
+		<g set:html={galvanoMarkup(10, 1, 5)}></g>
+	</svg>
+
+	<div class="ind__ctrl">
+		<div class="g7__row">
+			<div class="g7__seg" role="group" aria-label="Что вносим в катушку" data-src>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="mag">Магнит</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="coil">Катушка с током</button>
+			</div>
+		</div>
+		<div class="g7__row">
+			<button type="button" class="g7__btn g7__btn--go" data-act="in">Внести</button>
+			<button type="button" class="g7__btn g7__btn--go" data-act="out">Вынуть</button>
+			<button type="button" class="g7__btn" data-act="flip" data-only="mag">Перевернуть магнит</button>
+			<button type="button" class="g7__btn" data-act="key" data-only="coil" hidden>Замкнуть ключ</button>
+		</div>
+		<label class="g7__slider" data-only="coil" hidden>
+			<span>Сопротивление реостата <i>R</i><sub>р</sub></span>
+			<output data-r-out>0 Ом</output>
+			<input type="range" min="0" max="12" step="1" value="0" data-r aria-label="Сопротивление реостата, омы" />
+		</label>
+		<p class="emi-hint" data-hint></p>
+	</div>
+
+	<ul class="g7__read emi-calc" aria-live="off">
+		<li class="is-key"><span>Магнитный поток через катушку Φ</span><b data-phi></b></li>
+		<li class="is-key"><span>Индукционный ток <i>I</i></span><b data-i></b></li>
+		<li><span>Наибольший ток за последний опыт</span><b data-peak></b></li>
+		<li data-only="coil" hidden><span>Ток в малой катушке <i>I</i><sub>1</sub></span><b data-i1></b></li>
+	</ul>
+	<figcaption class="g7__caption">
+		Катушка из 200 витков соединена с гальванометром, источника тока в её цепи нет. Малая катушка со стальным сердечником подключена к батарейке через ключ и реостат. Размеры катушек и магнита настоящие, магнит и малую катушку кнопки перемещают со скоростью 0,3&nbsp;м/с. Ток в малой катушке после замыкания и размыкания ключа устанавливается за десятые доли секунды, в настоящем опыте быстрее.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.ind [hidden] {
+		display: none !important;
+	}
+	.ind .ind__ctrl {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+		gap: 0.6rem 1.25rem;
+		margin-top: 0.8rem;
+		align-items: start;
+	}
+	.ind .ind__ctrl .emi-hint {
+		grid-column: 1 / -1;
+		min-height: 1.4em;
+	}
+	.ind .cs-svg .ind__plate {
+		stroke: var(--g7-ink);
+		stroke-width: 2.4;
+	}
+	.ind .cs-svg .ind__plate--short {
+		stroke-width: 6;
+	}
+	.ind .cs-svg .ind__rheo {
+		fill: color-mix(in oklab, var(--sl-color-gray-5) 70%, transparent);
+		stroke: var(--sl-color-gray-3);
+	}
+	.ind .cs-svg .ind__rheo-turns {
+		stroke: color-mix(in oklab, var(--ig-v) 55%, var(--sl-color-gray-3));
+		stroke-width: 1.4;
+	}
+	.ind .cs-svg .ind__rheo-on {
+		fill: none;
+		stroke: var(--emi-heat);
+		stroke-width: 2.4;
+		opacity: 0.8;
+	}
+	.ind .cs-svg .ind__contact {
+		fill: var(--g7-ink);
+	}
+	.ind .cs-svg .ind__key {
+		cursor: pointer;
+		outline: none;
+	}
+	.ind .cs-svg .ind__key:focus-visible .cs-hit {
+		stroke: var(--sl-color-accent);
+		stroke-width: 2;
+		stroke-dasharray: 5 4;
+	}
+	.ind .cs-svg .ind__blade {
+		stroke: var(--g7-ink);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.ind .cs-svg .ind__cpath {
+		fill: none;
+		stroke: none;
+	}
+	.ind .cs-svg .ind__lead {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 2;
+	}
+	.ind .cs-svg .ind__core {
+		fill: var(--g7-steel);
+		stroke: var(--g7-steel-dark);
+	}
+	.ind .cs-svg .ind__sturn path {
+		stroke-width: 2.4;
+	}
+	.ind .cs-svg [data-sflow] path {
+		stroke-dasharray: 2.5 7;
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { flux, dflux, COIL_LEN, MAG_LEN, R_CIRCUIT } from './physics';
+	import { travel, autoPos, travelSummary, OUT_POSITION, type Travel } from './coil-motion';
+	import { clamp, sx, Y0, CA, ML, GX, GY, NEEDLE_MAX, needleStep, chevrons, axisArrow, type Needle } from './coilscene';
+	import { vecAuto, vecArrows, num } from './emi';
+
+	const N = 200;
+	const FULL = 0.01; // A, full scale of the galvanometer
+	const SPEED = 0.3; // m/s for «Внести» and «Вынуть»
+	const EB = 4.5; // V, battery
+	const RC = 3; // Ohm, the small coil
+	const TAU = 0.1; // s
+	const KC = 0.4; // strength of the small coil at I1MAX, as a fraction of the magnet
+	const I1MAX = EB / RC;
+	const OUTSIDE = (COIL_LEN + MAG_LEN) / 2 + 0.012; // the magnet is clear of the coil
+	const PHI_MAX = flux(0);
+
+	type Body = { x: number; v: number; target: number; mode: 'idle' | 'drag' | 'auto'; auto: (Travel & { t: number }) | null; lo: number; hi: number };
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-ind]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const scene = q<SVGSVGElement>('[data-scene]');
+		const gMag = q<SVGGElement>('[data-mag]');
+		const gSc = q<SVGGElement>('[data-sc]');
+		const fl = q<SVGGElement>('[data-fl]');
+		const flIn = q<SVGGElement>('[data-fl-in]');
+		const flow = q<SVGGElement>('[data-flow]');
+		const sflow = q<SVGGElement>('[data-sflow]');
+		const needleEl = q<SVGPathElement>('[data-needle]');
+		const keyEl = q<SVGGElement>('[data-key]');
+		const keyBtn = q<HTMLButtonElement>('[data-act="key"]');
+		const rIn = q<HTMLInputElement>('[data-r]');
+		const hint = q<HTMLElement>('[data-hint]');
+		const out = { phi: q('[data-phi]'), i: q('[data-i]'), peak: q('[data-peak]'), i1: q('[data-i1]') };
+		const chevBig = chevrons(q('[data-chev]'), [q('[data-lead-l]'), q('[data-lead-r]')]);
+		const chevSmall = chevrons(q('[data-chev1]'), [...root.querySelectorAll<SVGPathElement>('.ind__cpath')], 24);
+
+		const mk = (hi: number): Body => ({ x: OUT_POSITION, v: 0, target: OUT_POSITION, mode: 'idle', auto: null, lo: OUT_POSITION, hi });
+		const mag = mk(-OUT_POSITION);
+		const sc = mk(0);
+		let src: 'mag' | 'coil' = 'mag';
+		let theta = 0; // the magnet: 0 — N to the right, π — N to the left
+		let flip: { from: number; t: number } | null = null;
+		let key = false;
+		let Rr = 0;
+		let I1 = 0; // A, the small coil
+		let I = 0; // A, the induced current
+		const needle: Needle = { a: 0, w: 0 };
+		let phase = 0;
+		let phase1 = 0;
+		let peak = 0;
+		let open = false; // an experiment is under way: the largest current is being collected
+		let tText = 0;
+
+		const body = () => (src === 'mag' ? mag : sc);
+		const I1target = () => (key ? EB / (RC + Rr) : 0);
+		const strength = () => (src === 'mag' ? Math.cos(theta) : (KC * I1) / I1MAX);
+		const phiTurn = () => strength() * flux(body().x);
+		const hintText = () =>
+			src === 'mag'
+				? 'Магнит можно тянуть мышью или пальцем, а после нажатия на него — двигать клавишами ←\u00a0→.'
+				: 'Малую катушку можно тянуть мышью или пальцем. Ключ замыкают кнопкой или нажатием на ключ на рисунке.';
+
+		const begin = () => {
+			if (!open) peak = 0;
+			open = true;
+			hint.textContent = hintText();
+			wake();
+		};
+
+		const move = (b: Body, h: number) => {
+			if (b.mode === 'auto' && b.auto) {
+				b.auto.t = Math.min(b.auto.t + h, b.auto.T);
+				const p = autoPos(b.auto, b.auto.t);
+				b.x = p.x;
+				b.v = p.v;
+				if (b.auto.t >= b.auto.T) {
+					peak = Math.max(peak, travelSummary(b.auto, N, strength()).peak);
+					b.mode = 'idle';
+					b.target = b.x;
+					b.v = 0;
+					b.auto = null;
+				}
+				return;
+			}
+			// the body follows the hand (or the key target) with a stiff, critically damped spring
+			const w = 28;
+			for (let i = 0; i < 4; i++) {
+				const a = w * w * (b.target - b.x) - 2 * w * b.v;
+				b.v += (a * h) / 4;
+				b.x += (b.v * h) / 4;
+			}
+			if (b.x < b.lo || b.x > b.hi) {
+				b.x = clamp(b.x, b.lo, b.hi);
+				b.v = 0;
+			}
+			if (b.mode === 'idle' && Math.abs(b.target - b.x) < 1e-5 && Math.abs(b.v) < 1e-4) {
+				b.x = b.target;
+				b.v = 0;
+			}
+		};
+
+		const step = (h: number) => {
+			const b = body();
+			// the rate of change of the flux per turn at the start of the step
+			let rate = strength() * dflux(b.x) * b.v;
+			if (src === 'coil') {
+				const tgt = I1target();
+				rate += (flux(b.x) * KC * (tgt - I1)) / TAU / I1MAX;
+				I1 = tgt + (I1 - tgt) * Math.exp(-h / TAU);
+			} else if (flip) {
+				flip.t = Math.min(flip.t + h, 0.5);
+				const th = flip.from + (Math.PI * (1 - Math.cos((Math.PI * flip.t) / 0.5))) / 2;
+				rate += (flux(b.x) * (Math.cos(th) - Math.cos(theta))) / h;
+				theta = th;
+				if (flip.t >= 0.5) {
+					theta = flip.from + Math.PI;
+					flip = null;
+				}
+			}
+			I = (-N * rate) / R_CIRCUIT;
+			if (open) peak = Math.max(peak, Math.abs(I));
+			move(b, h);
+			needleStep(needle, clamp((-I / FULL) * NEEDLE_MAX, -62, 62), h);
+			phase += (I / FULL) * 70 * h;
+			phase1 += (I1 / I1MAX) * 40 * h;
+		};
+
+		const busy = () => {
+			const b = body();
+			return (
+				b.mode !== 'idle' ||
+				flip !== null ||
+				Math.abs(b.target - b.x) > 1e-5 ||
+				Math.abs(b.v) > 1e-4 ||
+				Math.abs(I1 - I1target()) > 1e-6 ||
+				Math.abs(I) > 1e-6 ||
+				Math.abs(needle.a) > 0.05 ||
+				Math.abs(needle.w) > 0.05
+			);
+		};
+
+		const setArrow = (sel: string, d: [string, string], op: number) => {
+			q(`[data-${sel}]`).setAttribute('d', d[0]);
+			q(`[data-${sel}h]`).setAttribute('d', d[1]);
+			q<SVGElement>(`[data-${sel}]`).style.opacity = q<SVGElement>(`[data-${sel}h]`).style.opacity = op.toFixed(2);
+		};
+
+		const draw = () => {
+			const b = body();
+			const X = sx(b.x);
+			// the magnet
+			const c = Math.cos(theta);
+			gMag.setAttribute('transform', `translate(${sx(mag.x).toFixed(1)} ${Y0})`);
+			q('[data-mag] [data-body]').setAttribute('transform', `scale(${c.toFixed(4)} 1)`);
+			const lN = q<SVGTextElement>('[data-lab-n]');
+			const lS = q<SVGTextElement>('[data-lab-s]');
+			lN.setAttribute('x', ((c * ML) / 4).toFixed(1));
+			lS.setAttribute('x', ((-c * ML) / 4).toFixed(1));
+			lN.style.opacity = lS.style.opacity = Math.max(0, (Math.abs(c) - 0.4) / 0.6).toFixed(2);
+			gMag.setAttribute('aria-valuenow', String(Math.round(mag.x * 100)));
+			gMag.setAttribute('aria-valuetext', Math.abs(mag.x) < OUTSIDE - 0.012 ? 'магнит в катушке' : `${Math.round(Math.abs(mag.x) * 100)} см ${mag.x < 0 ? 'левее' : 'правее'} центра катушки`);
+			// the small coil and its leads
+			const XS = sx(sc.x);
+			gSc.setAttribute('transform', `translate(${XS.toFixed(1)} ${Y0})`);
+			gSc.setAttribute('aria-valuenow', String(Math.round(sc.x * 100)));
+			const xl = XS - ML / 2 - 1;
+			const lead = (y: number, tx: number) => `M${xl.toFixed(1)} ${y}C${Math.max(6, xl - 34).toFixed(1)} ${y + 70} ${tx} 180 ${tx} 262`;
+			q('[data-lead-a]').setAttribute('d', lead(Y0 - 4, 56));
+			q('[data-lead-b]').setAttribute('d', lead(Y0 + 6, 96));
+			sflow.style.opacity = Math.min(1, I1 / 0.2).toFixed(2);
+			sflow.style.strokeDashoffset = String(-phase1);
+			// the rheostat: the slider and the part of the winding in the circuit
+			const xs = 128 + (84 * Rr) / 12;
+			q('[data-slider-wire]').setAttribute('d', `M${xs.toFixed(1)} 344V328H222`);
+			q('[data-contact]').setAttribute('d', `M${(xs - 5).toFixed(1)} 344H${(xs + 5).toFixed(1)}L${xs.toFixed(1)} 352Z`);
+			q('[data-rheo-on]').setAttribute('d', Rr > 0 ? `M128 360H${xs.toFixed(1)}` : '');
+			q<SVGElement>('[data-rheo-on]').style.opacity = I1 > 1e-3 ? '0.8' : '0';
+			q('[data-blade]').setAttribute('d', key ? 'M55 360L100 360' : `M55 360L${(55 + 46 * Math.cos(0.55)).toFixed(1)} ${(360 - 46 * Math.sin(0.55)).toFixed(1)}`);
+			chevSmall(phase1, 1, src === 'coil' ? Math.min(1, I1 / 0.2) : 0);
+			// the field lines of the magnet or of the small coil
+			const sg = src === 'mag' ? Math.sign(c) || 1 : 1;
+			const tr = `translate(${X.toFixed(1)} ${Y0}) scale(${sg} 1)`;
+			fl.setAttribute('transform', tr);
+			flIn.setAttribute('transform', tr);
+			const flOp = src === 'mag' ? c * c : I1 / I1MAX;
+			fl.style.opacity = flIn.style.opacity = flOp.toFixed(2);
+			// the vector B in the coil: its length grows with the flux
+			const phi = phiTurn();
+			const r = Math.min(1, Math.abs(phi) / PHI_MAX);
+			const yB = Y0 - CA - 22;
+			setArrow('b', axisArrow(sx(0), yB, 16 + 40 * r, Math.sign(phi) || 1), clamp((r - 0.02) / 0.1, 0, 1));
+			const bl = q<SVGTextElement>('[data-blab]');
+			bl.setAttribute('x', String(sx(0) + 34));
+			bl.setAttribute('y', String(yB + 7));
+			bl.setAttribute('opacity', clamp((r - 0.02) / 0.1, 0, 1).toFixed(2));
+			// the induced current
+			const opI = Math.min(1, Math.abs(I) / 4e-4);
+			flow.style.opacity = opI.toFixed(2);
+			flow.style.strokeDashoffset = String(-phase);
+			chevBig(phase, Math.sign(I) || 1, opI);
+			needleEl.setAttribute('transform', `rotate(${needle.a.toFixed(2)} ${GX} ${GY})`);
+			vecArrows(root);
+		};
+
+		const writeText = () => {
+			const phi = phiTurn();
+			const sgn = src === 'mag' ? (Math.cos(theta) >= 0 ? 1 : -1) : 1;
+			const still = Math.abs(I) < 5e-5;
+			const trend = still ? 'не меняется' : -sgn * I > 0 ? 'растёт' : 'убывает';
+			out.phi.textContent = `${num(N * Math.abs(phi) * 1000, 2)} мВб, ${trend}`;
+			out.i.textContent = still ? '0 мА' : `${num(Math.abs(I) * 1000, 1)} мА, стрелка ${I < 0 ? 'вправо' : 'влево'}`;
+			out.peak.textContent = `${num(peak * 1000, 1)} мА`;
+			out.i1.textContent = I1 < 5e-4 ? '0 А' : `${num(I1, 2)} А`;
+		};
+
+		const wake = loop(root, (dt) => {
+			if (dt > 0) {
+				const n = Math.ceil(dt / 0.004);
+				for (let i = 0; i < n; i++) step(dt / n);
+				tText += dt;
+			}
+			const go = busy();
+			if (!go) {
+				I = 0;
+				I1 = I1target();
+				needle.a = needle.w = 0;
+				open = false;
+			}
+			draw();
+			if (tText >= 0.1 || !go) {
+				tText = 0;
+				writeText();
+			}
+			return go;
+		});
+
+		// ---- input ----
+		const startAuto = (b: Body, x1: number) => {
+			if (flip) return;
+			x1 = clamp(x1, b.lo, b.hi);
+			if (Math.abs(x1 - b.x) < 0.002) return;
+			b.auto = { ...travel(b.x, x1, SPEED), t: 0 };
+			b.v = 0;
+			b.mode = 'auto';
+			begin();
+		};
+		const toX = (e: PointerEvent) => {
+			const pt = scene.createSVGPoint();
+			pt.x = e.clientX;
+			pt.y = e.clientY;
+			const m = scene.getScreenCTM();
+			return m ? (pt.matrixTransform(m.inverse()).x - sx(0)) / 1300 : 0;
+		};
+		const dragging = (g: SVGGElement, b: Body) => {
+			let grab = 0;
+			g.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+			g.addEventListener('pointerdown', (e) => {
+				e.preventDefault();
+				if (flip) return;
+				g.setPointerCapture(e.pointerId);
+				b.mode = 'drag';
+				b.auto = null;
+				grab = b.x - toX(e);
+				b.target = b.x;
+				g.focus({ preventScroll: true });
+				begin();
+			});
+			g.addEventListener('pointermove', (e) => {
+				if (b.mode !== 'drag') return;
+				b.target = clamp(toX(e) + grab, b.lo, b.hi);
+				wake();
+			});
+			const up = () => {
+				if (b.mode === 'drag') b.mode = 'idle';
+			};
+			g.addEventListener('pointerup', up);
+			g.addEventListener('pointercancel', up);
+			g.addEventListener('keydown', (e) => {
+				const d = e.shiftKey ? 0.05 : 0.01;
+				const from = b.mode === 'auto' ? b.x : b.target;
+				if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') b.target = clamp(from - d, b.lo, b.hi);
+				else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') b.target = clamp(from + d, b.lo, b.hi);
+				else return;
+				e.preventDefault();
+				if (flip) return;
+				b.mode = 'idle';
+				b.auto = null;
+				begin();
+			});
+		};
+		dragging(gMag, mag);
+		dragging(gSc, sc);
+
+		const setKey = (on: boolean) => {
+			key = on;
+			keyBtn.textContent = on ? 'Разомкнуть ключ' : 'Замкнуть ключ';
+			keyEl.setAttribute('aria-pressed', String(on));
+			keyEl.setAttribute('aria-label', on ? 'Ключ замкнут' : 'Ключ разомкнут');
+			begin();
+		};
+		keyBtn.addEventListener('click', () => setKey(!key));
+		keyEl.addEventListener('click', () => setKey(!key));
+		keyEl.addEventListener('keydown', (e) => {
+			if (e.key !== 'Enter' && e.key !== ' ') return;
+			e.preventDefault();
+			setKey(!key);
+		});
+		rIn.addEventListener('input', () => {
+			Rr = Number(rIn.value);
+			q('[data-r-out]').textContent = `${Rr} Ом`;
+			begin();
+		});
+
+		const setSrc = (s: 'mag' | 'coil') => {
+			src = s;
+			for (const b of [mag, sc]) Object.assign(b, { x: OUT_POSITION, v: 0, target: OUT_POSITION, mode: 'idle', auto: null });
+			theta = 0;
+			flip = null;
+			key = false;
+			keyBtn.textContent = 'Замкнуть ключ';
+			keyEl.setAttribute('aria-pressed', 'false');
+			I1 = 0;
+			I = 0;
+			peak = 0;
+			open = false;
+			for (const e of root.querySelectorAll<HTMLElement | SVGElement>('[data-only]')) e.toggleAttribute('hidden', e.dataset.only !== s);
+			hint.textContent = hintText();
+			draw();
+			writeText();
+			vecArrows(root);
+			wake();
+		};
+		for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-src] button'))
+			btn.addEventListener('click', () => {
+				for (const o of root.querySelectorAll('[data-src] button')) o.setAttribute('aria-pressed', String(o === btn));
+				setSrc(btn.dataset.v as 'mag' | 'coil');
+			});
+
+		for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-act]'))
+			btn.addEventListener('click', () => {
+				const b = body();
+				const act = btn.dataset.act;
+				if (act === 'in') startAuto(b, 0);
+				else if (act === 'out') startAuto(b, b.x > 0 ? -OUT_POSITION : OUT_POSITION);
+				else if (act === 'flip') {
+					if (Math.abs(mag.x) < OUTSIDE) {
+						hint.textContent = 'Магнит длиннее диаметра катушки: в ней его не перевернуть. Сначала выньте магнит.';
+						return;
+					}
+					if (flip || mag.mode !== 'idle' || Math.abs(mag.v) > 1e-4) return;
+					flip = { from: theta, t: 0 };
+					begin();
+				}
+			});
+
+		setSrc('mag');
+		vecAuto(root);
+	}
+</script>
