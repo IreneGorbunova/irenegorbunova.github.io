@@ -128,7 +128,7 @@ export const irina = (g: SVGGElement, o: IrinaOpts) => {
 	const bust = before(mk(kit, 'path', { class: coat ? 'ir-coat ir-fill' : 'ir-top ir-fill' }));
 	const bustEdge = before(mk(kit, 'path', { class: 'ir-edge' }));
 	const collar = coat ? null : before(mk(kit, 'path', { class: 'ir-denim ir-edge' }));
-	const daisies = !coat && o.s >= 0.8 ? before(mk(kit, 'g', {})) : null;
+	const daisies = !coat ? before(mk(kit, 'g', {})) : null;
 	const daisiesArm = daisies ? mk(kit, 'g', {}) : null; // over the near sleeve, drawn last
 
 	// ---- the hair: the kit's short hair goes; the hanging part behind the head, the cap and the earring in the head
@@ -233,7 +233,7 @@ export const irina = (g: SVGGElement, o: IrinaOpts) => {
 			});
 		}
 		if (daisies) {
-			const R = 0.011 * u; // a daisy about 4 см across
+			const R = Math.max(0.011 * u, 0.7); // a daisy about 4 см across, never under 2 px so it shows at every size
 			const daisy = (host: SVGGElement, c: Pt) => {
 				for (let i = 0; i < 6; i++) {
 					const ang = (i * Math.PI) / 3;
