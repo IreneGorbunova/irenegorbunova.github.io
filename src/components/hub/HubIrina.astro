@@ -1,0 +1,188 @@
+---
+/**
+ * Irina on the 7th-grade tile of the textbook's first page: her figure from the people kit with her look
+ * (people/irina.ts), in her own clothes, sitting on the tile's top edge near its right corner, facing right, the far
+ * hand holding the edge. Her feet never cover a picture: in a row the toes keep 8 px from the 8th tile's picture, on
+ * phones (the tiles in a column) the shins hang over the card's right frame. The poses and their angles: POSE in the
+ * script.
+ * In a row, when the heading «Классы» first comes into view, she points at the tiles (1 с, eased): the hand leaves
+ * her thigh and the whole arm points down along the row, the elbow softly bent, the wrist straight, the index finger
+ * out; then she holds still. With reduced motion she points at once. On phones she does not point: the near hand
+ * rests on her lap.
+ * Size: 175 см at 0,98 px per см in a row (the hand is 18 px long, so the kit draws its fingers; the section gets 1rem
+ * more room above its heading for her head; smaller, down to 0,66, where the tiles are too narrow for her feet and
+ * hair to keep clear of the 8th picture and the heading); 0,7 px per см on phones, in the gap above the section and
+ * the heading's row, so the tiles do not move.
+ * She is drawn in an SVG laid over the section (no pointer events); her place is measured from the heading's text and
+ * the tiles whenever the section changes size.
+ */
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+---
+
+<PeopleStyles />
+<svg class="hub-irina" data-hub-irina aria-hidden="true"><g data-at><g data-ir></g></g></svg>
+
+<script>
+	import { irina, IRINA, type Irina } from '@components/people/irina';
+	import { SKELETON, ease, reach, type FigurePose, type HandTarget, type Pt } from '@components/people';
+	import { loop, reduce } from '@components/intro/scene';
+
+	const sk = SKELETON.adult;
+	const OFFER = 1; // s, the gesture
+	/**
+	 * How she sits on the 7th tile's top edge near its right corner, facing right. Angles in radians: the thighs below
+	 * the horizontal, the shins tucked back from the vertical, the feet (toes down), the pointing arm as the upper
+	 * arm's angle below the horizontal and the elbow's bend (the forearm points down by their difference). The far
+	 * hand holds the edge behind the hip.
+	 *   row   – the tiles in a row: the shins tucked back by 0,45 rad toward the gap; she points down along the row,
+	 *           the forearm 31° below the horizontal, the index finger out;
+	 *   phone – the tiles in a column: the knees at the card's right edge and the shins hanging over its frame; the
+	 *           near hand rests on her lap; no gesture. 175 см at 0,7 px per см, so her head stays 26 px below the
+	 *           block above and the toes 8 px inside the screen.
+	 */
+	const POSE = {
+		row: { s: 0.98, tuck: [0.45, 0.4], feet: [0.7, 0.8] as [number, number] },
+		phone: { s: 0.7, tuck: [0.05, 0], feet: [0.9, 1.0] as [number, number] },
+	};
+	const THIGH = [0.2, 0.15];
+	const LEAN = 0.18;
+	type Kind = keyof typeof POSE;
+
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-hub-irina]')) {
+		const section = svg.parentElement!;
+		const heading = section.querySelector<HTMLElement>('h2')!;
+		const at = svg.querySelector<SVGGElement>('[data-at]')!;
+		const host = svg.querySelector<SVGGElement>('[data-ir]')!;
+
+		let p: Irina | null = null;
+		let kind: Kind = 'row';
+		let t = 0; // s since the gesture began
+
+		/** Her pose, at rest or pointing (row only); the origin at the seat, on the tile's top edge under the hip joint. */
+		const posed = (point: boolean): FigurePose => {
+			const u = p!.u;
+			const c = POSE[kind];
+			const hip: Pt = { x: 0, y: -0.045 * u };
+			const lap: Pt = { x: hip.x + 0.55 * sk.thigh * u * Math.cos(THIGH[0]), y: hip.y + 0.55 * sk.thigh * u * Math.sin(THIGH[0]) - 0.05 * u };
+			const near: HandTarget =
+				kind === 'phone'
+					? { at: lap, pose: 'relaxed', dir: 0.3, contact: 'lap' }
+					: point
+						? { arm: [1.0, 0.45], pose: 'point', roll: -0.3, contact: 'point' }
+						: { arm: [1.3, 1.1], pose: 'relaxed', roll: -0.5, contact: 'thigh' };
+			return {
+				hip,
+				lean: LEAN,
+				head: point && kind === 'row' ? 0.14 : 0.06,
+				ankles: [hip, hip],
+				legs: [0, 1].map((i) => [THIGH[i], Math.PI / 2 - THIGH[i] + c.tuck[i]]) as FigurePose['legs'],
+				feet: c.feet,
+				planted: [false, false],
+				hands: [near, { at: { x: -0.09 * u, y: 0.012 * u }, pose: 'grip', d: 1.5, contact: 'tile edge' }],
+			};
+		};
+		const pose = () => p && p.pose(kind === 'phone' ? posed(false) : reach(posed(false), posed(true), ease(t / OFFER)));
+
+		/** The client box of her parts matching `sel`. */
+		const boxOf = (sel: string) =>
+			[...host.querySelectorAll(sel)]
+				.map((e) => e.getBoundingClientRect())
+				.reduce((a, b) => ({ left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }), { left: Infinity, right: -Infinity });
+
+		/** Measures the tiles, sizes and places her. */
+		const place = () => {
+			const tiles = [...section.querySelectorAll<HTMLElement>('.hub-grade')];
+			const ts = tiles.map((e) => e.getBoundingClientRect());
+			if (!ts.length) return;
+			const row = ts.length > 1 && Math.abs(ts[1].top - ts[0].top) < 2;
+			section.classList.toggle('hub-irina-room', row);
+			const box = svg.getBoundingClientRect();
+			if (!box.width) return;
+			svg.setAttribute('viewBox', `0 0 ${box.width.toFixed(1)} ${box.height.toFixed(1)}`);
+			const t0 = ts[0];
+			// placed and measured in the final pose (the head turned down moves the hair), then posed at time t
+			const put = (x: number) => {
+				at.setAttribute('transform', `translate(${(x - box.left).toFixed(1)} ${(t0.top - box.top + 0.5).toFixed(1)})`);
+				p!.pose(posed(kind === 'row'));
+			};
+			const build = (k: Kind, s: number) => {
+				if (k === kind && p && Math.abs(p.u - s * IRINA.H) < 1e-6) return;
+				kind = k;
+				p = irina(host, { s, dir: 1, outfit: 'own', name: 'irina-hub' });
+			};
+			if (!row) {
+				// the knees at the card's right edge, the shins over its frame; the toes keep 8 px from the screen's edge
+				build('phone', POSE.phone.s);
+				const x = t0.right - 4 - sk.thigh * p!.u * Math.cos(THIGH[0]);
+				put(x);
+				put(x - Math.max(0, boxOf('.hm-shoe, .hm-sole').right - (document.documentElement.clientWidth - 8)));
+				pose();
+				return;
+			}
+			// on the 7th tile's top edge, the knees over the gap to the 8th tile; the toes at least 8 px before the 8th
+			// tile's picture and the hanging hair at least 6 px after the heading's text, both measured on the drawing;
+			// where the tiles are too narrow for both she is drawn smaller
+			const range = document.createRange();
+			range.selectNodeContents(heading);
+			const text = range.getBoundingClientRect().right;
+			const pic = tiles[1].querySelector('.hub-grade__pics')!.getBoundingClientRect().left;
+			for (const s of [POSE.row.s, 0.9, 0.82, 0.74, 0.66]) {
+				build('row', s);
+				let x = (t0.right + ts[1].left) / 2 - sk.thigh * p!.u * Math.cos(THIGH[0]);
+				put(x);
+				x -= Math.max(0, 9 - (pic - boxOf('.hm-shoe, .hm-sole').right)); // the feet (1 px to spare)
+				x += Math.max(0, 7 - (boxOf('.ir-hair').left - text)); // the hair
+				put(x);
+				if (pic - boxOf('.hm-shoe, .hm-sole').right >= 8 && boxOf('.ir-hair').left - text >= 6) break;
+			}
+			pose();
+		};
+
+		place();
+		new ResizeObserver(place).observe(section);
+		document.fonts?.ready.then(place);
+
+		if (reduce()) {
+			t = OFFER;
+			pose();
+			continue;
+		}
+		let started = false;
+		const wake = loop(svg, (dt) => {
+			if (!started || t >= OFFER) return false;
+			t = Math.min(OFFER, t + dt);
+			pose();
+			return t < OFFER;
+		});
+		// the gesture starts once the heading is fully in view, and only once
+		new IntersectionObserver(
+			(es, ob) => {
+				if (!es.some((e) => e.isIntersecting)) return;
+				ob.disconnect();
+				started = true;
+				wake();
+			},
+			{ threshold: 1 },
+		).observe(heading);
+	}
+</script>
+
+<style>
+	.hub-irina {
+		position: absolute;
+		z-index: 1;
+		top: -2.25rem;
+		left: 0;
+		width: 100%;
+		height: calc(100% + 2.25rem);
+		overflow: visible;
+		pointer-events: none;
+	}
+	:global(section:has(> .hub-irina)) {
+		position: relative;
+	}
+	/* tiles in a row: she is drawn larger, and the section gets the room above its heading for her head */
+	:global(section.hub-irina-room) {
+		padding-top: 1rem;
+	}
+</style>
