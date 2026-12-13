@@ -9,7 +9,10 @@
  *   Растяжение — a rubber cord pulled at both ends: it gets 35 % longer and, its volume kept, √1,35 = 1,16 times thinner.
  *   Сжатие — a column pressed by a plate and held by the ground: 18 % shorter; its ends are held by the plate and the
  *     ground, so it bulges in the middle (the area of the drawing kept).
- *   Изгиб — a board on two supports, a person walks from near the left support to the middle and back. The shape is the
+ *   Изгиб — a board on two supports, a person walks from near the left support to the middle and back (a grown-up of
+ *     170 см at 0,33 px per см, by the shared people kit: four steps of 48 см each way, the stance foot planted on the
+ *     bending board and following it, the feet along its slope; he turns round in the middle and again at the start,
+ *     standing with his feet a step apart, so the loop has no jump). The shape is the
  *     deflection of a beam under a point load, y ∝ b·x·(L² − b² − x²), largest when the person is in the middle; the
  *     supports push up with forces in the ratio of the distances (lever rule), their sum equals the person's push.
  *     The lines across the board stay perpendicular to its middle line: the top gets shorter, the bottom longer.
@@ -26,6 +29,7 @@
  * most); every deformation here is drawn large enough to see (the caption says it). Not to scale.
  */
 import G7Styles from '../g7/G7Styles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
 
 const uid = Math.random().toString(36).slice(2, 8);
 const PANELS = [
@@ -47,6 +51,7 @@ const LABEL: Record<string, string> = {
 ---
 
 <G7Styles />
+<PeopleStyles />
 <figure class="g7 g7--pic dfp not-content" data-dfp>
 	<div class="g7__grid is-three">
 		{
@@ -84,8 +89,7 @@ const LABEL: Record<string, string> = {
 							<path class="dfp__wood" data-body />
 							<path class="dfp__grid" data-grid />
 							<g data-man>
-								<path class="dfp__man" data-limbs />
-								<circle class="dfp__head" r="5.5" data-head />
+								<g data-walker />
 							</g>
 						</>
 					)}
@@ -190,18 +194,6 @@ const LABEL: Record<string, string> = {
 		stroke-width: 1.2;
 		stroke-linejoin: round;
 	}
-	.dfp__man {
-		fill: none;
-		stroke: var(--g7-ink);
-		stroke-width: 2.4;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	.dfp__head {
-		fill: var(--g7-skin);
-		stroke: var(--g7-ink);
-		stroke-width: 1.2;
-	}
 	.dfp__hatch {
 		stroke: var(--g7-line);
 		stroke-width: 1;
@@ -252,6 +244,7 @@ const LABEL: Record<string, string> = {
 
 <script>
 	import { ease, loop } from '../g7/kit';
+	import { figure, walk, ANKLE_CM, SKELETON } from '@components/people';
 
 	const CYCLE = 6;
 	/** The load from 0 to 1: rises 0,6–2,0 с, holds, is taken away 3,0–4,2 с. */
@@ -330,8 +323,12 @@ const LABEL: Record<string, string> = {
 			const body = svg.querySelector('[data-body]')!;
 			const grid = svg.querySelector('[data-grid]')!;
 			const man = svg.querySelector<SVGGElement>('[data-man]')!;
-			const limbs = svg.querySelector('[data-limbs]')!;
-			const head = svg.querySelector('[data-head]')!;
+			const PS = 0.33; // px per см
+			const PH = 170;
+			const walker = figure(svg.querySelector<SVGGElement>('[data-walker]')!, { s: PS, H: PH, clothes: 'indoor', shirt: 'hm-green', name: 'board-walker' });
+			const pu = PS * PH;
+			const legL = (SKELETON.adult.thigh + SKELETON.adult.shin) * pu;
+			const ankleH = ANKLE_CM.trainer * PS * Math.min(1, PH / 172);
 			hide(Lb[1]);
 			const X0 = 26;
 			const L = 168;
@@ -376,21 +373,41 @@ const LABEL: Record<string, string> = {
 				// the person stands on the top of the board at a
 				const fy = yc(a, a) - TH / 2;
 				const fx = X0 + a;
-				man.setAttribute('transform', `translate(${f1(fx)} ${f1(fy)})`);
+				// the walk: the path walked so far (forward, then back after the turn), four steps each way; he faces right
+				// before the turn in the middle (t = 2,9 с) and after the turn at the start (t = 5,6 с), left between them,
+				// drawn mirrored about the middle C, and posed in his own (unmirrored) coordinates
+				const C = X0 + L / 2;
+				const back = t >= 2.9 && t < 5.6;
+				const path = t < 2.9 ? a - A0 : back ? L / 2 - A0 + (L / 2 - a) : 0;
+				man.setAttribute('transform', back ? `matrix(-1 0 0 1 ${2 * C} 0)` : '');
+				const world = (x: number) => (back ? 2 * C - x : x);
+				const STEP = (L / 2 - A0) / 4;
+				const H0 = X0 + A0; // his hip at the start, in his own coordinates
+				const w = walk(path + STEP, STEP, 0, 0.06 * pu); // feet a step apart at rest: the near one behind
+				const topAt = (x: number) => yc(world(x) - X0, a) - TH / 2; // the board's top under his x
+				const slope = (x: number) => (back ? -1 : 1) * Math.atan(yc(world(x) - X0 + 0.5, a) - yc(world(x) - X0 - 0.5, a));
+				const feet = w.feet.map((ft) => ({ ...ft, x: H0 - STEP / 2 + ft.x }));
+				const ground = feet.map((ft) => topAt(ft.x) - ankleH);
 				const walking = (t > 0.6 && t < 2.4) || (t > 3.4 && t < 5.2);
-				const sw = walking ? 0.45 * Math.sin(a / 3.2) : 0;
-				// legs and arms: apart by 0,2 рад when standing, swinging when walking
-				const leg = (k: number) => {
-					const g = k * (0.2 + sw);
-					return `M0 -24 L${f1(Math.sin(g) * 24)} ${f1(-24 + Math.cos(g) * 24)}`;
-				};
-				const arm = (k: number) => {
-					const g = k * (0.3 + sw);
-					return `M0 -40 L${f1(Math.sin(g) * 16)} ${f1(-40 + Math.cos(g) * 16)}`;
-				};
-				limbs.setAttribute('d', `${leg(1)} ${leg(-1)} M0 -24 V-44 ${arm(-1)} ${arm(1)}`);
-				head.setAttribute('cx', '0');
-				head.setAttribute('cy', '-50');
+				const pace = walking ? Math.min(1, 6 * u * (1 - u)) : 0; // how much the arms swing, 0…1 (u is eased)
+				const turning = (t >= 2.9 && t < 2.96) || (t >= 5.6 && t < 5.66); // the frames of a turn: no foot is taken as planted
+				// a foot whose swing has not begun or has just ended (rounding at whole steps) stands
+				const stands = (ft: { planted: boolean; up: number }) => !turning && (ft.planted || ft.up < 1e-3);
+				walker.pose({
+					hip: { x: H0 + path, y: Math.max(ground[0], ground[1]) - 0.95 * legL + w.bob },
+					lean: 0.04 * pace,
+					head: 0.18,
+					ankles: [
+						{ x: feet[0].x, y: ground[0] - feet[0].up },
+						{ x: feet[1].x, y: ground[1] - feet[1].up },
+					],
+					feet: [slope(feet[0].x) + feet[0].toe, slope(feet[1].x) + feet[1].toe],
+					planted: [stands(feet[0]), stands(feet[1])],
+					hands: [
+						{ arm: [Math.PI / 2 - 0.35 * w.arm * pace, 0.25], pose: 'relaxed' },
+						{ arm: [Math.PI / 2 + 0.35 * w.arm * pace, 0.25], pose: 'relaxed' },
+					],
+				});
 				// the person pushes the board down; the supports push it up in the ratio of the distances
 				const F = 34;
 				arrow(A[0], fx, fy, fx, fy + F);

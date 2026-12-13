@@ -3,39 +3,39 @@
  * Two short looping opening scenes of «Сложение сил. Сила трения». No terms of the chapter in the pictures.
  * Rope: two teams of two pull a rope in opposite directions equally hard: the mark on the rope stays over the
  *   line. Then a third player joins the team on the right, and the rope starts to move to the right, faster and
- *   faster.
+ *   faster. People by the shared kit (src/components/people/), teenagers of 162–172 см at 0,4 px per см: the players
+ *   face the line, lean back and hold the rope with both fists, the far hand a little ahead of the near one (the rope
+ *   passes beside the body: the near arm and both fists are drawn in a layer over the rope). While the rope moves, the
+ *   winners step back and the losers are dragged forward, three steps of 58 см for the 70 px (1,75 м); a planted foot
+ *   does not slide. The third player walks in by three such steps, reaches for the rope over the last 0,6 с, takes
+ *   it with both hands and leans back. The rope hangs 80 см above the grass, at the hips. The note sits under the top
+ *   edge, in the middle: the course map puts its badge into the top right corner of the end frame.
  * Brakes: two cars moving at 40 км/ч (11,1 м/с) brake at the same moment, one on dry asphalt (it slows down by
  *   0,7·9,8 м/с² and stops in 9 м), the other on ice (0,1·9,8 м/с², 63 м). The road is to scale (4,6 px per metre);
  *   the motion is played 1,5 times faster than in life, the clock shows the real seconds.
  */
 import IntroFrame from '@components/intro/IntroFrame.astro';
 import More from '@components/More.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
 
-const man = (x: number, side: number) => ({ x, side });
-const team = [man(-124, -1), man(-84, -1), man(84, 1), man(124, 1)];
+const PLAYERS = 5; // two on the left, three on the right (the last one walks in)
 ---
 
+<PeopleStyles />
 <IntroFrame data-trenintro>
 	<div class="intro__card" data-scene="rope">
 		<svg class="intro__svg" viewBox="0 0 360 240" role="img" aria-label="Две команды тянут канат в разные стороны с равной силой, и канат не движется. К правой команде присоединяется третий игрок, и канат начинает двигаться вправо">
 			<rect class="tr-sky" x="0" y="0" width="360" height="240"></rect>
 			<rect class="tr-ground" x="0" y="190" width="360" height="50"></rect>
-			<line class="tr-line" x1="180" y1="150" x2="180" y2="200"></line>
+			<line class="tr-line" x1="160" y1="150" x2="160" y2="200"></line>
+			<!-- back to front: the players' bodies, the rope, the near arms and the fists -->
+			{Array.from({ length: PLAYERS }, (_, i) => <g data-player={i} />)}
 			<g data-rope>
-				<line class="tr-rope" x1="-280" y1="148" x2="200" y2="148"></line>
-				<path class="tr-flag" d="M0 148 v-18 l12 5 l-12 5"></path>
-				{team.map((m) => (
-					<g transform={`translate(${m.x} 0)`}>
-						<circle class="tr-head" cx={-m.side * 8} cy="118" r="7" />
-						<path class={`tr-body tr-body--${m.side > 0 ? 'r' : 'l'}`} d={`M${-m.side * 6} 125 L${m.side * 4} 160 M${m.side * 4} 160 L${m.side * 14} 190 M${m.side * 4} 160 L${-m.side * 6} 190 M${-m.side * 4} 134 L${-m.side * 16} 148`} />
-					</g>
-				))}
-				<g data-third>
-					<circle class="tr-head" cx="156" cy="118" r="7"></circle>
-					<path class="tr-body tr-body--r" d="M158 125 L168 160 M168 160 L178 190 M168 160 L158 190 M160 134 L148 148"></path>
-				</g>
+				<line class="tr-rope" x1="-280" y1="158" x2="200" y2="158"></line>
+				<path class="tr-flag" d="M0 158 v-18 l12 5 l-12 5"></path>
 			</g>
-			<text class="tr-note" x="180" y="30" text-anchor="middle" data-note></text>
+			<g data-front></g>
+			<text class="tr-note" x="160" y="58" text-anchor="middle" data-note></text>
 		</svg>
 		<div class="intro__foot">
 			<p>
@@ -108,30 +108,13 @@ const team = [man(-124, -1), man(-84, -1), man(84, 1), man(124, 1)];
 	}
 	[data-trenintro] .tr-rope {
 		stroke: hsl(36, 50%, 48%);
-		stroke-width: 4;
+		stroke-width: 1.8;
 		stroke-linecap: round;
 	}
 	[data-trenintro] .tr-flag {
 		fill: var(--ig-vy);
 		stroke: var(--sl-color-gray-1);
 		stroke-width: 1.5;
-	}
-	[data-trenintro] .tr-head {
-		fill: hsl(26, 55%, 72%);
-		stroke: hsl(20, 40%, 40%);
-		stroke-width: 0.8;
-	}
-	[data-trenintro] .tr-body {
-		fill: none;
-		stroke-width: 4;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	[data-trenintro] .tr-body--l {
-		stroke: var(--ig-vx);
-	}
-	[data-trenintro] .tr-body--r {
-		stroke: var(--ig-v);
 	}
 	[data-trenintro] .tr-note {
 		font-size: 13px;
@@ -190,25 +173,145 @@ const team = [man(-124, -1), man(-84, -1), man(84, 1), man(124, 1)];
 
 <script>
 	import { scene } from '@components/intro/scene';
+	import { figure, walk, ease, lerp, mk, blendShape, handShape, ANKLE_CM, SKELETON, ROLL, type HandTarget } from '@components/people';
 
 	const ru = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
+
+	// ---- the tug of war (world px; 0,4 px per см)
+	const S = 0.4;
+	const GROUND = 190;
+	const ROPE_Y = 158; // 80 см above the grass, at the players' hips
+	const LINE = 160; // the mark on the rope starts over this line
+	const SHIFT = 70; // px the rope moves by the end (1,75 м)
+	const STEP = SHIFT / 3; // the steps of the moving players: 3 steps of 58 см
+	const IN = 3 * STEP; // the third player walks in by 3 steps
+	/** The players: f = 1 faces right (left team), −1 faces left; x0 the hip at the start. */
+	const PEOPLE = [
+		{ f: 1, x0: LINE - 36, H: 168, shirt: 'hm-blue', k: 0 },
+		{ f: 1, x0: LINE - 72, H: 164, shirt: 'hm-blue', k: 1 },
+		{ f: -1, x0: LINE + 36, H: 170, shirt: 'hm-gold', k: 0 },
+		{ f: -1, x0: LINE + 72, H: 162, shirt: 'hm-gold', k: 1 },
+		{ f: -1, x0: LINE + 108, H: 172, shirt: 'hm-gold', k: 0 },
+	] as const;
+
+	/**
+	 * Moves the hands and the near arm of a figure built in `g` into `front`, which is drawn over the rope (the rope
+	 * passes beside the body, in front of it and behind the fists). The hands are mittens at this size: a mitten is drawn
+	 * in one piece, so the whole fist lies over the rope.
+	 */
+	const layer = (g: SVGGElement, front: Element, f: number) => {
+		const root = g.firstElementChild as SVGGElement; // the kit's root group (mirrored for a person facing left)
+		const tf = f < 0 ? { transform: 'scale(-1 1)' } : {};
+		const fg = mk(front, 'g', tf);
+		const farHand = root.querySelector(':scope > .hm-far > .pk-hand')!;
+		mk(fg, 'g', { class: 'hm-far' }).append(farHand);
+		fg.append(...[...root.children].slice(-3)); // the near arm: outline, sleeve, hand
+		return [g, fg];
+	};
+
 	for (const root of document.querySelectorAll<HTMLElement>('[data-trenintro]')) {
 		{
 			const card = root.querySelector<HTMLElement>('[data-scene="rope"]')!;
 			const rope = card.querySelector<SVGGElement>('[data-rope]')!;
-			const third = card.querySelector<SVGGElement>('[data-third]')!;
 			const note = card.querySelector<SVGTextElement>('[data-note]')!;
+			const front = card.querySelector<SVGGElement>('[data-front]')!;
+			const people = PEOPLE.map((o, i) => {
+				const g = card.querySelector<SVGGElement>(`[data-player="${i}"]`)!;
+				const p = figure(g, { s: S, H: o.H, age: 'teen', clothes: 'indoor', shirt: o.shirt, dir: o.f, name: `player-${i + 1}` });
+				const u = S * o.H;
+				const sk = SKELETON.teen;
+				return { ...o, p, u, legL: (sk.thigh + sk.shin) * u, parts: layer(g, front, o.f) };
+			});
+			const third = people[4];
+			const ankleY = GROUND - ANKLE_CM.trainer * S;
+			const LEAN = -0.38; // rad, leaning back
+			let lastX = 0;
+			let restart = -Infinity;
 			scene(card, 7, (x) => {
 				// the third player walks in (0,35…0,5), then the rope moves with a constant acceleration
 				const come = Math.min(1, Math.max(0, (x - 0.35) / 0.15));
-				const u = Math.max(0, (x - 0.5) / 0.5);
-				const shift = 70 * u * u;
+				const v = Math.max(0, (x - 0.5) / 0.5);
+				const shift = SHIFT * v * v;
 				// a little trembling while the forces are equal
 				const tremble = x < 0.5 ? 1.5 * Math.sin(x * 90) : 0;
-				rope.setAttribute('transform', `translate(${(180 + shift + tremble).toFixed(1)} 0)`);
-				third.setAttribute('transform', `translate(${(60 * (1 - come)).toFixed(1)} 0)`);
-				third.style.opacity = String(come);
+				rope.setAttribute('transform', `translate(${(LINE + shift + tremble).toFixed(1)} 0)`);
 				note.textContent = x < 0.35 ? 'двое против двоих: канат стоит' : x < 0.5 ? '' : 'трое против двоих: канат движется';
+				// for 0,15 с after a restart (or «Повторить») no foot is marked as planted, so the jump back to the start is not
+				// taken for a sliding foot
+				const now = performance.now();
+				if (x < lastX) restart = now;
+				lastX = x;
+				const plant = now - restart > 150;
+				for (const m of people) {
+					const brace = 0.07 * m.u; // the middle of the feet stands this far ahead of the hip (toward the line)
+					const dl = (4 * S) / (SKELETON.teen.hand * m.u); // the rope's 4 см in parts of the hand
+					let ankles: { x: number; up: number; toe: number; planted: boolean }[];
+					let hipX: number;
+					let bob: number;
+					let lean = m.f > 0 ? LEAN + 0.12 * v : LEAN; // the losers are pulled upright a little
+					let head = 0.2;
+					let swing = 0; // arm swing while walking in
+					let hold = 1; // 0: arms swinging, 1: both fists on the rope
+					if (m === third && x < 0.5) {
+						// walking in toward −x by 3 steps at a steady pace, slowing down over the last 30 %; he stops with the far
+						// foot in front, where it stands while he pulls
+						const tau = Math.max(0, (come - 0.7) / 0.3);
+						const r = come < 0.7 ? come / 0.85 : (0.7 + 0.3 * (tau - (tau * tau) / 2)) / 0.85;
+						const d = IN * r;
+						const wi = walk(d, STEP, 0, Math.max(1.2, 0.05 * m.u));
+						const end = m.x0 - brace - STEP / 2 + IN; // world x = end − (walk coordinate)
+						ankles = wi.feet.map((ft) => ({ ...ft, x: end - ft.x }));
+						hipX = end + STEP / 2 - d;
+						bob = wi.bob;
+						lean = 0.06;
+						head = 0.08;
+						hold = ease((come - 0.45) / 0.55);
+						swing = wi.arm * (1 - hold);
+					} else {
+						// standing (x < 0,5) or walking with the rope along +x: the winners step back, the losers are dragged
+						const w = walk(shift + m.k * STEP, STEP, 0, 0.04 * m.u);
+						const base = m.x0 + m.f * brace + (m.k ? -STEP / 2 : STEP / 2); // the near foot at d = 0
+						ankles = w.feet.map((ft) => ({ ...ft, x: base + ft.x, toe: 0 }));
+						hipX = m.x0 + shift + 0.7 * tremble;
+						bob = w.bob;
+						if (m === third) {
+							// he settles back onto the rope over the first 0,3 с of the pull
+							const k = ease((x - 0.5) / 0.045);
+							hipX = m.x0 + shift - (1 - k) * brace;
+							lean = lerp(0.06, LEAN, k);
+							head = lerp(0.08, 0.2, k);
+						}
+					}
+					const hip = { x: hipX, y: ankleY - 0.82 * m.legL + bob };
+					const sh = m.p.shoulders(hip, lean);
+					// the fists on the rope: the far one forward, the near one at the hip
+					const onRope = [0.08, 0.15].map((k) => m.x0 + shift + tremble + m.f * k * m.u);
+					const hand = (i: 0 | 1): HandTarget => {
+						const hang = { x: sh[i].x + m.f * (i ? -1 : 1) * swing * 0.1 * m.u, y: sh[i].y + 0.29 * m.u };
+						return {
+							at: { x: lerp(hang.x, onRope[i], hold), y: lerp(hang.y, ROPE_Y, hold) },
+							pose: hold > 0.5 ? 'grip' : 'relaxed',
+							d: 4,
+							shape: blendShape(handShape('relaxed', dl), handShape('grip', dl), hold),
+							roll: lerp(-1.25, i ? 0.7 * ROLL.palmViewer : 0.7 * ROLL.backViewer, hold),
+							contact: hold > 0.99 ? 'rope' : undefined,
+						};
+					};
+					m.p.pose({
+						hip,
+						lean,
+						head,
+						ankles: [
+							{ x: ankles[0].x, y: ankleY - ankles[0].up },
+							{ x: ankles[1].x, y: ankleY - ankles[1].up },
+						],
+						feet: [ankles[0].toe, ankles[1].toe],
+						// a foot whose swing has not begun or has just ended (rounding at whole steps) stands
+						planted: [plant && (ankles[0].planted || ankles[0].up < 1e-3), plant && (ankles[1].planted || ankles[1].up < 1e-3)],
+						hands: [hand(0), hand(1)],
+					});
+					if (m === third) for (const e of m.parts) e.style.opacity = String(Math.min(1, come / 0.3));
+				}
 			});
 		}
 		{
