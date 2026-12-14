@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import sitemap from '@astrojs/sitemap';
 import { satteri } from '@astrojs/markdown-satteri';
 import { katexPlugin } from './src/plugins/katex.mjs';
 import { motionCss, MOTION_SCRIPT } from './src/plugins/motion.mjs';
@@ -34,6 +35,9 @@ export default defineConfig({
 		processor: satteri({ features: { math: true }, mdastPlugins: [katexPlugin] }),
 	},
 	integrations: [
+		// the sitemap Starlight would add, without the test-mode page: that page is «noindex», and Google reports a
+		// listed page that forbids indexing
+		sitemap({ filter: (page) => !page.startsWith('https://physig.ru/uchebnik/test/') }),
 		starlight({
 			title: 'Учебник физики',
 			locales: { root: { label: 'Русский', lang: 'ru' } },
