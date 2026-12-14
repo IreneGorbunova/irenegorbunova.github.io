@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      indexnow: ${{ steps.indexnow.outputs.urls }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,6 +29,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # the pages whose text differs from the live site, for Yandex after the deploy; a failure sends nothing
+      - id: indexnow
+        continue-on-error: true
+        run: echo "urls=$(node scripts/indexnow.mjs --changed dist | paste -sd ' ')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
@@ -56,3 +62,18 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # tells Yandex about the pages this deploy changed (scripts/indexnow.mjs); a failure marks the run red and does not
+  # touch the deployed site
+  indexnow:
+    needs: [build, deploy]
+    if: needs.build.outputs.indexnow != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - env:
+          URLS: ${{ needs.build.outputs.indexnow }}
+        run: node scripts/indexnow.mjs $URLS
