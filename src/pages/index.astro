@@ -244,8 +244,9 @@ const photo = {
 						<a class="contact" href="https://t.me/lafrira" target="_blank" rel="noopener"><span>Telegram</span><span>@lafrira</span></a>
 						<a class="contact" href="mailto:gorbunova.irina.serg@gmail.com"><span>Почта</span><span>gorbunova.irina.serg@gmail.com</span></a>
 					</div>
-					<!-- the form goes to Irina's e-mail through FormSubmit (formsubmit.co); nothing is shown on the site.
-					     Two kinds: a sign-up for lessons (a way to answer is required) and a free message. -->
+					<!-- Two tabs: how to sign up for lessons (by Telegram or e-mail: the site itself collects no personal
+					     data) and a free message, which goes to Irina's e-mail through FormSubmit (formsubmit.co); nothing is
+					     shown on the site. -->
 					<form
 						class="feedback"
 						id="zapis"
@@ -257,50 +258,12 @@ const photo = {
 							<label><input type="radio" name="kind" value="signup" checked /><span>Записаться на занятие</span></label>
 							<label><input type="radio" name="kind" value="message" /><span>Отзыв или замечание</span></label>
 						</div>
-						<fieldset class="feedback__set" data-kind="signup">
-							<legend class="sr-only">Запись на занятие</legend>
-							<label class="field">
-								<span class="field__name">Как к вам обращаться</span>
-								<input type="text" name="name" maxlength="100" autocomplete="name" placeholder="Имя ученика или родителя" />
-							</label>
-							<label class="field">
-								<span class="field__name">Как с вами связаться <span class="field__req">обязательно</span></span>
-								<input
-									type="text"
-									name="contact"
-									maxlength="200"
-									required
-									autocomplete="email"
-									placeholder="Telegram, почта или телефон"
-								/>
-							</label>
-							<div class="field">
-								<span class="field__name" id="f-grade">Класс</span>
-								<div class="chips" role="radiogroup" aria-labelledby="f-grade">
-									{['7', '8', '9', '10', '11'].map((g) => (
-										<label>
-											<input type="radio" name="grade" value={g} />
-											<span>{g}</span>
-										</label>
-									))}
-								</div>
-							</div>
-							<div class="field">
-								<span class="field__name" id="f-goal">Что нужно</span>
-								<div class="chips" role="group" aria-labelledby="f-goal">
-									{['Школьная программа', 'ОГЭ', 'ЕГЭ'].map((g) => (
-										<label>
-											<input type="checkbox" name="goal" value={g} />
-											<span>{g}</span>
-										</label>
-									))}
-								</div>
-							</div>
-							<label class="field">
-								<span class="field__name">Комментарий</span>
-								<textarea name="note" rows="3" maxlength="4000" placeholder="Удобное время, что хочется подтянуть…"></textarea>
-							</label>
-						</fieldset>
+						<div class="feedback__set" data-kind="signup">
+							<p class="feedback__note">
+								Чтобы записаться, напишите в Telegram или на почту: класс, что нужно (школьная программа, ОГЭ или ЕГЭ)
+								и удобное время.
+							</p>
+						</div>
 						<fieldset class="feedback__set" data-kind="message" hidden disabled>
 							<legend class="sr-only">Отзыв или замечание</legend>
 							<textarea
@@ -312,9 +275,9 @@ const photo = {
 								placeholder="Отзыв, комментарий или замеченная ошибка…"></textarea>
 						</fieldset>
 						<input class="feedback__trap" type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" />
-						<div class="feedback__row">
+						<div class="feedback__row" data-row hidden>
 							<p class="feedback__status" data-status role="status" aria-live="polite"></p>
-							<button class="btn btn--primary" type="submit" data-send>Записаться</button>
+							<button class="btn btn--primary" type="submit" data-send>Отправить</button>
 						</div>
 					</form>
 				</div>
@@ -516,12 +479,13 @@ const photo = {
 			);
 			items.forEach((el) => io.observe(el));
 
-			// the contact form (FormSubmit's AJAX endpoint answers JSON with success "true" / "false"): a sign-up for
-			// lessons or a free message; the inactive part is a disabled fieldset, so it is neither checked nor sent
+			// the contact form: how to sign up (text only) or a free message, sent to FormSubmit's AJAX endpoint (it answers
+			// JSON with success "true" / "false"); the message is a disabled fieldset while hidden, so it is not checked
 			for (const form of document.querySelectorAll<HTMLFormElement>('[data-feedback]')) {
 				const status = form.querySelector<HTMLElement>('[data-status]')!;
 				const send = form.querySelector<HTMLButtonElement>('[data-send]')!;
-				const sets = form.querySelectorAll<HTMLFieldSetElement>('fieldset[data-kind]');
+				const row = form.querySelector<HTMLElement>('[data-row]')!;
+				const sets = form.querySelectorAll<HTMLElement>('.feedback__set');
 				const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
 				const kind = () => (form.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value ?? 'signup');
 				const say = (msg: string, how = '') => {
@@ -533,9 +497,9 @@ const photo = {
 					for (const set of sets) {
 						const on = set.dataset.kind === k;
 						set.hidden = !on;
-						set.disabled = !on;
+						if (set instanceof HTMLFieldSetElement) set.disabled = !on;
 					}
-					send.textContent = k === 'signup' ? 'Записаться' : 'Отправить';
+					row.hidden = k !== 'message';
 					say('');
 				};
 				for (const r of form.querySelectorAll('input[name="kind"]')) r.addEventListener('change', show);
@@ -547,28 +511,10 @@ const photo = {
 					});
 				form.addEventListener('submit', async (e) => {
 					e.preventDefault();
-					const k = kind();
-					let body: Record<string, string>;
-					if (k === 'signup') {
-						const contact = field('contact').value.trim();
-						if (!contact) return;
-						const name = field('name').value.trim();
-						const grade = form.querySelector<HTMLInputElement>('input[name="grade"]:checked')?.value ?? '';
-						const goals = [...form.querySelectorAll<HTMLInputElement>('input[name="goal"]:checked')].map((x) => x.value);
-						body = {
-							Имя: name || '—',
-							Контакт: contact,
-							Класс: grade || '—',
-							'Что нужно': goals.join(', ') || '—',
-							Комментарий: field('note').value.trim() || '—',
-							_subject: `Запись на занятие${name ? `: ${name}` : ''}`,
-						};
-						if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) body._replyto = contact;
-					} else {
-						const message = field('message').value.trim();
-						if (!message) return;
-						body = { message, _subject: 'Сообщение с сайта «Физика, которая нравится»' };
-					}
+					if (kind() !== 'message') return;
+					const message = field('message').value.trim();
+					if (!message) return;
+					const body = { message, _subject: 'Сообщение с сайта «Физика, которая нравится»' };
 					send.disabled = true;
 					say('Отправляю… это может занять до минуты');
 					try {
@@ -584,17 +530,9 @@ const photo = {
 						});
 						const data = (await res.json().catch(() => ({}))) as { success?: string | boolean };
 						if (!res.ok || String(data.success) !== 'true') throw new Error('not sent');
-						const kindRadios = form.querySelectorAll<HTMLInputElement>('input[name="kind"]');
-						form.reset();
-						for (const r of kindRadios) r.checked = r.value === k;
-						show();
-						if (k === 'signup') {
-							say('Спасибо! Заявка отправлена, Ирина свяжется с вами.', 'ok');
-							document.dispatchEvent(new CustomEvent('ig:signup'));
-						} else {
-							say('Спасибо! Сообщение отправлено.', 'ok');
-							document.dispatchEvent(new CustomEvent('ig:feedback'));
-						}
+						field('message').value = '';
+						say('Спасибо! Сообщение отправлено.', 'ok');
+						document.dispatchEvent(new CustomEvent('ig:feedback'));
 					} catch {
 						say('Не получилось отправить. Попробуйте ещё раз или напишите в Telegram или на почту.', 'err');
 					} finally {
@@ -1245,6 +1183,11 @@ const photo = {
 	.feedback__set[hidden] {
 		display: none;
 	}
+	.feedback__note {
+		margin: 0;
+		line-height: 1.6;
+		color: var(--text);
+	}
 	/* the switch between the two kinds of message */
 	.feedback__kind {
 		display: flex;
@@ -1387,6 +1330,9 @@ const photo = {
 		justify-content: flex-end;
 		gap: 1rem;
 		margin-top: 0.75rem;
+	}
+	.feedback__row[hidden] {
+		display: none;
 	}
 	.feedback__status {
 		flex: 1;
