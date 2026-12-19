@@ -1,0 +1,229 @@
+---
+/**
+ * «Скорость и ускорение при гармонических колебаниях» (grade 11), «Проверим на модели»: a body on a horizontal spring
+ * released from x = A at rest, x = A cos ωt, υ_x = −ωA sin ωt, a_x = −ω²A cos ωt (`harmonic` in osc.ts), ω = 2π/T.
+ * Scene: one scale, 12 px per см; the arrows υ⃗ (green) and a⃗ (red) on the body are 60 px long at υ_max and a_max.
+ * Under it three graphs on one time axis of two periods 0…2T (the gridlines every T/4): x(t) on a fixed scale ±10 см,
+ * υ_x(t) and a_x(t) on round scales (1, 2, 2,5, 5 × 10ⁿ) just above υ_max and a_max; the curves are drawn faint in full
+ * and bold up to the current moment; a vertical line marks the moment in all three.
+ * Real time. Controls: «Пуск» / «Пауза», «Стоп», the time slider (pauses), A = 2…10 см, T = 1…4 с. Calculations at the
+ * bottom, always shown.
+ * Check (python): A = 5 см, T = 2 с → ω = 3,1416 рад/с, υ_max = 15,71 см/с, a_max = 49,35 см/с²; at t = T/4 = 0,5 с:
+ * x = 0, υ_x = −15,71 см/с, a_x = 0; at t = T/2: x = −5 см, υ_x = 0, a_x = 49,35 см/с².
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import MkStyles from './MkStyles.astro';
+---
+
+<G7Styles />
+<MkStyles />
+<figure class="g7 mk11 xva not-content" data-mk-xva>
+	<div class="g7__grid">
+		<div class="xva__pics">
+			<svg class="g7__svg" viewBox="0 0 420 124" role="img" aria-label="Груз на пружине со стрелками скорости и ускорения" data-scene>
+				<rect class="mk-wall" x="8" y="36" width="14" height="64"></rect>
+				<rect class="mk-table" x="8" y="100" width="404" height="8"></rect>
+				<g data-ruler></g>
+				<path class="mk-spring" data-spring></path>
+				<rect class="mk-body" width="50" height="38" rx="3" y="62" data-block></rect>
+				<path class="mk-arrow mk-v" data-vs></path><path class="mk-hv" data-vh></path>
+				<path class="mk-arrow mk-a" data-as></path><path class="mk-ha" data-ah></path>
+			</svg>
+			<svg class="g7__svg" viewBox="0 0 420 326" role="img" aria-label="Графики координаты, скорости и ускорения от времени" data-chart>
+				<g data-axes></g>
+				<path class="mk-thin mk-x" style="opacity: 0.35" data-fx></path>
+				<path class="mk-thin mk-v" style="opacity: 0.35" data-fv></path>
+				<path class="mk-thin mk-a" style="opacity: 0.35" data-fa></path>
+				<path class="mk-line mk-x" data-cx></path>
+				<path class="mk-line mk-v" data-cv></path>
+				<path class="mk-line mk-a" data-ca></path>
+				<path class="mk-dash" style="stroke: var(--sl-color-gray-2)" data-cursor></path>
+				<circle r="4.5" class="mk-hx" data-dx></circle>
+				<circle r="4.5" class="mk-hv" data-dv></circle>
+				<circle r="4.5" class="mk-ha" data-da></circle>
+			</svg>
+		</div>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-stop>Стоп</button>
+			</div>
+			<label class="g7__slider"><span>Время <i>t</i></span><output data-tt-out></output><input type="range" min="0" max="1" step="0.0625" value="0" data-time aria-label="Время в долях двух периодов" /></label>
+			<label class="g7__slider"><span>Амплитуда <i>A</i></span><output data-a-out></output><input type="range" min="2" max="10" step="1" value="5" data-a aria-label="Амплитуда, сантиметры" /></label>
+			<label class="g7__slider"><span>Период <i>T</i></span><output data-t-out></output><input type="range" min="1" max="4" step="0.5" value="2" data-tp aria-label="Период, секунды" /></label>
+			<ul class="mk-legend">
+				<li><span class="mk-sw" style="--c: var(--mk-x)"></span>координата <i>x</i></li>
+				<li><span class="mk-sw" style="--c: var(--mk-v)"></span>скорость: стрелка <span data-tex="\vec\upsilon"></span>, график <i>υ<sub>x</sub></i></li>
+				<li><span class="mk-sw" style="--c: var(--mk-a)"></span>ускорение: стрелка <span data-tex="\vec a"></span>, график <i>a<sub>x</sub></i></li>
+			</ul>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">
+		Груз отпустили из крайней правой точки без начальной скорости. Время на модели настоящее, графики показывают два периода; вертикальные линии сетки идут через четверть периода. Стрелки скорости и ускорения в наибольшем значении одной длины.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.xva .xva__pics {
+		display: grid;
+		gap: 0.6rem;
+	}
+</style>
+
+<script>
+	import { loop, k as tex } from '../g7/kit';
+	import { harmonic, TAU } from './osc';
+	import { f1, lab, nice, num, numT, poly, setArrow, springH } from './mk';
+
+	const PX = 12;
+	const X0 = 224;
+	const GX0 = 52;
+	const GX1 = 404;
+	const PANELS = [
+		{ key: 'x', mid: 52 },
+		{ key: 'v', mid: 146 },
+		{ key: 'a', mid: 240 },
+	] as const;
+	const AMP = 34; // px of the axis maximum
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mk-xva]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const aIn = q<HTMLInputElement>('[data-a]');
+		const tIn = q<HTMLInputElement>('[data-tp]');
+		const time = q<HTMLInputElement>('[data-time]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		let t = 0;
+		let running = false;
+		let sc = { x: 10, v: 1, a: 1 };
+		const P = () => {
+			const A = Number(aIn.value);
+			const T = Number(tIn.value);
+			const w = TAU / T;
+			return { A, T, w, vm: w * A, am: w * w * A };
+		};
+		const gx = (tt: number) => GX0 + ((GX1 - GX0) * tt) / (2 * P().T);
+		const gy = (key: 'x' | 'v' | 'a', v: number) => PANELS.find((p) => p.key === key)!.mid - (AMP * v) / sc[key];
+
+		/** The graph of x, υ_x or a_x from 0 to upTo, path data. */
+		const curve = (key: 'x' | 'v' | 'a', upTo: number) => {
+			const { A, T, w } = P();
+			const pts: [number, number][] = [];
+			const n = Math.max(1, Math.round((upTo / (2 * T)) * 300));
+			for (let i = 0; i <= n; i++) {
+				const tt = (upTo * i) / n;
+				pts.push([gx(tt), gy(key, harmonic(A, w, 0, tt)[key])]);
+			}
+			return poly(pts);
+		};
+
+		const axes = () => {
+			const { T, vm, am } = P();
+			sc = { x: 10, v: nice(vm), a: nice(am) };
+			const name = { x: lab([['x'], ', см']), v: lab([['υ', 'x'], ', см/с']), a: lab([['a', 'x'], ', см/с²']) };
+			let s = '';
+			for (const pn of PANELS) {
+				const m = sc[pn.key];
+				for (const v of [-1, 1]) s += `<path class="mk-grid" d="M${GX0} ${pn.mid - v * AMP}H${GX1}"/><text class="t-small t-num" x="${GX0 - 5}" y="${pn.mid - v * AMP + 4}" text-anchor="end">${v < 0 ? '−' : ''}${numT(m, 1)}</text>`;
+				for (let i = 1; i <= 8; i++) s += `<path class="mk-grid" d="M${f1(gx((i * T) / 4))} ${pn.mid - AMP - 4}V${pn.mid + AMP + 4}"/>`;
+				s += `<path class="mk-axis" d="M${GX0} ${pn.mid - AMP - 10}V${pn.mid + AMP + 4}M${GX0} ${pn.mid}H${GX1 + 4}"/>`;
+				s += `<text class="t-small" x="${GX0 + 6}" y="${pn.mid - AMP - 6}">${name[pn.key]}</text>`;
+			}
+			for (let i = 0; i <= 8; i += 2) {
+				const lbl = i === 0 ? '0' : i === 4 ? 'T' : i === 8 ? '2T' : i === 2 ? 'T/2' : '3T/2';
+				s += `<text class="t-small" x="${f1(gx((i * T) / 4))}" y="300" text-anchor="middle">${lbl.replace(/T/, '<tspan class="t-i">T</tspan>')}</text>`;
+			}
+			s += `<text class="t-small" x="${GX1}" y="322" text-anchor="end">${lab([['t'], ` (T = ${numT(T, 1)} с)`])}</text>`;
+			q('[data-axes]').innerHTML = s;
+			q('[data-fx]').setAttribute('d', curve('x', 2 * T));
+			q('[data-fv]').setAttribute('d', curve('v', 2 * T));
+			q('[data-fa]').setAttribute('d', curve('a', 2 * T));
+		};
+		const ruler = () => {
+			let s = '';
+			for (let c = -10; c <= 10; c += 2) {
+				const x = X0 + c * PX;
+				s += `<path class="mk-axis" d="M${x} 108V${c % 5 === 0 ? 116 : 113}"/>`;
+				if (c % 10 === 0 || c === 0) s += `<text class="t-small t-num" x="${x}" y="123" text-anchor="middle">${c < 0 ? '−' + -c : c}</text>`;
+			}
+			s += `<text class="t-small" x="${X0 + 10 * PX + 12}" y="123">${lab([['x'], ', см'])}</text>`;
+			q('[data-ruler]').innerHTML = s;
+		};
+
+		const draw = () => {
+			const { A, T, w, vm, am } = P();
+			const h = harmonic(A, w, 0, t);
+			const bx = X0 + h.x * PX - 25;
+			q('[data-block]').setAttribute('x', f1(bx));
+			q('[data-spring]').setAttribute('d', springH(22, bx, 81, 9, 10));
+			const cx = bx + 25;
+			setArrow(q('[data-vs]'), q('[data-vh]'), cx, 36, cx + (60 * h.v) / vm, 36);
+			setArrow(q('[data-as]'), q('[data-ah]'), cx, 51, cx + (60 * h.a) / am, 51);
+			for (const k of ['x', 'v', 'a'] as const) {
+				q(`[data-c${k}]`).setAttribute('d', t > 0 ? curve(k, t) : '');
+				q(`[data-d${k}]`).setAttribute('cx', f1(gx(t)));
+				q(`[data-d${k}]`).setAttribute('cy', f1(gy(k, h[k])));
+			}
+			q('[data-cursor]').setAttribute('d', `M${f1(gx(t))} 8V276`);
+			time.value = String(t / (2 * T));
+			q('[data-tt-out]').textContent = `${num(t, 2)} с`;
+			q('[data-a-out]').textContent = `${A} см`;
+			q('[data-t-out]').textContent = `${numT(T, 1)} с`;
+			let s = '';
+			s += `<li><span>Координата <i>x</i> = <i>A</i> cos <i>ωt</i></span><b>${num(h.x, 2)} см</b></li>`;
+			s += `<li><span>Скорость <i>υ<sub>x</sub></i> = −<i>ωA</i> sin <i>ωt</i></span><b>${num(h.v, 2)} см/с</b></li>`;
+			s += `<li><span>Ускорение <i>a<sub>x</sub></i> = −<i>ω</i>²<i>A</i> cos <i>ωt</i></span><b>${num(h.a, 2)} см/с²</b></li>`;
+			s += `<li><span>Циклическая частота <i>ω</i> = 2π/<i>T</i></span><b>2π / ${numT(T, 1)} ≈ ${num(w, 2)} рад/с</b></li>`;
+			s += `<li class="is-key"><span>Амплитуда скорости <i>υ</i><sub>max</sub> = <i>ωA</i></span><b>${num(w, 2)} · ${A} ≈ ${num(vm, 1)} см/с</b></li>`;
+			s += `<li class="is-key"><span>Амплитуда ускорения <i>a</i><sub>max</sub> = <i>ω</i>²<i>A</i></span><b>${num(w, 2)}² · ${A} ≈ ${num(am, 1)} см/с²</b></li>`;
+			q('[data-read]').innerHTML = s;
+		};
+
+		const setRun = (on: boolean) => {
+			running = on;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			play.setAttribute('aria-pressed', String(on));
+			if (on) {
+				if (t >= 2 * P().T - 1e-9) t = 0;
+				wake();
+			}
+		};
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			const T2 = 2 * P().T;
+			t = Math.min(T2, t + dt);
+			draw();
+			if (t >= T2) {
+				setRun(false);
+				return false;
+			}
+			return true;
+		});
+		play.addEventListener('click', () => setRun(!running));
+		q('[data-stop]').addEventListener('click', () => {
+			setRun(false);
+			t = 0;
+			draw();
+		});
+		time.addEventListener('input', () => {
+			setRun(false);
+			t = Number(time.value) * 2 * P().T;
+			draw();
+		});
+		const changed = () => {
+			setRun(false);
+			t = 0;
+			axes();
+			draw();
+		};
+		aIn.addEventListener('input', changed);
+		tIn.addEventListener('input', changed);
+		new IntersectionObserver((en) => {
+			if (!en[en.length - 1].isIntersecting && running) setRun(false);
+		}).observe(root);
+		for (const e of root.querySelectorAll<HTMLElement>('[data-tex]')) e.innerHTML = tex(e.dataset.tex!);
+		ruler();
+		axes();
+		draw();
+	}
+</script>

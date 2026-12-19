@@ -1,0 +1,337 @@
+---
+/**
+ * «Автоколебания» of «Механические колебания» (grade 11): the anchor escapement of a pendulum clock, animated; the four
+ * parts of a self-oscillating system are labelled on the drawing (the separate block scheme was dropped for height).
+ *
+ * A weight on a cord turns the escape wheel of 30 teeth through a train, as in a real clock: the cord is wound on a
+ * barrel (radius 14 px) with its great wheel (26 px), which drives an intermediate wheel (24 px), which drives a pinion
+ * (8 px) on the escape wheel's arbor; so the cord hangs to the left, clear of the escape wheel. The wheels lie in
+ * different planes, behind the escape wheel (drawn fainter). Turns: pinion = escape wheel, intermediate −8/24 of it,
+ * barrel +8/26 of it (two meshes); the anchor turns with the pendulum (period 2 с, ψ = 6°·sin πt: a real seconds pendulum, 99,4 см
+ * long, swings about ±2–3° — the swing and the escapement are drawn larger, the pendulum shorter). The geometry is in
+ * escapement.ts: the wheel's angle is not prescribed but found as the largest turn the weight can make without any tooth
+ * entering a pallet, so the wheel moves only when a pallet lets a tooth go, the tooth then slides along the pallet's
+ * slanted face and pushes the pendulum on (the pallet lights up), and a tooth never passes through a pallet. One cycle
+ * is computed when the page is built (480 steps per 2 с, three periods to settle, the third kept): the wheel turns
+ * 6° per swing (half a tooth; one tooth per period of 2 с, one turn per minute), the tooth stays locked from ψ ≈ ±2,1°
+ * out to ±6° and back to ±1,1°, and pushes the pallet from ±1,1° through the middle of the swing. Real time. The weight
+ * goes down by 14 · 8/26 = 4,3 px per radian of the wheel (27 px a minute); after each minute it is wound up again in 2 с, the wheel
+ * still driven (a clock with maintaining power).
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import MkStyles from './MkStyles.astro';
+import { cycle, pallets, tooth, PIVOT, TEETH, ROOT } from './escapement';
+
+const R = 62; // px, the tips of the teeth
+const WX = 186;
+const WY = 92;
+const P = { x: WX + R * PIVOT[0], y: WY + R * PIVOT[1] };
+const LROD = 200; // px, pivot to the bob's center (drawn shorter than a real 99,4 см)
+const pt = ([x, y]: [number, number]) => `${(WX + R * x).toFixed(2)} ${(WY + R * y).toFixed(2)}`;
+const poly = (ps: [number, number][]) => 'M' + ps.map(pt).join(' L') + ' Z';
+// the wheel drawn at turn 0 (rotated by the script), the anchor at ψ = 0 (rotated about P)
+const teeth = Array.from({ length: TEETH }, (_, k) => tooth(k, 0));
+const wheelPath = (() => {
+	// rim: from the base of each tooth to the next tooth's base along the root circle, through the tooth's tip
+	const ps: string[] = [];
+	for (let k = 0; k < TEETH; k++) {
+		const [tip, back, front] = teeth[k];
+		ps.push(pt(back), pt(tip), pt(front));
+	}
+	return 'M' + ps.join(' L') + ' Z';
+})();
+const pal = pallets(0, 12);
+// the arms bow away from the wheel (14 px at their middle), so they never cross the teeth
+const arm = (q: [number, number]) => {
+	const ex = WX + R * q[0];
+	const ey = WY + R * q[1];
+	const mx = (P.x + ex) / 2;
+	const my = (P.y + ey) / 2;
+	const d = Math.hypot(mx - WX, my - WY);
+	return `M${P.x} ${P.y} Q${(mx + (28 * (mx - WX)) / d).toFixed(2)} ${(my + (28 * (my - WY)) / d).toFixed(2)} ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+};
+const anchor = `${arm(pal.left[19])} ${arm(pal.right[19])}`;
+// the steady cycle, computed at build time
+const cyc = cycle(2, 480);
+const table = cyc.al.map((a) => a.toFixed(6)).join(' ');
+const holds = cyc.by.join('');
+const spokes = [0, 72, 144, 216, 288];
+// the train: pinion on the escape arbor, intermediate wheel, great wheel with the barrel (all on one horizontal line)
+const TR = { rp: 8, ri: 24, rg: 26, rb: 14 };
+const IX = WX - TR.rp - TR.ri; // intermediate wheel's center
+const BX = IX - TR.ri - TR.rg; // barrel's center
+/** A gear outline: n teeth of 3 px on a circle of radius r (pitch radius), centered at (cx, cy). */
+const gear = (cx: number, cy: number, r: number, n: number) => {
+	let d = '';
+	for (let i = 0; i < 2 * n; i++) {
+		const a1 = (Math.PI * i) / n;
+		const a2 = (Math.PI * (i + 1)) / n;
+		const rr = i % 2 ? r - 1.5 : r + 1.5;
+		d += `${i ? 'L' : 'M'}${(cx + rr * Math.cos(a1)).toFixed(1)} ${(cy + rr * Math.sin(a1)).toFixed(1)}L${(cx + rr * Math.cos(a2)).toFixed(1)} ${(cy + rr * Math.sin(a2)).toFixed(1)}`;
+	}
+	return d + 'Z';
+};
+---
+
+<G7Styles />
+<MkStyles />
+<figure class="g7 mk11 g7--pic mk-esc not-content" data-mk-esc data-al0={cyc.al0.toFixed(6)} data-table={table} data-holds={holds}>
+	<div class="mk-esc__row">
+		<svg class="g7__svg mk-esc__svg" viewBox="0 0 360 430" role="img" aria-label="Анкерный механизм часов с маятником: гиря на шнуре вращает ходовое колесо, анкер на оси маятника при каждом качании отпускает зуб колеса, и зуб слегка подталкивает анкер, а с ним маятник.">
+			<!-- the pendulum, the anchor and its arms turn together about P -->
+			<g data-pend>
+				<path d={`M${P.x} ${P.y} V${P.y + LROD - 20}`} class="esc-rod"></path>
+				<circle cx={P.x} cy={P.y + LROD} r="20" class="esc-bob"></circle>
+			</g>
+			<!-- the train behind the escape wheel: great wheel with the barrel, intermediate wheel, pinion -->
+			<g class="esc-train">
+				<g data-gear="g"><path d={gear(BX, WY, TR.rg, 26)} class="esc-gear"></path><path d={`M${BX - TR.rg + 4} ${WY}H${BX + TR.rg - 4}M${BX} ${WY - TR.rg + 4}V${WY + TR.rg - 4}`} class="esc-gspoke"></path></g>
+				<g data-gear="i"><path d={gear(IX, WY, TR.ri, 24)} class="esc-gear"></path><path d={`M${IX - TR.ri + 4} ${WY}H${IX + TR.ri - 4}M${IX} ${WY - TR.ri + 4}V${WY + TR.ri - 4}`} class="esc-gspoke"></path></g>
+				<path d={gear(WX, WY, TR.rp, 8)} class="esc-gear" data-gear="p"></path>
+				<circle cx={BX} cy={WY} r={TR.rb} class="esc-barrel"></circle>
+			</g>
+			<!-- the escape wheel -->
+			<g data-wheel>
+				<path d={wheelPath} class="esc-wheel"></path>
+				<circle cx={WX} cy={WY} r={R * ROOT - 9} class="esc-hole"></circle>
+				{spokes.map((a) => (
+					<path class="esc-spoke" d={`M${WX} ${WY} L${(WX + (R * ROOT - 8) * Math.cos((a * Math.PI) / 180)).toFixed(1)} ${(WY + (R * ROOT - 8) * Math.sin((a * Math.PI) / 180)).toFixed(1)}`}></path>
+				))}
+			</g>
+			<g data-anchor>
+				<path d={anchor} class="esc-arm"></path>
+				<circle cx={P.x} cy={P.y} r="8" class="esc-anchor"></circle>
+				<path d={poly(pal.left)} class="esc-pallet" data-pallet="0"></path>
+				<path d={poly(pal.right)} class="esc-pallet" data-pallet="1"></path>
+			</g>
+			<circle cx={P.x} cy={P.y} r="4" class="esc-pin"></circle>
+			<!-- the cord from the barrel's left side, straight down to the weight -->
+			<path class="esc-cord" data-cord></path>
+			<g data-weight>
+				<rect x={BX - TR.rb - 13} y="0" width="26" height="46" rx="3" class="esc-weight"></rect>
+				<path d={`M${BX - TR.rb} -6 V0`} class="esc-cord"></path>
+			</g>
+			<text x="8" y="244" class="esc-lab"><tspan x="8">источник</tspan><tspan x="8" dy="17">энергии —</tspan><tspan x="8" dy="17">гиря</tspan></text>
+			<text x="8" y="294" class="esc-lab esc-wind" data-wind>завод</text>
+			<path d="M246 160 L222 146" class="esc-leader"></path>
+			<text x="250" y="166" class="esc-lab"><tspan x="250">клапан —</tspan><tspan x="250" dy="17">анкер</tspan></text>
+			<path d={`M${P.x + 8} ${P.y + 120} C ${P.x + 70} ${P.y + 100}, ${P.x + 62} ${P.y + 40}, ${P.x + 14} ${P.y + 10}`} class="esc-fb"></path>
+			<path d={`M${P.x + 14} ${P.y + 10} l10 0.5 M${P.x + 14} ${P.y + 10} l4.5 9`} class="esc-fb"></path>
+			<text x="262" y="232" class="esc-lab esc-lab--fb"><tspan x="262">обратная</tspan><tspan x="262" dy="17">связь:</tspan><tspan x="262" dy="17">маятник</tspan><tspan x="262" dy="17">управляет</tspan><tspan x="262" dy="17">анкером</tspan></text>
+			<text x="238" y="372" class="esc-lab"><tspan x="238">колебательная</tspan><tspan x="238" dy="17">система —</tspan><tspan x="238" dy="17">маятник</tspan></text>
+		</svg>
+	</div>
+</figure>
+
+<style is:global>
+	.mk-esc {
+		--esc-brass: color-mix(in oklab, var(--ig-v) 65%, var(--sl-color-gray-3));
+		--esc-fb: var(--g7-blue);
+	}
+	.mk-esc__row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+		justify-content: center;
+		align-items: center;
+	}
+	.mk-esc__svg {
+		flex: 1 1 18rem;
+		max-width: 20rem;
+	}
+	.mk-esc .esc-wheel {
+		fill: var(--esc-brass);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 0.8;
+		stroke-linejoin: round;
+	}
+	.mk-esc .esc-hole {
+		fill: var(--g7-paper);
+	}
+	.mk-esc .esc-spoke {
+		stroke: var(--esc-brass);
+		stroke-width: 6;
+	}
+	.mk-esc .esc-anchor {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 0.8;
+		stroke-linejoin: round;
+	}
+	.mk-esc .esc-arm {
+		fill: none;
+		stroke: var(--g7-steel);
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.mk-esc .esc-pallet {
+		fill: color-mix(in oklab, var(--g7-steel) 60%, var(--sl-color-gray-1));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 0.6;
+	}
+	.mk-esc .esc-pallet.is-push {
+		fill: var(--mk-f);
+	}
+	.mk-esc .esc-pin,
+	.mk-esc .esc-drum {
+		fill: var(--sl-color-gray-2);
+	}
+	.mk-esc .esc-rod {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+	}
+	.mk-esc .esc-bob {
+		fill: var(--esc-brass);
+		stroke: var(--sl-color-gray-2);
+	}
+	.mk-esc .esc-train {
+		opacity: 0.75;
+	}
+	.mk-esc .esc-gear {
+		fill: color-mix(in oklab, var(--esc-brass) 55%, var(--sl-color-gray-5));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+	.mk-esc .esc-gspoke {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 2;
+	}
+	.mk-esc .esc-barrel {
+		fill: var(--sl-color-gray-4);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.mk-esc .esc-pulley {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.mk-esc .esc-cord {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+	.mk-esc .esc-weight {
+		fill: color-mix(in oklab, var(--ig-vx) 30%, var(--sl-color-gray-3));
+		stroke: var(--sl-color-gray-2);
+	}
+	.mk-esc .g7__svg .esc-lab {
+		font-size: 14px;
+		fill: var(--sl-color-gray-1);
+		paint-order: stroke fill;
+		stroke: var(--g7-paper);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	.mk-esc .g7__svg .esc-lab--fb {
+		fill: var(--esc-fb);
+	}
+	.mk-esc .g7__svg .esc-wind {
+		opacity: 0;
+	}
+	.mk-esc .esc-leader {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+	.mk-esc .esc-fb {
+		fill: none;
+		stroke: var(--esc-fb);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.mk-esc .esc-box {
+		fill: color-mix(in oklab, var(--ig-v) 10%, var(--g7-paper));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.mk-esc .esc-flow {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+
+	const D = 180 / Math.PI;
+	const PERIOD = 2;
+	const SWING = 6; // degrees, as escapement.ts
+	const MINUTE = 60;
+	const WIND = 2;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mk-esc]')) {
+		const svg = root.querySelector<SVGSVGElement>('.mk-esc__svg')!;
+		const q = <T extends Element>(s: string) => svg.querySelector<T>(s)!;
+		const al0 = Number(root.dataset.al0);
+		const table = (root.dataset.table ?? '').split(' ').map(Number);
+		const holds = root.dataset.holds ?? '';
+		const n = table.length - 1;
+		const step = PERIOD / n;
+		const per = table[n]; // the turn per period (one tooth)
+		// the wheel's turn (rad) at time t ≥ 0, and which pallet pushes (−1: none)
+		const turn = (t: number) => {
+			const k = Math.floor(t / PERIOD);
+			const x = (t - k * PERIOD) / step;
+			const i = Math.min(n - 1, Math.floor(x));
+			return al0 + k * per + table[i] + (table[i + 1] - table[i]) * (x - i);
+		};
+		const pushing = (t: number) => {
+			const k = Math.floor(t / PERIOD);
+			const i = Math.min(n, Math.max(1, Math.round((t - k * PERIOD) / step)));
+			return table[i] - table[i - 1] > 1e-6 ? Number(holds[i]) : -1;
+		};
+		const wheel = q('[data-wheel]');
+		const anchor = q('[data-anchor]');
+		const pend = q('[data-pend]');
+		const pals = [...svg.querySelectorAll<SVGPathElement>('[data-pallet]')];
+		const weight = q('[data-weight]');
+		const cord = q('[data-cord]');
+		const gears = { g: q('[data-gear="g"]'), i: q('[data-gear="i"]'), p: q('[data-gear="p"]') };
+		const TR = { rp: 8, ri: 24, rg: 26, rb: 14 };
+		const IX = 186 - TR.rp - TR.ri;
+		const BX = IX - TR.ri - TR.rg;
+		const wind = q('[data-wind]');
+		const WX = 186;
+		const WY = 92;
+		const PX = WX;
+		const PY = WY + 62 * Math.SQRT2;
+		const Y0 = 148; // the top of the weight after winding
+		let t = 0;
+		let start = 0; // the time the weight was last wound
+		const draw = () => {
+			const psi = SWING * Math.sin((Math.PI * t) / 1);
+			const a = turn(t);
+			wheel.setAttribute('transform', `rotate(${(-a * D).toFixed(3)} ${WX} ${WY})`);
+			anchor.setAttribute('transform', `rotate(${psi.toFixed(3)} ${PX} ${PY.toFixed(2)})`);
+			pend.setAttribute('transform', `rotate(${psi.toFixed(3)} ${PX} ${PY.toFixed(2)})`);
+			const p = pushing(t);
+			pals.forEach((el, i) => el.classList.toggle('is-push', i === p));
+			// the weight: down 5 px per radian, wound up in WIND s after each minute
+			const since = t - start;
+			// the train: the pinion turns with the wheel, the intermediate wheel against it by 8/24, the barrel with it by 8/26
+			gears.p.setAttribute('transform', `rotate(${(-a * D).toFixed(3)} ${WX} ${WY})`);
+			gears.i.setAttribute('transform', `rotate(${((a * D * TR.rp) / TR.ri).toFixed(3)} ${IX} ${WY})`);
+			gears.g.setAttribute('transform', `rotate(${((-a * D * TR.rp) / TR.rg).toFixed(3)} ${BX} ${WY})`);
+			const drop = (TR.rb * TR.rp) / TR.rg; // px of the weight's fall per radian of the escape wheel
+			let y = Y0 + drop * (a - turn(start));
+			if (since > MINUTE) {
+				const u = Math.min(1, (since - MINUTE) / WIND);
+				const low = Y0 + drop * (turn(start + MINUTE) - turn(start));
+				y = low + (Y0 - low) * (u * u * (3 - 2 * u));
+				if (u >= 1) start = t;
+			}
+			wind.style.opacity = since > MINUTE ? '1' : '0';
+			weight.setAttribute('transform', `translate(0 ${y.toFixed(2)})`);
+			cord.setAttribute('d', `M${BX - TR.rb} ${WY} V${(y - 6).toFixed(2)}`);
+		};
+		draw();
+		loop(root, (dt) => {
+			t += dt;
+			draw();
+			return true;
+		});
+	}
+</script>

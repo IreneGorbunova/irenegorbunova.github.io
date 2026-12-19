@@ -1,0 +1,184 @@
+---
+/**
+ * Picture to the conditions of free oscillations («Свободные колебания», grade 11): three panels side by side (stacked
+ * on a phone), one scale 300 px per м, real time; the bowls loop 7 с (0,5 с still, 6 с of motion, 0,5 с held), the
+ * hump 3,2 с (0,5 с still, the roll until the ball leaves the panel, then empty).
+ *   1. A ball (radius 3 см) rolls without slipping in a smooth spherical bowl of radius R = 0,5 м, released at 25° from
+ *      the bottom. Its center moves on a circle of radius R − r = 0,47 м; rolling gives θ'' = −(5/7)(g/(R − r)) sin θ
+ *      (`pendulumAccel` of osc.ts with the length 7(R − r)/5 = 0,658 м): T ≈ 2π√(0,658/9,8) = 1,63 с, about
+ *      3,7 swings in 6 с.
+ *   2. The same bowl filled with honey: a strong viscous drag, β = 3ω₀ (ω₀ = √(5g/(7·0,47)) = 3,86 рад/с), so the
+ *      ball creeps to the bottom without passing it (`advance`; the 25° start is a small enough angle for the linear
+ *      law here).
+ *   3. A ball on top of a hump of the same radius, set off 2° from the top: θ'' = +(5/7)(g/(R + r)) sin θ; it rolls away
+ *      faster and faster and leaves the panel at about 38° after 1,2 с.
+ * The gold arrow is the resultant force along the surface, m·a_τ = (5/7) mg sin θ, drawn 100 px · sin θ long in all
+ * panels: toward the bottom in the bowls, away from the top on the hump. A mark on the ball shows it rolling.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import MkStyles from './MkStyles.astro';
+---
+
+<G7Styles />
+<MkStyles />
+<figure class="g7 g7--pic mk11 cnd not-content" data-mk-cnd>
+	<div class="g7__grid is-three">
+		{['bowl', 'honey', 'hump'].map((kind) => (
+			<div class="cnd__panel">
+				<svg class="g7__svg" viewBox="0 56 200 124" role="img" aria-label={kind === 'bowl' ? 'Шарик катается в гладкой чаше и колеблется около дна' : kind === 'honey' ? 'Шарик в чаше с мёдом медленно сползает на дно и останавливается' : 'Шарик на вершине горки скатывается и уходит от вершины'} data-panel={kind}>
+					{kind === 'hump' ? (
+						<>
+							<path class="cnd__ground" d="M0 180 V80 Q100 40 200 80 V180 Z" data-hill></path>
+						</>
+					) : (
+						<>
+							<path class="cnd__ground" d="M0 180 V60 H200 V180 Z" data-bowl></path>
+							{kind === 'honey' && <path class="cnd__honey" data-honey></path>}
+						</>
+					)}
+					<path class="mk-dash" style="stroke: var(--sl-color-gray-3)" data-eq></path>
+					<g data-ball><circle class="cnd__ball" r="9"></circle><path class="cnd__mark" d="M0 0 L0 -8"></path></g>
+					<path class="mk-arrow mk-f" data-fs></path><path class="mk-hf" data-fh></path>
+				</svg>
+				<p class="cnd__cap"><b>{kind === 'bowl' ? 'Гладкая чаша' : kind === 'honey' ? 'Чаша с мёдом' : 'Шарик на горке'}</b><br />{kind === 'bowl' ? 'колеблется' : kind === 'honey' ? 'колебаний нет: трение велико' : 'колебаний нет: сила уводит от положения равновесия'}</p>
+			</div>
+		))}
+	</div>
+	<figcaption class="g7__caption">
+		Пунктир отмечает положение равновесия, стрелка у шарика — равнодействующую сил вдоль поверхности. В чашах она всегда направлена к положению равновесия, на горке — от него. Время настоящее, масштаб во всех трёх случаях одинаковый.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.cnd .cnd__panel {
+		display: grid;
+		gap: 0.35rem;
+		align-content: start;
+	}
+	.cnd .cnd__cap {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		line-height: 1.35;
+		color: var(--sl-color-gray-2);
+		text-align: center;
+	}
+	.cnd .cnd__cap b {
+		color: var(--sl-color-white);
+	}
+	.cnd .cnd__ground {
+		fill: var(--g7-ground);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 2;
+	}
+	.cnd .cnd__honey {
+		fill: color-mix(in oklab, var(--ig-v) 45%, transparent);
+	}
+	.cnd .cnd__ball {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+	.cnd .cnd__mark {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.6;
+	}
+	@media (max-width: 40rem) {
+		.cnd .g7__grid.is-three {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.cnd .g7__svg {
+			max-width: 22rem;
+			margin-inline: auto;
+		}
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { advance, pendulumAccel, rk4t, type State } from './osc';
+	import { f1, setArrow } from './mk';
+
+	const S = 300; // px per м
+	const R = 0.5;
+	const r = 0.03;
+	const G = 9.8;
+	const BOT = 165; // y of the bowl's bottom surface
+	const C1 = { x: 100, y: BOT - R * S }; // bowl center
+	const C2 = { x: 100, y: 95 + R * S }; // hump center (top of the hump at y = 95)
+	const TH0 = (25 * Math.PI) / 180;
+	const RUN = 6;
+	const CYCLE = 7;
+	const HUMP_CYCLE = 3.2; // s: the ball leaves the panel about 1,2 с after the start
+	const W2 = (5 / 7) * (G / (R - r)); // ω₀² of the rolling ball in the bowl
+
+	/** The bowl's or the hump's surface between the angles ±a (rad) from the bottom (top), as path data. */
+	const arc = (c: { x: number; y: number }, sgn: 1 | -1, a: number) => {
+		const p = (t: number) => `${f1(c.x + R * S * Math.sin(t))} ${f1(c.y + sgn * R * S * Math.cos(t))}`;
+		return `M${p(-a)}A${R * S} ${R * S} 0 0 ${sgn > 0 ? 0 : 1} ${p(a)}`;
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mk-cnd]')) {
+		const panels = [...root.querySelectorAll<SVGSVGElement>('[data-panel]')].map((svg) => {
+			const kind = svg.dataset.panel as 'bowl' | 'honey' | 'hump';
+			const q = <T extends Element>(s: string) => svg.querySelector<T>(s)!;
+			if (kind === 'hump') {
+				q('[data-hill]').setAttribute('d', `M0 180V${f1(C2.y - R * S * Math.cos(Math.asin(100 / (R * S))))}` + arc(C2, -1, Math.asin(100 / (R * S))).replace('M', 'L') + 'V180Z');
+				q('[data-eq]').setAttribute('d', `M100 ${f1(C2.y - R * S - 26)}V${f1(C2.y - R * S + 6)}`);
+			} else {
+				const a = Math.asin(100 / (R * S));
+				q('[data-bowl]').setAttribute('d', `M0 180V${f1(C1.y + R * S * Math.cos(a))}` + arc(C1, 1, a).replace('M', 'L') + 'V180Z');
+				q('[data-eq]').setAttribute('d', `M100 ${BOT - 40}V${BOT + 6}`);
+				if (kind === 'honey') {
+					const lv = (36 * Math.PI) / 180; // honey up to 36° from the bottom
+					const yl = C1.y + R * S * Math.cos(lv);
+					const xl = R * S * Math.sin(lv);
+					q('[data-honey]').setAttribute('d', `M${f1(100 - xl)} ${f1(yl)}H${f1(100 + xl)}` + `A${R * S} ${R * S} 0 0 1 ${f1(100 - xl)} ${f1(yl)}Z`);
+				}
+			}
+			return { svg, kind, q };
+		});
+
+		const state = (kind: string, t: number): { th: number; w: number } => {
+			// the motion is recomputed from the start each frame in 5-мс steps (at most 1200 steps): exact and cheap
+			const h = 0.005;
+			const n = Math.round(Math.min(t, RUN) / h);
+			if (kind === 'honey') {
+				let s: State = { t: 0, x: TH0, v: 0 };
+				s = advance({ w0: Math.sqrt(W2), beta: 3 * Math.sqrt(W2) }, s, n * h, h);
+				return { th: s.x, w: s.v };
+			}
+			const acc = kind === 'bowl' ? pendulumAccel(G, (7 * (R - r)) / 5) : (_t: number, th: number) => (5 / 7) * (G / (R + r)) * Math.sin(th);
+			let th = kind === 'bowl' ? TH0 : (2 * Math.PI) / 180;
+			let w = 0;
+			for (let i = 0; i < n; i++) [th, w] = rk4t(i * h, th, w, h, acc);
+			return { th, w };
+		};
+
+		let t = 0;
+		loop(root, (dt) => {
+			t += dt;
+			for (const p of panels) {
+				// the hump: a shorter loop (0,5 с still, the roll, 1 с empty), the bowls 7 с
+				const cyc = p.kind === 'hump' ? HUMP_CYCLE : CYCLE;
+				const tm = Math.max(0, (t % cyc) - 0.5);
+				const { th } = state(p.kind, tm);
+				const hump = p.kind === 'hump';
+				const c = hump ? C2 : C1;
+				const rr = hump ? (R + r) * S : (R - r) * S;
+				const bx = c.x + rr * Math.sin(th);
+				const by = hump ? c.y - rr * Math.cos(th) : c.y + rr * Math.cos(th);
+				// rolling: the ball turns by (path / r); in the bowl the path is (R − r)θ, on the hump (R + r)θ
+				const turn = ((hump ? (R + r) : -(R - r)) * th) / r;
+				p.q('[data-ball]').setAttribute('transform', `translate(${f1(bx)} ${f1(by)}) rotate(${f1((turn * 180) / Math.PI)})`);
+				p.q<SVGGElement>('[data-ball]').style.display = bx > 214 ? 'none' : '';
+				// the resultant along the surface, 100 px · sin θ: toward the bottom in the bowl, away from the top on the hump
+				const L = 100 * Math.sin(th);
+				const ux = hump ? Math.cos(th) : -Math.cos(th);
+				const uy = hump ? Math.sin(th) : Math.sin(th);
+				if (bx > 200) setArrow(p.q('[data-fs]'), p.q('[data-fh]'), 0, 0, 0, 0);
+				else setArrow(p.q('[data-fs]'), p.q('[data-fh]'), bx, by, bx + ux * L, by + uy * L);
+			}
+			return true;
+		});
+	}
+</script>

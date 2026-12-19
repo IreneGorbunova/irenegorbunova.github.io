@@ -1,0 +1,332 @@
+---
+/**
+ * «Динамика колебательного движения» (grade 11), «Проверим на модели»: the acceleration of an oscillating body against
+ * its displacement, for two cases chosen by buttons.
+ *   Spring pendulum: a body of mass m on a horizontal spring of stiffness k on a smooth table. F_x = −kx (Hooke),
+ *   a_x = F_x/m = −(k/m)x: the points (x, a_x) lie on a straight line through 0 with the slope −k/m. Integrated with
+ *   osc.ts (`advance`, ω0 = √(k/m)); one scale for the scene, 13 px per см (the ruler under the table).
+ *   Mathematical pendulum: a bob on a thread of length l, the exact equation α'' = −(g/l) sin α (`pendulumAccel`,
+ *   Runge–Kutta, step 2 мс). The displacement along the arc is x = lα (the chapter's x, as in DynamicsPicture), the
+ *   acceleration along the arc a_x = −g sin α (x and a_x counted along the arc, as the chapter's text says); the
+ *   dashed line is −(g/l)x. At small angles they coincide; at 60° a_x = −8,49 м/с² against −(g/l)x = −10,26 м/с². The scene is zoomed so
+ *   that the thread is always 150 px long (the scale bar shows 10 см at the current zoom), g = 9,8 м/с².
+ * Arrows on the body: the force that pulls back (gold; for the spring it is F⃗упр, blue) and the acceleration a⃗ (red),
+ * each 64 px long at the starting point and proportional to its value (the two are proportional to each other).
+ * Controls: «Пружинный маятник» / «Математический маятник»; k = 10…100 Н/м, m = 0,1…1,0 кг, x₀ = −10…10 см or l =
+ * 0,25…2 м, α₀ = 5…60°; «Пуск» / «Пауза», «Стоп» (back to the start, the trace cleared). Real time. Calculations at the
+ * bottom, always shown.
+ * Check (python): k = 10 Н/м, m = 0,4 кг, x = 8 см → F_x = −0,8 Н, a_x = −2 м/с², a_x/x = −25 с⁻²; l = 1 м, α = 10°
+ * → x = 17,45 см, a_x = −1,702 м/с², −(g/l)x = −1,710 м/с².
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import MkStyles from './MkStyles.astro';
+---
+
+<G7Styles />
+<MkStyles />
+<figure class="g7 mk11 mkal not-content" data-mk-accel>
+	<div class="g7__grid">
+		<div class="all__pics">
+			<svg class="g7__svg" viewBox="0 0 420 200" role="img" aria-label="Колеблющееся тело: груз на пружине или математический маятник" data-scene>
+				<g data-spring-scene>
+					<rect class="mk-wall" x="8" y="66" width="14" height="84"></rect>
+					<rect class="mk-table" x="8" y="150" width="404" height="10"></rect>
+					<g data-ruler></g>
+					<path class="mk-spring" data-spring></path>
+					<rect class="mk-body" width="54" height="42" rx="3" y="108" data-block></rect>
+				</g>
+				<g data-pend-scene>
+					<rect class="mk-wall" x="150" y="4" width="120" height="8"></rect>
+					<path class="mk-dash" data-vert style="stroke: var(--g7-line)"></path>
+					<path class="mk-thin" data-arc style="stroke: var(--mk-x)"></path>
+					<path class="mk-thin" data-thread style="stroke: var(--sl-color-gray-2)"></path>
+					<circle class="mk-body" r="11" data-bob></circle>
+					<path class="mk-axis" data-bar></path>
+					<text class="t-small" data-bar-t></text>
+				</g>
+				<path class="mk-arrow mk-f" data-fs></path><path class="mk-hf" data-fh></path>
+				<path class="mk-arrow mk-a" data-as></path><path class="mk-ha" data-ah></path>
+				<text class="t-lab" data-xl></text>
+			</svg>
+			<svg class="g7__svg" viewBox="0 0 420 250" role="img" aria-label="График зависимости ускорения тела от его смещения" data-chart>
+				<g data-axes></g>
+				<path class="mk-dash" data-theory style="stroke: var(--sl-color-gray-3)"></path>
+				<path class="mk-line mk-a" data-trace></path>
+				<circle r="5" class="mk-ha" data-dot></circle>
+			</svg>
+		</div>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Какой маятник" data-case>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="spring">Пружинный маятник</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="pend">Математический маятник</button>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-stop>Стоп</button>
+			</div>
+			<div data-spring-ctl class="g7__side">
+				<label class="g7__slider"><span>Жёсткость пружины <i>k</i></span><output data-k-out></output><input type="range" min="10" max="100" step="5" value="10" data-k aria-label="Жёсткость пружины, ньютонов на метр" /></label>
+				<label class="g7__slider"><span>Масса груза <i>m</i></span><output data-m-out></output><input type="range" min="0.1" max="1" step="0.1" value="0.4" data-m aria-label="Масса груза, килограммы" /></label>
+				<label class="g7__slider"><span>Начальное смещение <i>x</i><sub>0</sub></span><output data-x0-out></output><input type="range" min="-10" max="10" step="1" value="8" data-x0 aria-label="Начальное смещение, сантиметры" /></label>
+			</div>
+			<div data-pend-ctl class="g7__side" hidden>
+				<label class="g7__slider"><span>Длина нити <i>l</i></span><output data-l-out></output><input type="range" min="0.25" max="2" step="0.25" value="1" data-l aria-label="Длина нити, метры" /></label>
+				<label class="g7__slider"><span>Начальный угол <i>α</i><sub>0</sub></span><output data-a0-out></output><input type="range" min="5" max="60" step="5" value="10" data-a0 aria-label="Начальный угол отклонения, градусы" /></label>
+			</div>
+			<ul class="mk-legend">
+				<li data-leg-spring><span class="mk-sw" style="--c: var(--mk-fe)"></span><span data-tex="\vec F_{\text{упр}}"></span> — сила упругости</li>
+				<li data-leg-pend hidden><span class="mk-sw" style="--c: var(--mk-f)"></span>составляющая силы тяжести вдоль дуги, она направлена к положению равновесия</li>
+				<li><span class="mk-sw" style="--c: var(--mk-a)"></span><span data-tex="\vec a"></span> — ускорение</li>
+			</ul>
+			<p class="mk-hint">Красная линия на графике — точки (смещение, ускорение), через которые проходит тело. Пунктир — прямая <span data-dash><i>a<sub>x</sub></i> = −(<i>k</i>/<i>m</i>)<i>x</i></span>.</p>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">
+		Время на модели настоящее. Стрелки показывают силу, возвращающую тело к положению равновесия, и ускорение; в начальной точке их длина одинакова, дальше они меняются пропорционально своим значениям. Трения нет.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.mkal .all__pics {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.mkal [data-case] .g7__btn {
+		flex: 1 1 10rem;
+	}
+	.mkal .g7__side[hidden] {
+		display: none;
+	}
+</style>
+
+<script>
+	import { loop, segment, k as tex } from '../g7/kit';
+	import { advance, pendulumAccel, rk4t, type State } from './osc';
+	import { f1, lab, nice, numT, num, poly, setArrow, springH, vecArrows, vecAuto } from './mk';
+
+	const G = 9.8;
+	const PX = 13; // px per см in the spring scene
+	const X0 = 230; // equilibrium (left edge of the block at x = 0 is X0 − 22)
+	const PIV = { x: 210, y: 12 };
+	const LPX = 150; // thread length on screen, px
+	const ARW = 64; // arrow length at the starting point, px
+	// graph
+	const GX0 = 46;
+	const GX1 = 404;
+	const GY0 = 16;
+	const GY1 = 214;
+	const GCX = (GX0 + GX1) / 2;
+	const GCY = (GY0 + GY1) / 2;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mk-accel]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const inp = (s: string) => q<HTMLInputElement>(s);
+		const kIn = inp('[data-k]');
+		const mIn = inp('[data-m]');
+		const x0In = inp('[data-x0]');
+		const lIn = inp('[data-l]');
+		const a0In = inp('[data-a0]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		let mode: 'spring' | 'pend' = 'spring';
+		let running = false;
+		let st: State = { t: 0, x: 0, v: 0 }; // spring: x in m; pendulum: x = α in rad
+		let trace: [number, number][] = [];
+		let ranges = { x: 0.1, a: 1 };
+
+		const P = () => ({ k: Number(kIn.value), m: Number(mIn.value), x0: Number(x0In.value) / 100, l: Number(lIn.value), a0: (Number(a0In.value) * Math.PI) / 180 });
+		/** Displacement along the path (m) and the acceleration along it (м/с²) for the current state. */
+		const xa = () => {
+			const p = P();
+			if (mode === 'spring') return { s: st.x, a: -(p.k / p.m) * st.x };
+			return { s: p.l * st.x, a: -G * Math.sin(st.x) };
+		};
+		const gx = (s: number) => GCX + ((GX1 - GCX - 8) * s) / ranges.x;
+		const gy = (a: number) => GCY - ((GCY - GY0 - 6) * a) / ranges.a;
+
+		const axes = () => {
+			const p = P();
+			if (mode === 'spring') {
+				ranges = { x: 0.1, a: nice((p.k / p.m) * 0.1) };
+			} else {
+				ranges = { x: p.l * 1.1, a: 12 };
+			}
+			const xu = 'см';
+			const xs = 100;
+			let s = '';
+			const tx = mode === 'spring' ? [-0.1, -0.05, 0.05, 0.1] : [-p.l, -p.l / 2, p.l / 2, p.l];
+			for (const v of tx) s += `<path class="mk-grid" d="M${f1(gx(v))} ${GY0}V${GY1}"/><text class="t-small t-num" x="${f1(gx(v))}" y="${GY1 + 14}" text-anchor="middle">${numT(v * xs, 2)}</text>`;
+			for (const v of [-ranges.a, -ranges.a / 2, ranges.a / 2, ranges.a]) s += `<path class="mk-grid" d="M${GX0} ${f1(gy(v))}H${GX1}"/><text class="t-small t-num" x="${GCX - 5}" y="${f1(gy(v) + 4)}" text-anchor="end">${numT(v, 2)}</text>`;
+			s += `<path class="mk-axis" d="M${GX0} ${GCY}H${GX1 + 6}M${GCX} ${GY1}V${GY0 - 6}"/>`;
+			s += `<path class="mk-hx" d="M${GX1 + 12} ${GCY}l-8 -4v8z"/><path class="mk-hx" d="M${GCX} ${GY0 - 12}l-4 8h8z"/>`;
+			s += `<text class="t-small" x="${GX1 + 10}" y="${GCY - 8}" text-anchor="end">${lab([['x'], `, ${xu}`])}</text>`;
+			s += `<text class="t-small" x="${GCX + 8}" y="${GY0 - 2}">${lab([['a', 'x'], ', м/с²'])}</text>`;
+			q('[data-axes]').innerHTML = s;
+			const slope = mode === 'spring' ? -p.k / p.m : -G / p.l;
+			const xe = Math.min(ranges.x, (ranges.a / Math.abs(slope)) * 0.999);
+			q('[data-dash]').innerHTML = mode === 'spring' ? '<i>a<sub>x</sub></i> = −(<i>k</i>/<i>m</i>)<i>x</i>' : '−(<i>g</i>/<i>l</i>)<i>x</i>, с которой совпадает график при малых углах';
+			q('[data-theory]').setAttribute('d', `M${f1(gx(-xe))} ${f1(gy(-slope * xe))}L${f1(gx(xe))} ${f1(gy(slope * xe))}`);
+		};
+
+		const ruler = () => {
+			let s = '';
+			for (let c = -10; c <= 10; c += 2) {
+				const x = X0 + c * PX;
+				s += `<path class="mk-axis" d="M${x} 160V${c % 10 === 0 || c === 0 ? 170 : 166}"/>`;
+				if (c % 5 === 0 || c === 0) s += `<text class="t-small t-num" x="${x}" y="182" text-anchor="middle">${c < 0 ? '−' + -c : c}</text>`;
+			}
+			s += `<text class="t-small" x="${X0 + 10 * PX + 14}" y="182">см</text>`;
+			q('[data-ruler]').innerHTML = s;
+		};
+
+		const reset = () => {
+			const p = P();
+			st = mode === 'spring' ? { t: 0, x: p.x0, v: 0 } : { t: 0, x: p.a0, v: 0 };
+			trace = [];
+			axes();
+			draw();
+		};
+
+		const draw = () => {
+			const p = P();
+			const { s, a } = xa();
+			const sp = mode === 'spring';
+			const par = (v: number, d: number) => (v < 0 ? `(${num(v, d)})` : num(v, d));
+			q<SVGGElement>('[data-spring-scene]').style.display = sp ? '' : 'none';
+			q<SVGGElement>('[data-pend-scene]').style.display = sp ? 'none' : '';
+			const start = sp ? (p.k * Math.abs(p.x0)) : 1; // value at the start for the arrow scale
+			const aStart = sp ? (p.k / p.m) * Math.abs(p.x0) : G * Math.sin(p.a0);
+			const xl = q<SVGTextElement>('[data-xl]');
+			if (sp) {
+				const bx = X0 + st.x * 100 * PX - 27;
+				q('[data-block]').setAttribute('x', f1(bx));
+				q('[data-spring]').setAttribute('d', springH(22, bx, 129, 9, 10));
+				const F = -p.k * st.x;
+				const lf = start > 0 ? (ARW * F) / start : 0;
+				const la = aStart > 0 ? (ARW * a) / aStart : 0;
+				const cx = bx + 27;
+				q('[data-fs]').setAttribute('class', 'mk-arrow mk-fe');
+				q('[data-fh]').setAttribute('class', 'mk-hfe');
+				setArrow(q('[data-fs]'), q('[data-fh]'), cx, 129, cx + lf, 129);
+				setArrow(q('[data-as]'), q('[data-ah]'), cx, 92, cx + la, 92);
+				xl.innerHTML = '';
+			} else {
+				const L = LPX;
+				const bx = PIV.x + L * Math.sin(st.x);
+				const by = PIV.y + L * Math.cos(st.x);
+				q('[data-thread]').setAttribute('d', `M${PIV.x} ${PIV.y}L${f1(bx)} ${f1(by)}`);
+				q('[data-bob]').setAttribute('cx', f1(bx));
+				q('[data-bob]').setAttribute('cy', f1(by));
+				q('[data-vert]').setAttribute('d', `M${PIV.x} ${PIV.y}V${PIV.y + L + 18}`);
+				const r = L;
+				const a1 = Math.PI / 2;
+				const a2 = Math.PI / 2 - st.x;
+				q('[data-arc]').setAttribute('d', Math.abs(st.x) > 0.01 ? `M${f1(PIV.x + r * Math.cos(a1))} ${f1(PIV.y + r * Math.sin(a1))}A${r} ${r} 0 0 ${st.x > 0 ? 0 : 1} ${f1(PIV.x + r * Math.cos(a2))} ${f1(PIV.y + r * Math.sin(a2))}` : '');
+				// tangent toward equilibrium: (−cos α, sin α) for α > 0 in screen coordinates
+				const tx = Math.cos(st.x);
+				const ty = -Math.sin(st.x);
+				const ls = (ARW * a) / aStart;
+				q('[data-fs]').setAttribute('class', 'mk-arrow mk-f');
+				q('[data-fh]').setAttribute('class', 'mk-hf');
+				// gold: the part of gravity along the path; red: a⃗ (the same direction), drawn 16 px outside the path
+				const nx = Math.sin(st.x);
+				const ny = Math.cos(st.x);
+				setArrow(q('[data-fs]'), q('[data-fh]'), bx, by, bx + tx * ls, by + ty * ls);
+				setArrow(q('[data-as]'), q('[data-ah]'), bx - nx * 22, by - ny * 22, bx - nx * 22 + tx * ls, by - ny * 22 + ty * ls);
+				xl.innerHTML = Math.abs(st.x) > 0.06 ? lab([['x']]) : '';
+				xl.setAttribute('class', 't-lab');
+				xl.setAttribute('x', f1(PIV.x + (L + 14) * Math.sin(st.x / 2)));
+				xl.setAttribute('y', f1(PIV.y + (L + 14) * Math.cos(st.x / 2) + 5));
+				xl.setAttribute('text-anchor', 'middle');
+				// scale bar: 10 см at the current zoom
+				const pxm = L / p.l;
+				const bl = 0.1 * pxm;
+				q('[data-bar]').setAttribute('d', `M14 188H${f1(14 + bl)}M14 184V192M${f1(14 + bl)} 184V192`);
+				const bt = q('[data-bar-t]');
+				bt.setAttribute('x', f1(20 + bl));
+				bt.setAttribute('y', '192');
+				bt.textContent = '10 см';
+			}
+			// graph
+			q('[data-trace]').setAttribute('d', trace.length > 1 ? poly(trace.map(([x, y]) => [gx(x), gy(y)])) : '');
+			q('[data-dot]').setAttribute('cx', f1(gx(s)));
+			q('[data-dot]').setAttribute('cy', f1(gy(a)));
+			// numbers
+			const out = (s: string, v: string) => (q(s).textContent = v);
+			out('[data-k-out]', `${p.k} Н/м`);
+			out('[data-m-out]', `${numT(p.m, 1)} кг`);
+			out('[data-x0-out]', `${numT(p.x0 * 100, 0)} см`);
+			out('[data-l-out]', `${numT(p.l, 2)} м`);
+			out('[data-a0-out]', `${Math.round((p.a0 * 180) / Math.PI)}°`);
+			let r = '';
+			if (sp) {
+				const F = -p.k * st.x;
+				r += `<li><span>Смещение <i>x</i></span><b>${num(st.x * 100, 1)} см</b></li>`;
+				r += `<li><span>Сила упругости <i>F</i><sub>упр <i>x</i></sub> = −<i>kx</i></span><b>−${p.k} · ${par(st.x, 3)} ≈ ${num(F, 2)} Н</b></li>`;
+				r += `<li><span>Ускорение <i>a<sub>x</sub></i> = <i>F</i><sub>упр <i>x</i></sub>/<i>m</i></span><b>${num(F, 2)} / ${numT(p.m, 1)} ≈ ${num(a, 2)} м/с²</b></li>`;
+				r += `<li class="is-key"><span><i>a<sub>x</sub></i> = −(<i>k</i>/<i>m</i>)<i>x</i>, наклон прямой −<i>k</i>/<i>m</i></span><b>−${p.k} / ${numT(p.m, 1)} = −${numT(p.k / p.m, 1)} с⁻²</b></li>`;
+			} else {
+				const deg = (st.x * 180) / Math.PI;
+				const lin = -(G / p.l) * s;
+				r += `<li><span>Угол <i>α</i></span><b>${num(deg, 1)}°</b></li>`;
+				r += `<li><span>Смещение по дуге <i>x</i></span><b>${num(s * 100, 1)} см</b></li>`;
+				r += `<li class="is-key"><span>Ускорение вдоль дуги <i>a<sub>x</sub></i> = −<i>g</i> sin <i>α</i></span><b>${num(a, 3)} м/с²</b></li>`;
+				r += `<li><span>Для сравнения −(<i>g</i>/<i>l</i>)<i>x</i></span><b>−(9,8 / ${numT(p.l, 2)}) · ${par(s, 3)} ≈ ${num(lin, 3)} м/с²</b></li>`;
+			}
+			q('[data-read]').innerHTML = r;
+			vecArrows(root);
+		};
+
+		const setRun = (on: boolean) => {
+			running = on;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			play.setAttribute('aria-pressed', String(on));
+			if (on) wake();
+		};
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			const p = P();
+			if (mode === 'spring') st = advance({ w0: Math.sqrt(p.k / p.m) }, st, dt);
+			else {
+				const acc = pendulumAccel(G, p.l);
+				const n = Math.max(1, Math.ceil(dt / 0.002));
+				let { t, x, v } = st;
+				for (let i = 0; i < n; i++) {
+					[x, v] = rk4t(t, x, v, dt / n, acc);
+					t += dt / n;
+				}
+				st = { t, x, v };
+			}
+			const { s, a } = xa();
+			if (trace.length < 3000) trace.push([s, a]);
+			draw();
+			return true;
+		});
+		play.addEventListener('click', () => setRun(!running));
+		q('[data-stop]').addEventListener('click', () => {
+			setRun(false);
+			reset();
+		});
+		segment(q('[data-case]'), (b) => {
+			mode = b.dataset.v as 'spring' | 'pend';
+			q<HTMLElement>('[data-spring-ctl]').hidden = mode !== 'spring';
+			q<HTMLElement>('[data-pend-ctl]').hidden = mode !== 'pend';
+			q<HTMLElement>('[data-leg-spring]').hidden = mode !== 'spring';
+			q<HTMLElement>('[data-leg-pend]').hidden = mode !== 'pend';
+			setRun(false);
+			reset();
+		});
+		for (const i of [kIn, mIn, x0In, lIn, a0In])
+			i.addEventListener('input', () => {
+				setRun(false);
+				reset();
+			});
+		new IntersectionObserver((en) => {
+			if (!en[en.length - 1].isIntersecting && running) setRun(false);
+		}).observe(root);
+		for (const e of root.querySelectorAll<HTMLElement>('[data-tex]')) e.innerHTML = tex(e.dataset.tex!);
+		ruler();
+		reset();
+		vecAuto(root);
+	}
+</script>

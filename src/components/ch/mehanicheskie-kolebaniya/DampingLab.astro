@@ -1,0 +1,361 @@
+---
+/**
+ * «Затухающие колебания» (grade 11), «Проверим на модели»: a body m = 1 кг on a spring k = 10 Н/м (T₀ = 2π√(m/k) =
+ * 1,987 с), released from A₀ = 10 см at rest, with one of two kinds of friction (buttons).
+ *   Dry (sliding) friction, F = μmg against the velocity, static friction as large as sliding: every half swing is a
+ *   half of a harmonic oscillation about the point shifted by c = μmg/k toward where the body came from, so each next
+ *   extreme point is 2c = 2μmg/k nearer to 0; the body stops at the first extreme point with |x| ≤ c (the spring can no
+ *   longer overcome static friction). Exact, piecewise: x = ±c + (X_n ∓ c) cos ω₀(t − t_n).
+ *   Viscous friction F_x = −rυ_x (a piston in oil, drawn as a damper): x'' = −ω₀²x − 2βx', β = r/(2m), integrated by
+ *   `advance` (osc.ts), step 5 мс; the dashed envelope is ±A₀(ω₀/ω₁)e^(−βt), ω₁ = √(ω₀² − β²) (`omegaDamped`); for
+ *   r ≥ 2√(km) = 6,32 кг/с there is no oscillation.
+ * The graph x(t) covers 20 с, real time; the table lists the maxima to the right (found from the computed motion: dry
+ * exactly, viscous by a parabola through the three samples round each maximum), their differences and ratios.
+ * Check (python): μ = 0,01 → c = 0,98 см, extreme points 10; −8,04; 6,08; −4,12; 2,16; −0,20 см, stops at 4,97 с;
+ * maxima 10; 6,08; 2,16 см, differences 3,92 см = 4μmg/k. r = 0,2 кг/с → β = 0,1 с⁻¹, T₁ = 1,988 с, ratio of maxima
+ * e^(−βT₁) = 0,820, maxima 10; 8,20; 6,72; 5,51; 4,52 см.
+ * Controls: «Сухое трение» / «Вязкое трение», μ = 0…0,02, r = 0…8 кг/с; «Пуск» / «Пауза», «Стоп». Calculations below.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import MkStyles from './MkStyles.astro';
+---
+
+<G7Styles />
+<MkStyles />
+<figure class="g7 mk11 dml not-content" data-mk-dml>
+	<div class="g7__grid">
+		<div class="dml__pics">
+			<svg class="g7__svg" viewBox="0 0 420 132" role="img" aria-label="Груз на пружине с трением о стол или с поршнем в масле" data-scene>
+				<rect class="mk-wall" x="8" y="20" width="14" height="88"></rect>
+				<rect class="mk-table" x="8" y="108" width="404" height="8"></rect>
+				<path class="dml__rough" d="M24 108 H412" data-rough></path>
+				<g data-damper>
+					<rect class="dml__cyl" x="22" y="34" width="92" height="18" rx="2"></rect>
+					<rect class="dml__oil" x="24" y="36" width="88" height="14"></rect>
+					<path class="dml__rod" data-rod></path>
+					<rect class="dml__piston" width="5" height="14" y="36" data-piston></rect>
+				</g>
+				<g data-ruler></g>
+				<path class="mk-spring" data-spring></path>
+				<rect class="mk-body" width="50" height="40" rx="3" y="68" data-block></rect>
+			</svg>
+			<svg class="g7__svg" viewBox="0 0 420 226" role="img" aria-label="График координаты груза от времени при затухающих колебаниях" data-chart>
+				<g data-axes></g>
+				<path class="mk-dash" style="stroke: var(--sl-color-gray-3)" data-env></path>
+				<path class="mk-thin mk-x" style="opacity: 0.3" data-full></path>
+				<path class="mk-line mk-x" data-curve></path>
+				<g data-peaks></g>
+				<circle r="4.5" class="mk-hx" data-dot></circle>
+			</svg>
+		</div>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Вид трения" data-kind>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="dry">Сухое трение</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="visc">Вязкое трение</button>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-stop>Стоп</button>
+			</div>
+			<label class="g7__slider" data-mu-ctl><span>Коэффициент трения <i>μ</i></span><output data-mu-out></output><input type="range" min="0" max="0.02" step="0.002" value="0.01" data-mu aria-label="Коэффициент трения скольжения" /></label>
+			<label class="g7__slider" data-r-ctl hidden><span>Коэффициент сопротивления <i>r</i></span><output data-r-out></output><input type="range" min="0" max="8" step="0.2" value="0.2" data-r aria-label="Коэффициент сопротивления, килограммы в секунду" /></label>
+			<table class="dml__table">
+				<caption>Максимумы справа от положения равновесия, см</caption><thead><tr><th>№</th><th><i>A<sub>n</sub></i></th><th><i>A<sub>n</sub></i> − <i>A</i><sub><i>n</i>+1</sub></th><th><i>A</i><sub><i>n</i>+1</sub> / <i>A<sub>n</sub></i></th></tr></thead>
+				<tbody data-rows></tbody>
+			</table>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">
+		Груз массой 1&nbsp;кг на пружине жёсткостью 10&nbsp;Н/м отпустили из точки <span class="nw">10&nbsp;см</span>. Сухое трение — груз скользит по столу; вязкое — к грузу прикреплён поршень в цилиндре с маслом, сила сопротивления пропорциональна скорости. Время на модели настоящее, график показывает 20&nbsp;с. Пунктир — линии, на которых лежат максимумы.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.dml .dml__pics {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.dml .dml__rough {
+		stroke: var(--g7-wood-dark);
+		stroke-width: 3;
+		stroke-dasharray: 2 3;
+	}
+	.dml .dml__cyl {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+	}
+	.dml .dml__oil {
+		fill: color-mix(in oklab, var(--ig-v) 30%, transparent);
+	}
+	.dml .dml__rod {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 2.5;
+		fill: none;
+	}
+	.dml .dml__piston {
+		fill: var(--sl-color-gray-2);
+	}
+	.dml .dml__table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--sl-text-xs);
+		font-variant-numeric: tabular-nums;
+	}
+	.dml .dml__table th,
+	.dml .dml__table td {
+		padding: 0.2rem 0.3rem;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		text-align: right;
+	}
+	.dml .dml__table caption {
+		caption-side: top;
+		text-align: left;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-2);
+		padding-bottom: 0.2rem;
+	}
+	.dml .dml__table th {
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+	}
+	.dml .dml__table th:first-child,
+	.dml .dml__table td:first-child {
+		text-align: left;
+	}
+	.dml .dml__table td {
+		color: var(--sl-color-white);
+	}
+	.dml .dml__peak {
+		fill: none;
+		stroke: var(--mk-x);
+		stroke-width: 1.6;
+	}
+	.dml [hidden] {
+		display: none;
+	}
+</style>
+
+<script>
+	import { loop, segment } from '../g7/kit';
+	import { advance, omegaDamped, type State } from './osc';
+	import { f1, lab, num, poly, springH } from './mk';
+
+	const M = 1; // кг
+	const K = 10; // Н/м
+	const A0 = 0.1; // м
+	const G = 9.8;
+	const W0 = Math.sqrt(K / M);
+	const T0 = (2 * Math.PI) / W0;
+	const TW = 20; // s on the graph
+	const H = 0.005; // s, step of the computed motion
+	const PX = 12; // px per см in the scene
+	const X0 = 236;
+	const GX0 = 44;
+	const GX1 = 404;
+	const GM = 104; // graph middle
+	const GA = 80; // px for 10 см
+
+	/** The whole motion over TW seconds, sampled every H seconds (positions in m). */
+	const motion = (kind: 'dry' | 'visc', mu: number, r: number) => {
+		const n = Math.round(TW / H);
+		const xs = new Float64Array(n + 1);
+		const turns: { t: number; x: number }[] = [{ t: 0, x: A0 }];
+		if (kind === 'dry') {
+			const c = (mu * M * G) / K;
+			let tn = 0;
+			let Xn = A0;
+			let stop = c >= Math.abs(Xn);
+			for (let i = 0; i <= n; i++) {
+				const t = i * H;
+				while (!stop && t >= tn + T0 / 2) {
+					const next = -Math.sign(Xn) * (Math.abs(Xn) - 2 * c);
+					tn += T0 / 2;
+					Xn = next;
+					turns.push({ t: tn, x: Xn });
+					if (Math.abs(Xn) <= c) stop = true;
+				}
+				if (stop) xs[i] = Xn;
+				else {
+					const sh = Math.sign(Xn) * c; // the shifted center, on the side the body comes from
+					xs[i] = sh + (Xn - sh) * Math.cos(W0 * (t - tn));
+				}
+			}
+			return { xs, maxima: turns.filter((p) => p.x > 0) };
+		}
+		let s: State = { t: 0, x: A0, v: 0 };
+		const o = { w0: W0, beta: r / (2 * M) };
+		xs[0] = A0;
+		for (let i = 1; i <= n; i++) {
+			s = advance(o, s, H, H);
+			xs[i] = s.x;
+		}
+		const maxima = [{ t: 0, x: A0 }];
+		for (let i = 1; i < n; i++) {
+			if (xs[i] > xs[i - 1] && xs[i] >= xs[i + 1] && xs[i] > 5e-4) {
+				const d = xs[i - 1] - 2 * xs[i] + xs[i + 1];
+				const u = d !== 0 ? (0.5 * (xs[i - 1] - xs[i + 1])) / d : 0;
+				maxima.push({ t: (i + u) * H, x: xs[i] - 0.25 * (xs[i - 1] - xs[i + 1]) * u });
+			}
+		}
+		return { xs, maxima };
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mk-dml]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const muIn = q<HTMLInputElement>('[data-mu]');
+		const rIn = q<HTMLInputElement>('[data-r]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		let kind: 'dry' | 'visc' = 'dry';
+		let t = 0;
+		let running = false;
+		let mo = motion('dry', 0.01, 0.2);
+		const gx = (tt: number) => GX0 + ((GX1 - GX0) * tt) / TW;
+		const gy = (x: number) => GM - (GA * x) / 0.1;
+		const xAt = (tt: number) => {
+			const u = Math.min(tt / H, mo.xs.length - 1);
+			const i = Math.floor(u);
+			const j = Math.min(i + 1, mo.xs.length - 1);
+			return mo.xs[i] + (mo.xs[j] - mo.xs[i]) * (u - i);
+		};
+		const pathTo = (tt: number) => {
+			const pts: [number, number][] = [];
+			const n = Math.round(tt / 0.02);
+			for (let i = 0; i <= n; i++) pts.push([gx(i * 0.02), gy(xAt(i * 0.02))]);
+			return poly(pts);
+		};
+
+		const axes = () => {
+			let s = '';
+			for (const c of [-10, -5, 5, 10]) s += `<path class="mk-grid" d="M${GX0} ${f1(gy(c / 100))}H${GX1}"/><text class="t-small t-num" x="${GX0 - 5}" y="${f1(gy(c / 100) + 4)}" text-anchor="end">${c < 0 ? '−' + -c : c}</text>`;
+			for (let tt = 2; tt <= TW; tt += 2) s += `<path class="mk-grid" d="M${f1(gx(tt))} ${GM - GA}V${GM + GA}"/>`;
+			for (let tt = 0; tt <= TW; tt += 4) s += `<text class="t-small t-num" x="${f1(gx(tt))}" y="${GM + GA + 14}" text-anchor="middle">${tt}</text>`;
+			s += `<path class="mk-axis" d="M${GX0} ${GM}H${GX1 + 4}M${GX0} ${GM + GA}V${GM - GA - 8}"/>`;
+			s += `<text class="t-small" x="${GX0 + 10}" y="${GM - GA - 10}">${lab([['x'], ', см'])}</text>`;
+			s += `<text class="t-small" x="${GX1}" y="${GM + GA + 32}" text-anchor="end">${lab([['t'], ', с'])}</text>`;
+			q('[data-axes]').innerHTML = s;
+			let r = '';
+			for (let c = -10; c <= 10; c += 2) {
+				const x = X0 + c * PX;
+				r += `<path class="mk-axis" d="M${x} 116V${c % 5 === 0 ? 124 : 121}"/>`;
+			}
+			q('[data-ruler]').innerHTML = r;
+		};
+
+		const recompute = () => {
+			const mu = Number(muIn.value);
+			const r = Number(rIn.value);
+			mo = motion(kind, mu, r);
+			q('[data-full]').setAttribute('d', pathTo(TW));
+			// envelope
+			let env = '';
+			if (kind === 'dry') {
+				const c = (mu * M * G) / K;
+				if (c > 0) {
+					const tEnd = Math.min(TW, ((A0 - c) / (4 * c)) * T0 * 1); // the line through the maxima reaches |x| = c
+					const slope = (4 * c) / T0; // m per s
+					env = `M${f1(gx(0))} ${f1(gy(A0))}L${f1(gx(tEnd))} ${f1(gy(A0 - slope * tEnd))}M${f1(gx(0))} ${f1(gy(-A0))}L${f1(gx(tEnd))} ${f1(gy(-A0 + slope * tEnd))}`;
+				}
+			} else {
+				const b = r / (2 * M);
+				const w1 = omegaDamped(W0, b);
+				if (b > 0 && Number.isFinite(w1)) {
+					const up: [number, number][] = [];
+					const dn: [number, number][] = [];
+					for (let i = 0; i <= 200; i++) {
+						const tt = (TW * i) / 200;
+						const a = A0 * (W0 / w1) * Math.exp(-b * tt);
+						up.push([gx(tt), gy(a)]);
+						dn.push([gx(tt), gy(-a)]);
+					}
+					env = poly(up) + poly(dn);
+				}
+			}
+			q('[data-env]').setAttribute('d', env);
+			t = 0;
+			draw();
+		};
+
+		const draw = () => {
+			const x = xAt(t);
+			const bx = X0 + x * 100 * PX - 25;
+			q('[data-block]').setAttribute('x', f1(bx));
+			q('[data-spring]').setAttribute('d', springH(22, bx, 88, 9, 10));
+			const dry = kind === 'dry';
+			q<SVGElement>('[data-rough]').style.display = dry ? '' : 'none';
+			q<SVGElement>('[data-damper]').style.display = dry ? 'none' : '';
+			const pxp = Math.max(30, bx - 74); // piston: 74 px left of the block's left edge
+			q('[data-piston]').setAttribute('x', f1(pxp));
+			q('[data-rod]').setAttribute('d', `M${f1(pxp + 5)} 43H${f1(bx + 25)}V68`);
+			q('[data-curve]').setAttribute('d', t > 0 ? pathTo(t) : '');
+			q('[data-dot]').setAttribute('cx', f1(gx(t)));
+			q('[data-dot]').setAttribute('cy', f1(gy(x)));
+			// maxima reached so far
+			const seen = mo.maxima.filter((p) => p.t <= t + 1e-9).slice(0, 6);
+			q('[data-peaks]').innerHTML = seen.map((p) => `<circle class="dml__peak" r="6" cx="${f1(gx(p.t))}" cy="${f1(gy(p.x))}"/>`).join('');
+			let rows = '';
+			for (let i = 0; i < Math.min(5, seen.length); i++) {
+				const a = seen[i].x * 100;
+				const nx = seen[i + 1] ? seen[i + 1].x * 100 : NaN;
+				rows += `<tr><td>${i + 1}</td><td>${num(a, 2)}</td><td>${Number.isFinite(nx) ? num(a - nx, 2) : ''}</td><td>${Number.isFinite(nx) ? num(nx / a, 3) : ''}</td></tr>`;
+			}
+			q('[data-rows]').innerHTML = rows;
+			const mu = Number(muIn.value);
+			const r = Number(rIn.value);
+			q('[data-mu-out]').textContent = num(mu, 3);
+			q('[data-r-out]').textContent = `${num(r, 1)} кг/с`;
+			let s = `<li><span>Период без трения <i>T</i> = 2π√(<i>m</i>/<i>k</i>)</span><b>2π√(1/10) ≈ ${num(T0, 3)} с</b></li>`;
+			s += `<li><span>Координата <i>x</i> в момент <i>t</i> = ${num(t, 1)} с</span><b>${num(x * 100, 2)} см</b></li>`;
+			if (dry) {
+				const c = (mu * M * G) / K;
+				s += `<li class="is-key"><span>Убыль амплитуды за полпериода 2<i>μmg</i>/<i>k</i></span><b>2 · ${num(mu, 3)} · 1 · 9,8 / 10 ≈ ${num(2 * c * 100, 2)} см</b></li>`;
+				s += `<li><span>Груз останавливается, если |<i>x</i>| ≤ <i>μmg</i>/<i>k</i></span><b>${num(c * 100, 2)} см</b></li>`;
+			}
+			q('[data-read]').innerHTML = s;
+		};
+
+		const setRun = (on: boolean) => {
+			running = on;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			play.setAttribute('aria-pressed', String(on));
+			if (on) {
+				if (t >= TW - 1e-9) t = 0;
+				wake();
+			}
+		};
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			t = Math.min(TW, t + dt);
+			draw();
+			if (t >= TW) {
+				setRun(false);
+				return false;
+			}
+			return true;
+		});
+		play.addEventListener('click', () => setRun(!running));
+		q('[data-stop]').addEventListener('click', () => {
+			setRun(false);
+			t = 0;
+			draw();
+		});
+		segment(q('[data-kind]'), (b) => {
+			kind = b.dataset.v as 'dry' | 'visc';
+			q<HTMLElement>('[data-mu-ctl]').hidden = kind !== 'dry';
+			q<HTMLElement>('[data-r-ctl]').hidden = kind !== 'visc';
+			setRun(false);
+			recompute();
+		});
+		for (const i of [muIn, rIn])
+			i.addEventListener('input', () => {
+				setRun(false);
+				recompute();
+			});
+		new IntersectionObserver((en) => {
+			if (!en[en.length - 1].isIntersecting && running) setRun(false);
+		}).observe(root);
+		axes();
+		recompute();
+	}
+</script>
