@@ -1,0 +1,385 @@
+---
+/**
+ * «Ускорители» in «Где это встречается» of «Сила Лоренца» (Irina, 18 Dec 2026: «сделай рисунок поинтереснее и
+ * понятнее»). Two schemes side by side (one above the other on a phone), not to scale.
+ *   1. The Large Hadron Collider from above: the ring of 27 км (26 659 м, CERN), its magnets, two proton beams in two
+ *      pipes running in opposite directions (beam 1 clockwise, beam 2 counterclockwise), crossing only at the four
+ *      experiments ATLAS, ALICE, CMS and LHCb (geometry in lhcRing.ts). Four bunches per beam, one turn in 8 с; the
+ *      bunches meet at the experiments every second (ATLAS and CMS, then ALICE and LHCb), each meeting flashes.
+ *      Real protons go round 11 245 times a second (CERN); a real beam has about 2800 bunches.
+ *   2. A bending (dipole) magnet cut across the beams at the place marked «разрез» (3 o'clock, seen along beam 2, so
+ *      the center of the ring is to the left): one iron yoke, two apertures with their windings and pipes («two-in-one»
+ *      design, the flux runs in opposite senses through the two channels: LHC Machine, JINST 3 S08001, ch. 3). Beam 2
+ *      flies away from the viewer (⊗) with B⃗ down, beam 1 toward the viewer (⊙) with B⃗ up; F⃗ = q υ⃗ × B⃗ points to the
+ *      center of the ring for both (left-hand rule: B⃗ into the palm, fingers along υ⃗, the thumb to the left). The
+ *      field lines (gray) close through the iron: down through the channel of beam 2, up through that of beam 1, and
+ *      round each channel through the outer iron. A ring flashes round both protons when the bunches pass the cut.
+ * Colors as in the chapter: protons red, B⃗ violet, the force gold, field lines neutral gray, windings copper.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import VlabStyles from '../elektrostatika/VlabStyles.astro';
+import { RING, IPS, at, pipePath } from './lhcRing';
+
+const f = (v: number) => v.toFixed(1);
+const rad = (a: number) => (a * Math.PI) / 180;
+const onRing = (a: number, r: number) => ({ x: RING.x + r * Math.cos(rad(a)), y: RING.y - r * Math.sin(rad(a)) });
+
+// the magnets: short tiles along the ring, none within 12° of an experiment
+const tiles: string[] = [];
+for (let a = -180; a < 180; a += 10) {
+	const mid = a + 5;
+	if (IPS.some((ip) => Math.abs(((mid - ip.a + 540) % 360) - 180) < 12)) continue;
+	const p0 = onRing(a + 1.2, RING.r);
+	const p1 = onRing(a + 8.8, RING.r);
+	tiles.push(`M${f(p0.x)} ${f(p0.y)} A${RING.r} ${RING.r} 0 0 0 ${f(p1.x)} ${f(p1.y)}`);
+}
+// the experiments: barrels along the beam, the names outside the ring
+const dets = IPS.map((ip) => {
+	const c = onRing(ip.a, RING.r);
+	const l = onRing(ip.a, RING.r + (ip.a === 90 ? 22 : 26));
+	return { ...ip, c, rot: -(ip.a + 90), lx: l.x, ly: l.y + 4 };
+});
+// direction chevrons on each pipe, in the direction of motion (beam 1 clockwise, beam 2 counterclockwise)
+const chevron = (beam: 1 | 2, a: number) => {
+	const dir = beam === 1 ? -1 : 1;
+	const p = at(beam, a);
+	const q = at(beam, a + dir * 2);
+	const ang = Math.atan2(q.y - p.y, q.x - p.x);
+	const s = 3.4;
+	const b = (k: number) => `${f(p.x - s * Math.cos(ang + k))} ${f(p.y - s * Math.sin(ang + k))}`;
+	return `M${b(0.6)} L${f(p.x)} ${f(p.y)} L${b(-0.6)}`;
+};
+const chev1 = [150, 20, -112].map((a) => chevron(1, a)).join('');
+const chev2 = [160, 30, -112].map((a) => chevron(2, a)).join('');
+// the cut at 0°
+const cutIn = onRing(0, RING.r - 13);
+const cutOut = onRing(0, RING.r + 13);
+// labels of the beams near 38°: beam 1 runs in the outer pipe there, beam 2 in the inner one
+const b1p = at(1, 38);
+const b2p = at(2, 50);
+
+// panel 2: the magnet in cross-section
+const M = { x: 150, y: 162, r: 98 };
+const AP = [
+	{ x: M.x - 46, beam: 2 as const, down: true },
+	{ x: M.x + 46, beam: 1 as const, down: false },
+];
+const R0 = 12.5; // the pipe
+const C0 = 14; // the windings, inner and outer radius
+const C1 = 27;
+const sector = (cx: number, a0: number, a1: number) => {
+	const p = (r: number, a: number) => `${f(cx + r * Math.cos(rad(a)))} ${f(M.y - r * Math.sin(rad(a)))}`;
+	return `M${p(C0, a0)} A${C0} ${C0} 0 0 0 ${p(C0, a1)} L${p(C1, a1)} A${C1} ${C1} 0 0 1 ${p(C1, a0)} Z`;
+};
+const coils = AP.map((ap) => sector(ap.x, -52, 52) + sector(ap.x, 128, 232)).join('');
+// field lines: a rounded loop through both channels and one round each channel through the outer iron
+const loop = (x0: number, x1: number, y0: number, y1: number, r: number) =>
+	`M${x0 + r} ${y0} H${x1 - r} A${r} ${r} 0 0 1 ${x1} ${y0 + r} V${y1 - r} A${r} ${r} 0 0 1 ${x1 - r} ${y1} H${x0 + r} A${r} ${r} 0 0 1 ${x0} ${y1 - r} V${y0 + r} A${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
+const Y0 = M.y - 52;
+const Y1 = M.y + 52;
+const lines = [loop(AP[0].x + 7, AP[1].x - 7, Y0, Y1, 22), loop(68, AP[0].x - 7, Y0 + 4, Y1 - 4, 13), loop(AP[1].x + 7, 232, Y0 + 4, Y1 - 4, 13)].join('');
+// arrowheads on the horizontal parts: under the channel of beam 2 the flux spreads out, under beam 1 it gathers
+const head = (x: number, y: number, dir: 1 | -1) => `M${x - dir * 4} ${y - 3} L${x} ${y} L${x - dir * 4} ${y + 3}`;
+const heads = [
+	head(M.x + 3, Y1, 1),
+	head(M.x - 3, Y0, -1),
+	head(84, Y1 - 4, -1),
+	head(88, Y0 + 4, 1),
+	head(214, Y0 + 4, 1),
+	head(218, Y1 - 4, -1),
+].join('');
+---
+
+<G7Styles />
+<VlabStyles />
+<figure class="g7 g7--pic slhc not-content" data-sl-lhc>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg" viewBox="0 0 300 300" role="img" aria-label="Большой адронный коллайдер сверху: кольцо длиной 27 километров с магнитами. По двум трубам навстречу друг другу бегут два пучка протонов. Трубы пересекаются только в четырёх детекторах — ATLAS, ALICE, CMS и LHCb, там пучки сталкиваются" data-ring>
+			<text class="t-title" x="10" y="20">Кольцо, вид сверху</text>
+			<circle class="slhc__tunnel" cx={RING.x} cy={RING.y} r={RING.r}></circle>
+			<path class="slhc__tile" d={tiles.join('')}></path>
+			<path class="slhc__pipe" d={pipePath(1)}></path>
+			<path class="slhc__pipe" d={pipePath(2)}></path>
+			<path class="slhc__chev" d={chev1 + chev2}></path>
+			{dets.map((d) => (
+				<g transform={`translate(${f(d.c.x)} ${f(d.c.y)}) rotate(${f(d.rot)})`}>
+					<rect class="slhc__det" x="-14" y="-10" width="28" height="20" rx="5"></rect>
+					<path class="slhc__det-in" d="M-8 -10V10M0 -10V10M8 -10V10"></path>
+				</g>
+			))}
+			{dets.map((d) => <text class="slhc__name" x={f(d.lx)} y={f(d.ly)} text-anchor="middle">{d.name}</text>)}
+			<g data-tails>
+				{[0, 1, 2, 3, 4, 5, 6, 7].map(() => <path class="slhc__tail" d="" />)}
+			</g>
+			<g data-bunches>
+				{[0, 1, 2, 3, 4, 5, 6, 7].map(() => <circle class="slhc__bunch" r="3.6" cx="-10" cy="-10" />)}
+			</g>
+			<g data-flashes>
+				{dets.map((d) => (
+					<g transform={`translate(${f(d.c.x)} ${f(d.c.y)})`} opacity="0">
+						<circle class="slhc__flash" r="6"></circle>
+						<path class="slhc__spray" d=""></path>
+					</g>
+				))}
+			</g>
+			<path class="slhc__cut" d={`M${f(cutIn.x)} ${f(cutIn.y)} L${f(cutOut.x)} ${f(cutOut.y)}`}></path>
+			<text class="slhc__lab" x={f(cutOut.x + 3)} y={f(cutOut.y + 4)}>разрез</text>
+			<path class="slhc__lead" d={`M${f(b1p.x + 2)} ${f(b1p.y - 2)} L${f(b1p.x + 16)} ${f(b1p.y - 16)}`}></path>
+			<text class="slhc__lab" x={f(b1p.x + 18)} y={f(b1p.y - 18)}>пучок 1</text>
+			<path class="slhc__lead" d={`M${f(b2p.x - 2)} ${f(b2p.y + 2)} L${f(b2p.x - 14)} ${f(b2p.y + 14)}`}></path>
+			<text class="slhc__lab" x={f(b2p.x - 16)} y={f(b2p.y + 24)} text-anchor="middle">пучок 2</text>
+			<text class="slhc__big" x={RING.x} y={RING.y + 4} text-anchor="middle">27&#8239;км</text>
+			<text class="t-small" x={RING.x} y={RING.y + 20} text-anchor="middle">длина кольца</text>
+			<path class="slhc__lead" d={`M${f(onRing(-160, RING.r + 6).x)} ${f(onRing(-160, RING.r + 6).y)} L14 254`}></path>
+			<text class="slhc__lab" x="10" y="266">магниты</text>
+		</svg>
+		<svg class="g7__svg" viewBox="0 0 300 300" role="img" aria-label="Поворотный магнит в разрезе: в одном железном ярме два канала с обмотками и трубами. В левой трубе протоны летят от нас, поле направлено вниз; в правой протоны летят к нам, поле направлено вверх. Сила Лоренца на оба пучка направлена влево, к центру кольца" data-magnet>
+			<text class="t-title" x="10" y="20">Магнит в разрезе</text>
+			<path class="slhc__toc" d="M14 42 H64 M20 37 L14 42 L20 47"></path>
+			<text class="slhc__lab" x="70" y="46">к центру кольца</text>
+			<circle class="slhc__yoke" cx={M.x} cy={M.y} r={M.r}></circle>
+			<path class="slhc__line" d={lines}></path>
+			<path class="slhc__line-h" d={heads}></path>
+			<path class="slhc__coil" d={coils}></path>
+			{AP.map((ap) => <circle class="slhc__bore" cx={ap.x} cy={M.y} r={R0}></circle>)}
+			{AP.map((ap) => (
+				<g>
+					<path class="slhc__b" d={ap.down ? `M${ap.x} ${M.y - 30} V${M.y + 28}` : `M${ap.x} ${M.y + 30} V${M.y - 28}`}></path>
+					<path class="slhc__bh" d={ap.down ? `M${ap.x - 4} ${M.y + 26} L${ap.x} ${M.y + 33} L${ap.x + 4} ${M.y + 26} Z` : `M${ap.x - 4} ${M.y - 26} L${ap.x} ${M.y - 33} L${ap.x + 4} ${M.y - 26} Z`}></path>
+					<g transform={`translate(${ap.x + 11} ${ap.down ? M.y - 22 : M.y + 34})`} data-bl></g>
+				</g>
+			))}
+			{AP.map((ap) => (
+				<g>
+					<path class="slhc__f" d={`M${ap.x - 8} ${M.y} H${ap.x - 30}`}></path>
+					<path class="slhc__fh" d={`M${ap.x - 28} ${M.y - 4.5} L${ap.x - 36} ${M.y} L${ap.x - 28} ${M.y + 4.5} Z`}></path>
+					<g transform={`translate(${ap.x - 24} ${M.y - 8})`} data-fl></g>
+				</g>
+			))}
+			{AP.map((ap) => (
+				<g>
+					<circle class="slhc__pulse" cx={ap.x} cy={M.y} r="7" opacity="0" data-pulse></circle>
+					<circle class="slhc__p" cx={ap.x} cy={M.y} r="6.5"></circle>
+					{ap.down ? <path class="slhc__pm" d={`M${ap.x - 3.3} ${M.y - 3.3} L${ap.x + 3.3} ${M.y + 3.3} M${ap.x + 3.3} ${M.y - 3.3} L${ap.x - 3.3} ${M.y + 3.3}`}></path> : <circle class="slhc__pd" cx={ap.x} cy={M.y} r="1.9"></circle>}
+				</g>
+			))}
+			<path class="slhc__lead" d={`M${AP[0].x} ${M.y + R0 + 2} L${AP[0].x - 26} 272`}></path>
+			<text class="slhc__lab" x={AP[0].x - 26} y="284" text-anchor="middle">пучок 2 — от нас</text>
+			<path class="slhc__lead" d={`M${AP[1].x} ${M.y + R0 + 2} L${AP[1].x + 26} 272`}></path>
+			<text class="slhc__lab" x={AP[1].x + 26} y="284" text-anchor="middle">пучок 1 — к нам</text>
+			<path class="slhc__lead" d={`M${M.x + 63} ${M.y - 75} L${M.x + 88} ${M.y - 98}`}></path>
+			<text class="slhc__lab" x={M.x + 90} y={M.y - 100}>железо</text>
+			<path class="slhc__lead" d={`M${AP[0].x - 18} ${M.y - 12} L40 ${M.y - 70}`}></path>
+			<text class="slhc__lab" x="12" y={M.y - 74}>обмотка</text>
+		</svg>
+	</div>
+	<figcaption class="g7__caption">Схемы, не в масштабе. Движение протонов сильно замедлено: на самом деле они обходят кольцо 11&nbsp;245 раз в секунду.</figcaption>
+</figure>
+
+<style is:global>
+	[data-sl-lhc] .g7__svg text.t-title {
+		font-size: 13px;
+	}
+	[data-sl-lhc] .slhc__tunnel {
+		fill: none;
+		stroke: var(--g7-faint);
+		stroke-width: 22;
+		opacity: 0.55;
+	}
+	[data-sl-lhc] .slhc__tile {
+		fill: none;
+		stroke: color-mix(in oklab, var(--g7-steel) 55%, var(--g7-paper));
+		stroke-width: 15;
+	}
+	[data-sl-lhc] .slhc__pipe {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.3;
+	}
+	[data-sl-lhc] .slhc__chev {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	[data-sl-lhc] .slhc__det {
+		fill: color-mix(in oklab, var(--sl-color-gray-4) 55%, transparent);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	[data-sl-lhc] .slhc__det-in {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+	[data-sl-lhc] .g7__svg .slhc__name {
+		font-size: 11px;
+		font-weight: 700;
+		fill: var(--sl-color-gray-1);
+	}
+	[data-sl-lhc] .slhc__tail {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 3;
+		stroke-linecap: round;
+		opacity: 0.4;
+	}
+	[data-sl-lhc] .slhc__bunch,
+	[data-sl-lhc] .slhc__p {
+		fill: var(--g7-red);
+		stroke: var(--g7-paper);
+		stroke-width: 1;
+	}
+	[data-sl-lhc] .slhc__flash {
+		fill: var(--g7-gold);
+		opacity: 0.55;
+	}
+	[data-sl-lhc] .slhc__spray {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 1.4;
+		stroke-linecap: round;
+	}
+	[data-sl-lhc] .slhc__cut {
+		stroke: var(--g7-ink);
+		stroke-width: 1.4;
+		stroke-dasharray: 3 2;
+	}
+	[data-sl-lhc] .slhc__lead {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+	[data-sl-lhc] .g7__svg .slhc__lab {
+		font-size: 11.5px;
+		fill: var(--sl-color-gray-1);
+		paint-order: stroke fill;
+		stroke: var(--g7-paper);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+	}
+	[data-sl-lhc] .g7__svg .slhc__big {
+		font-size: 20px;
+		font-weight: 700;
+		fill: var(--sl-color-gray-1);
+	}
+	[data-sl-lhc] .slhc__toc {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	[data-sl-lhc] .slhc__yoke {
+		fill: color-mix(in oklab, var(--g7-steel) 45%, var(--g7-paper));
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+	}
+	[data-sl-lhc] .slhc__line {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1;
+		opacity: 0.9;
+	}
+	[data-sl-lhc] .slhc__line-h {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	[data-sl-lhc] .slhc__coil {
+		fill: hsl(28, 80%, 55%);
+		stroke: var(--g7-ink);
+		stroke-width: 0.7;
+	}
+	[data-sl-lhc] .slhc__bore {
+		fill: var(--g7-paper);
+		stroke: var(--g7-ink);
+		stroke-width: 1.2;
+	}
+	[data-sl-lhc] .slhc__b {
+		stroke: var(--g7-violet);
+		stroke-width: 2.4;
+	}
+	[data-sl-lhc] .slhc__bh {
+		fill: var(--g7-violet);
+	}
+	[data-sl-lhc] .slhc__f {
+		stroke: var(--g7-gold);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	[data-sl-lhc] .slhc__fh {
+		fill: var(--g7-gold);
+	}
+	[data-sl-lhc] .slhc__pm {
+		stroke: white;
+		stroke-width: 1.4;
+		stroke-linecap: round;
+	}
+	[data-sl-lhc] .slhc__pd {
+		fill: white;
+	}
+	[data-sl-lhc] .slhc__pulse {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 1.6;
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { vlabSvg } from '../elektrostatika/vlab';
+	import { IPS, at, pipePath } from './lhcRing';
+
+	const W = 45; // degrees per second: one turn in 8 с
+	const TAIL = 20; // degrees
+	const FLASH = 0.7; // с
+	const f = (v: number) => v.toFixed(1);
+	// directions of the spray at a collision (fixed, so every flash looks alike)
+	const SPRAY = [20, 75, 130, 200, 250, 320].map((d) => (d * Math.PI) / 180);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-sl-lhc]')) {
+		for (const g of root.querySelectorAll('[data-bl]')) g.innerHTML = vlabSvg('B', '', 'vl--violet', 14);
+		for (const g of root.querySelectorAll('[data-fl]')) g.innerHTML = vlabSvg('F', 'Л', 'vl--gold', 13);
+		const tails = [...root.querySelectorAll<SVGPathElement>('[data-tails] path')];
+		const bunches = [...root.querySelectorAll<SVGCircleElement>('[data-bunches] circle')];
+		const flashes = [...root.querySelectorAll<SVGGElement>('[data-flashes] > g')];
+		const pulses = [...root.querySelectorAll<SVGCircleElement>('[data-pulse]')];
+		let t = 0;
+		loop(root, (dt) => {
+			t += dt;
+			// bunch k of beam 1 at −90° − W·t + 90°·k (clockwise), of beam 2 at −90° + W·t + 90°·k
+			for (let k = 0; k < 8; k++) {
+				const beam = k < 4 ? 1 : 2;
+				const dir = beam === 1 ? -1 : 1;
+				const a = -90 + dir * W * t + 90 * (k % 4);
+				const p = at(beam, a);
+				bunches[k].setAttribute('cx', f(p.x));
+				bunches[k].setAttribute('cy', f(p.y));
+				tails[k].setAttribute('d', pipePath(beam, a - dir * TAIL, a, 2));
+			}
+			// the bunches meet every second: at ATLAS and CMS at even seconds, at ALICE and LHCb at odd ones
+			const n = Math.floor(t);
+			const since = t - n;
+			const even = n % 2 === 0;
+			IPS.forEach((ip, i) => {
+				const mine = (ip.a === -90 || ip.a === 90) === even;
+				const u = mine && since < FLASH ? since / FLASH : 1;
+				flashes[i].setAttribute('opacity', f(1 - u));
+				flashes[i].querySelector('circle')?.setAttribute('r', f(3 + 9 * u));
+				const len = 4 + 14 * u;
+				flashes[i].querySelector('path')?.setAttribute('d', SPRAY.map((s) => `M${f(4 * Math.cos(s))} ${f(4 * Math.sin(s))}L${f(len * Math.cos(s))} ${f(len * Math.sin(s))}`).join(''));
+			});
+			// both beams pass the cut (0°) every 2 с, at even seconds
+			const sinceCut = t % 2;
+			const v = sinceCut < 0.6 ? 1 - sinceCut / 0.6 : 0;
+			for (const c of pulses) {
+				c.setAttribute('opacity', f(v));
+				c.setAttribute('r', f(7 + 9 * (1 - v)));
+			}
+			return true;
+		});
+	}
+</script>
