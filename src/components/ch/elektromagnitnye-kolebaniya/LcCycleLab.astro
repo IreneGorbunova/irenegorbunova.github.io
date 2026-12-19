@@ -1,0 +1,344 @@
+---
+/**
+ * «Как идут колебания в контуре»: one oscillatory circuit run through a period, with play, pause, stop and steps.
+ *
+ * The circuit of the chapter (emk.ts BASE): L = 0,1 Гн, C = 10 мкФ, R = 0; at t = 0 the capacitor is charged to
+ * U₀ = 10 В (q_m = CU₀ = 100 мкКл on the upper plate), no current. Then q = q_m cos ω₀t, i = −ω₀q_m sin ω₀t with
+ * ω₀ = 1/√(LC) = 1000 рад/с, T = 6,283 мс, I_m = 0,1 А; W_эл = q²/(2C), W_м = Li²/2, W = 0,5 мДж at every moment.
+ * Check: t = T/4 = 1,571 мс → q = 0, i = −100 мА, W_м = 0,5 мДж; t = T/2 → q = −100 мкКл, i = 0.
+ * Time is slowed: one period lasts 8 с on screen (1273 times slower, «примерно в 1300 раз»); the readout t is real time.
+ *
+ * Drawing (a scheme, no spatial scale): the charges on each plate, up to 6 signs, ∝ |q|; blue lines of the field between
+ * the plates (up to 5) ∝ |q|, arrows from + to −; violet lines of the magnetic field along the coil (up to 3) ∝ |i|,
+ * arrow by the right-hand rule for a coil (current down the coil's wire, its field points down along the axis and back);
+ * red chevrons along the wire, their opacity ∝ |i| and speed ∝ i (direction of the current). Graphs q(t) blue and i(t)
+ * red over one period with a cursor; bars of W_эл (blue), W_м (violet) and W (gray), 0,5 мДж = full length.
+ * Controls: «Пуск»/«Пауза», «Стоп» (back to t = 0), «Шаг» (on to the next quarter of the period and pause), and the five
+ * moments 0, T/4, T/2, 3T/4, T as buttons (the pressed one is lit when the run stands on it).
+ */
+import EmkStyles from './EmkStyles.astro';
+import { capV, coilV, mapper, sample } from './draw';
+import { BASE } from './emk';
+
+const { L, C, U0 } = BASE;
+const W0 = 1 / Math.sqrt(L * C);
+const T = (2 * Math.PI) / W0;
+// circuit picture
+const CX = 70; // capacitor wire
+const KX = 236; // coil wire
+const YT = 28; // top wire
+const YB = 236; // bottom wire
+const P1 = 112; // upper plate
+const P2 = 148; // lower plate
+const K1 = 72; // coil from
+const K2 = 192; // coil to
+const wires = `M${CX} ${P1} V${YT} H${KX} V${K1} M${KX} ${K2} V${YB} H${CX} V${P2}`;
+// graphs: q and i over one period
+const GB1 = { x: 34, y: 10, w: 250, h: 70 };
+const GB2 = { x: 34, y: 100, w: 250, h: 70 };
+const qm = C * U0;
+const Im = W0 * qm;
+const g1 = mapper(GB1, T, qm * 1.15);
+const g2 = mapper(GB2, T, Im * 1.15);
+const qPath = g1.line(sample((t) => qm * Math.cos(W0 * t), T));
+const iPath = g2.line(sample((t) => -Im * Math.sin(W0 * t), T));
+const quarters = [0, 1, 2, 3, 4].map((k) => ({ k, x: GB1.x + (GB1.w * k) / 4 }));
+const qLab = ['0', 'T/4', 'T/2', '3T/4', 'T'];
+const MOM = ['0', '<i>T</i>/4', '<i>T</i>/2', '3<i>T</i>/4', '<i>T</i>'];
+const STEPS = ['конденсатор заряжен', 'ток наибольший', 'конденсатор перезаряжен', 'ток наибольший, в другую сторону', 'как в начале'];
+---
+
+<EmkStyles />
+<figure class="g7 emk lcl not-content" data-lcl>
+	<div class="g7__grid emk-two">
+		<svg class="g7__svg" viewBox="0 0 300 250" role="img" aria-label="Колебательный контур: конденсатор слева, катушка справа. Заряды на обкладках, линии электрического поля между ними, линии магнитного поля в катушке и ток в проводах меняются со временем">
+			<path class="emk-wire" d={wires}></path>
+			<g data-e></g>
+			<path class="emk-plate" d={capV(CX, (P1 + P2) / 2, 70, P2 - P1)}></path>
+			<g data-sq1></g>
+			<g data-sq2></g>
+			<path class="emk-coil" d={coilV(KX, K1, K2, 6, 1)}></path>
+			<g data-b></g>
+			<g data-chev></g>
+			<text x={CX - 44} y={(P1 + P2) / 2 + 5} class="t-i" text-anchor="end">C</text>
+			<text x={KX + 34} y={K1 + 4} class="t-i">L</text>
+			<text x={CX + 42} y={P1 - 8} class="t-small" data-p1>обкладка 1</text>
+		</svg>
+		<svg class="g7__svg" viewBox="0 0 300 250" role="img" aria-label="Графики заряда конденсатора и силы тока за один период и полосы энергий электрического и магнитного поля">
+			{[GB1, GB2].map((b) => <path class="emk-grid" d={`M${b.x} ${b.y + b.h / 2} H${b.x + b.w}`}></path>)}
+			{quarters.map((q) => <path class="emk-grid" d={`M${q.x} ${GB1.y} V${GB1.y + GB1.h} M${q.x} ${GB2.y} V${GB2.y + GB2.h}`} stroke-dasharray="2 3"></path>)}
+			<path class="emk-axis" d={`M${GB1.x} ${GB1.y - 4} V${GB1.y + GB1.h + 2} M${GB2.x} ${GB2.y - 4} V${GB2.y + GB2.h + 2}`}></path>
+			<path class="emk-cq" d={qPath}></path>
+			<path class="emk-ci" d={iPath}></path>
+			<text x={GB1.x - 6} y={GB1.y + 10} text-anchor="end" class="t-i t-cq">q</text>
+			<text x={GB2.x - 6} y={GB2.y + 10} text-anchor="end" class="t-i t-ci">i</text>
+			<text x={GB1.x - 6} y={GB1.y + GB1.h / 2 + 4} text-anchor="end" class="t-axis">0</text>
+			<text x={GB2.x - 6} y={GB2.y + GB2.h / 2 + 4} text-anchor="end" class="t-axis">0</text>
+			{quarters.map((q) => <text x={q.x} y={GB2.y + GB2.h + 13} text-anchor="middle" class="t-axis">{qLab[q.k]}</text>)}
+			<line class="emk-cursor" data-cur x1={GB1.x} x2={GB1.x} y1={GB1.y - 4} y2={GB2.y + GB2.h + 2}></line>
+			<circle r="3.5" class="emk-q" data-dq></circle>
+			<circle r="3.5" class="emk-if" data-di></circle>
+			<!-- energy bars -->
+			<g transform="translate(0 188)">
+				<text x="40" y="11" text-anchor="end" class="t-cq lcl-wl"><tspan class="lcl-wi">W</tspan><tspan dy="3" font-size="10">эл</tspan></text>
+				<rect x="46" y="2" width="0" height="11" rx="2" class="emk-q" data-bw1></rect>
+				<text x="40" y="31" text-anchor="end" class="t-cb lcl-wl"><tspan class="lcl-wi">W</tspan><tspan dy="3" font-size="10">м</tspan></text>
+				<rect x="46" y="22" width="0" height="11" rx="2" class="emk-bf" data-bw2></rect>
+				<text x="40" y="51" text-anchor="end" class="lcl-wl"><tspan class="lcl-wi">W</tspan></text>
+				<rect x="46" y="42" width="180" height="11" rx="2" class="lcl-wsum"></rect>
+				<text x="231" y="52" class="t-axis">0,5 мДж</text>
+			</g>
+		</svg>
+	</div>
+	<div class="lcl__ctrl">
+		<ol class="lcl__steps" data-steps>
+			<li class="lcl__run"><button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button><button type="button" class="g7__btn" data-stop>Стоп</button><button type="button" class="g7__btn" data-step aria-label="Шаг: следующая четверть периода">Шаг</button></li>
+			{STEPS.map((s, k) => <li><button type="button" class="g7__btn lcl__st" aria-pressed={k === 0 ? 'true' : 'false'} aria-label={`${MOM[k].replace(/<\/?i>/g, '')} — ${s}`} data-k={k} data-say={s} set:html={MOM[k]}></button></li>)}
+			<li class="lcl__now" aria-live="polite" data-now></li>
+		</ol>
+	</div>
+	<div class="emk__read lcl__read" aria-live="off">
+		<span><i>t</i> = <b data-r="t"></b></span>
+		<span><i>q</i> = <b data-r="q"></b></span>
+		<span><i>i</i> = <b data-r="i"></b></span>
+		<span><i>W</i><sub>эл</sub> = <b data-r="w1"></b></span>
+		<span><i>W</i><sub>м</sub> = <b data-r="w2"></b></span>
+		<span><i>W</i> = <b data-r="w"></b></span>
+	</div>
+	<figcaption class="g7__caption"><i>L</i> = 0,1&nbsp;Гн, <i>C</i> = 10&nbsp;мкФ, вначале 10&nbsp;В. Синие линии — электрическое поле, фиолетовые — магнитное, стрелки — ток (<i>i</i>&nbsp;&gt;&nbsp;0 заряжает обкладку&nbsp;1). Замедлено примерно в 1300 раз.</figcaption>
+</figure>
+
+<style is:global>
+	.lcl .lcl-wsum {
+		fill: var(--sl-color-gray-4);
+	}
+	.lcl__ctrl {
+		margin-top: 0.4rem;
+	}
+	.lcl .lcl__read {
+		margin-top: 0.4rem;
+	}
+	.lcl__steps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.lcl__steps li {
+		margin: 0;
+	}
+	@media (min-width: 40rem) {
+		.lcl .g7__svg {
+			max-width: 16.5rem;
+			margin-inline: auto;
+		}
+	}
+	.lcl__read {
+		grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+		padding-block: 0.35rem;
+		gap: 0.1rem 0.9rem;
+		font-size: var(--sl-text-xs);
+	}
+	.lcl__run {
+		display: flex;
+		gap: 0.35rem;
+	}
+	.lcl__run .g7__btn {
+		padding: 0.25rem 0.7rem;
+	}
+	.lcl__st {
+		font-weight: 600;
+		padding: 0.25rem 0.55rem;
+		min-width: 2.6rem;
+	}
+	.lcl__now {
+		flex-basis: 100%;
+		align-self: center;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.lcl__now i {
+		font-family: var(--ig-font-math);
+	}
+	.lcl__st i,
+	.lcl .lcl-wi {
+		font-family: var(--ig-font-math);
+		font-style: italic;
+	}
+	.lcl .lcl-wl {
+		font-size: 13px;
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { BASE, freeLC, lcEnergies } from './emk';
+	import { chev, arrow, P, signSlots } from './draw';
+
+	const { L, C, U0 } = BASE;
+	const W0 = 1 / Math.sqrt(L * C);
+	const T = (2 * Math.PI) / W0;
+	const qm = C * U0;
+	const Im = W0 * qm;
+	const SHOW = 8; // s on screen per period
+	const CX = 70, KX = 236, YT = 28, YB = 236, P1 = 112, P2 = 148, K1 = 72, K2 = 192;
+	const GB1 = { x: 34, y: 10, w: 250, h: 70 };
+	const GB2 = { x: 34, y: 100, w: 250, h: 70 };
+	// the wire loop as a polyline from the upper plate, along the top wire, down the coil, back along the bottom to the
+	// lower plate (positive current runs against this order: it flows into the upper plate)
+	const LOOP: [number, number][] = [[CX, P1], [CX, YT], [KX, YT], [KX, YB], [CX, YB], [CX, P2]];
+	const segs = LOOP.slice(1).map((p, k) => {
+		const a = LOOP[k];
+		return { a, b: p, len: Math.hypot(p[0] - a[0], p[1] - a[1]) };
+	});
+	const TOTAL = segs.reduce((s, g) => s + g.len, 0);
+	const at = (s: number) => {
+		for (const g of segs) {
+			if (s <= g.len) {
+				const u = s / g.len;
+				return { x: g.a[0] + (g.b[0] - g.a[0]) * u, y: g.a[1] + (g.b[1] - g.a[1]) * u, deg: (Math.atan2(g.b[1] - g.a[1], g.b[0] - g.a[0]) * 180) / Math.PI };
+			}
+			s -= g.len;
+		}
+		return { x: LOOP[5][0], y: LOOP[5][1], deg: -90 };
+	};
+	const SPACING = 34;
+	const nCh = Math.floor(TOTAL / SPACING);
+	const ns = 'http://www.w3.org/2000/svg';
+	const mk = (p: Element, tag: string, a: Record<string, string | number>) => {
+		const e = document.createElementNS(ns, tag);
+		for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v));
+		p.append(e);
+		return e;
+	};
+	const fmt = (v: number, d: number) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('.', ',').replace('-', '−');
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-lcl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const playBtn = q<HTMLButtonElement>('[data-play]');
+		const now = q<HTMLElement>('[data-now]');
+		const stepBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-k]')];
+		let t = 0; // real time, s
+		let running = false;
+		let flow = 0; // px along the loop, for the chevrons
+		const r = (k: string) => q(`[data-r="${k}"]`);
+		const draw = () => {
+			const { q: qq, i } = freeLC(L, C, qm, t);
+			const e = lcEnergies(L, C, qq, i);
+			const ph = (t % T) / T;
+			// charges
+			const n = 2 * Math.round((3 * Math.abs(qq)) / qm);
+			const top = qq >= 0 ? '+' : '−';
+			const bot = qq >= 0 ? '−' : '+';
+			for (const [sel, y, s] of [['[data-sq1]', P1 - 9, top], ['[data-sq2]', P2 + 10, bot]] as const) {
+				const g = q(sel);
+				g.replaceChildren();
+				for (const x of signSlots(n, CX, 9, 6)) {
+					const tx = mk(g, 'text', { x: x.toFixed(1), y, class: `emk-sign ${s === '+' ? 't-ci' : 't-cq'}` });
+					tx.textContent = s;
+				}
+			}
+			// field lines between the plates, from + to −
+			const eg = q('[data-e]');
+			eg.replaceChildren();
+			const ne = Math.round((5 * Math.abs(qq)) / qm);
+			for (let k = 0; k < ne; k++) {
+				const x = CX - 24 + (48 * (k + 0.5)) / 5;
+				mk(eg, 'path', { class: 'emk-e', d: `M${P(x, P1 + 3)} V${P2 - 3}` });
+				const [, tip] = qq >= 0 ? arrow(x, P1 + 6, x, (P1 + P2) / 2 + 5, 5) : arrow(x, P2 - 6, x, (P1 + P2) / 2 - 5, 5);
+				mk(eg, 'path', { class: 'emk-ef', d: tip });
+			}
+			// magnetic field lines along the coil: the current runs down the coil when i < 0 (out of the upper plate)
+			const bg = q('[data-b]');
+			bg.replaceChildren();
+			const nb = Math.round((3 * Math.abs(i)) / Im);
+			for (let k = 0; k < nb; k++) {
+				const x = KX + 4 + 8 * k;
+				mk(bg, 'path', { class: 'emk-b', d: `M${P(x, K1 - 14)} V${K2 + 14}` });
+				const up = i > 0; // current up the coil's wire → field up along the axis (right-hand rule, turns as drawn)
+				const [, tip] = up ? arrow(x, (K1 + K2) / 2 + 6, x, (K1 + K2) / 2 - 6, 6) : arrow(x, (K1 + K2) / 2 - 6, x, (K1 + K2) / 2 + 6, 6);
+				mk(bg, 'path', { class: 'emk-bf', d: tip });
+			}
+			if (nb) {
+				const tx = mk(bg, 'text', { x: KX + 30, y: (K1 + K2) / 2 + 26, class: 't-i t-cb' });
+				tx.textContent = 'B';
+				mk(bg, 'path', { class: 'emk-b', d: `M${P(KX + 29, (K1 + K2) / 2 + 12)} h9 m-3 -2.5 l3 2.5 l-3 2.5` });
+			}
+			// current chevrons
+			const cg = q('[data-chev]');
+			cg.replaceChildren();
+			const amp = Math.abs(i) / Im;
+			if (amp > 0.04) {
+				for (let k = 0; k < nCh; k++) {
+					let s = (k * SPACING + flow) % TOTAL;
+					if (s < 0) s += TOTAL;
+					const p = at(s);
+					if (Math.abs(p.x - CX) < 1 && p.y > P1 - 20 && p.y < P2 + 20) continue; // keep clear of the charge signs
+					// positive i runs against the loop order
+					mk(cg, 'path', { class: 'emk-i', d: chev(p.x, p.y, i > 0 ? p.deg + 180 : p.deg, 5), opacity: (0.25 + 0.75 * amp).toFixed(2) });
+				}
+			}
+			// graphs
+			const x = GB1.x + GB1.w * ph;
+			const cur = q('[data-cur]');
+			cur.setAttribute('x1', x.toFixed(1));
+			cur.setAttribute('x2', x.toFixed(1));
+			q('[data-dq]').setAttribute('cx', x.toFixed(1));
+			q('[data-dq]').setAttribute('cy', (GB1.y + GB1.h / 2 - (qq / (qm * 1.15)) * (GB1.h / 2)).toFixed(1));
+			q('[data-di]').setAttribute('cx', x.toFixed(1));
+			q('[data-di]').setAttribute('cy', (GB2.y + GB2.h / 2 - (i / (Im * 1.15)) * (GB2.h / 2)).toFixed(1));
+			q('[data-bw1]').setAttribute('width', ((180 * e.wel) / (C * U0 * U0 / 2)).toFixed(1));
+			q('[data-bw2]').setAttribute('width', ((180 * e.wm) / (C * U0 * U0 / 2)).toFixed(1));
+			// readouts
+			r('t').textContent = `${fmt(t * 1e3, 3)} мс`;
+			r('q').textContent = `${fmt(qq * 1e6, 1)} мкКл`;
+			r('i').textContent = `${fmt(i * 1e3, 1)} мА`;
+			r('w1').textContent = `${fmt(e.wel * 1e3, 3)} мДж`;
+			r('w2').textContent = `${fmt(e.wm * 1e3, 3)} мДж`;
+			r('w').textContent = `${fmt(e.w * 1e3, 3)} мДж`;
+			// the moment the run stands on
+			const quarter = Math.round(ph * 4);
+			const on = !running && Math.abs(ph * 4 - quarter) < 1e-6 ? quarter : -1;
+			const onK = on === 0 && t > T / 2 ? 4 : on;
+			stepBtns.forEach((b, k) => b.setAttribute('aria-pressed', String(k === onK)));
+			// the moment in words: the nearest quarter within 1/16 of a period
+			const near = Math.round(ph * 4);
+			if (Math.abs(ph * 4 - near) < 0.25) {
+				const k = near === 0 && t > T / 2 && !running ? 4 : near % 4;
+				const b = stepBtns[k];
+				now.innerHTML = `<b>${b.innerHTML}</b> — ${b.dataset.say}`;
+			}
+		};
+		const setRun = (v: boolean) => {
+			running = v;
+			playBtn.textContent = v ? 'Пауза' : 'Пуск';
+			if (v) wake();
+			draw();
+		};
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			const dtr = (dt / SHOW) * T;
+			t += dtr;
+			flow -= (dt * 70 * freeLC(L, C, qm, t).i) / Im;
+			draw();
+			return true;
+		});
+		playBtn.addEventListener('click', () => setRun(!running));
+		q('[data-stop]').addEventListener('click', () => {
+			t = 0;
+			setRun(false);
+		});
+		const goTo = (k: number) => {
+			t = (k * T) / 4;
+			setRun(false);
+		};
+		q('[data-step]').addEventListener('click', () => {
+			const k = Math.floor(((t % T) / T) * 4 + 1e-6) + 1;
+			goTo(Math.min(k, 4));
+		});
+		for (const b of stepBtns) b.addEventListener('click', () => goTo(+b.dataset.k!));
+		draw();
+	}
+</script>

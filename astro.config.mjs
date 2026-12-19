@@ -105,7 +105,7 @@ export default defineConfig({
 				]),
 				grade(11, [
 					section('Электродинамика', '11-klass/elektrodinamika', ['magnitnoe-pole', 'sila-lorenca', 'elektromagnitnaya-indukciya', 'samoindukciya']),
-					section('Колебания и волны', '11-klass/kolebaniya-i-volny', ['mehanicheskie-kolebaniya']),
+					section('Колебания и волны', '11-klass/kolebaniya-i-volny', ['mehanicheskie-kolebaniya', 'elektromagnitnye-kolebaniya']),
 					section('Квантовая физика', '11-klass/kvantovaya-fizika', ['fotoeffekt']),
 					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
 				]),
