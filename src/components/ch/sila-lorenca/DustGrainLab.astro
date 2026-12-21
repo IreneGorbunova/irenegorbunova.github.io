@@ -1,0 +1,465 @@
+---
+/**
+ * «Заряженная пылинка в магнитном поле» (grade 11, «Сила Лоренца», after the electron problem and before
+ * «Масс-спектрограф»; Irina, 21 Dec 2026, item 8, case «б»): a charged dust grain enters horizontally a uniform
+ * horizontal magnetic field that points away from the viewer (⊗), across its velocity; gravity acts as well. Side view.
+ * Physics in dust.ts (exact closed form: a drift υ_d = mg/(qB) plus a uniform turn).
+ *
+ * Values and their origin:
+ *   m = 1,0·10⁻¹⁵ кг (fixed): a mineral grain of density 2000 кг/м³ and radius 0,49 мкм.
+ *   |q| = 0,5–2,0·10⁻¹⁴ Кл (step 0,5), the sign + or −: 31 000–125 000 elementary charges. The field at the surface of
+ *     the grain kq/r² is at most 9·10⁹·2·10⁻¹⁴/(4,92·10⁻⁷)² = 7,4·10⁸ В/м, below the ~10⁹ В/м at which a small grain
+ *     loses charge by field emission.
+ *   B = 0,2–1,0 Тл (step 0,1): a laboratory electromagnet.
+ *   υ = 0,10–2,00 м/с (step 0,01).
+ *   The field region is 60 см long and 32 см high; the plate under it is 60 см long; the grain enters at its left edge
+ *   10 см above the plate. With these ranges the highest path reaches 30,4 см, so a grain never leaves through the top.
+ * Why a dust grain: for the proton of ParticleLab (1·10⁶ м/с, 0,2 Тл) the Lorentz force eυB = 3,2·10⁻¹⁴ Н is
+ *   2·10¹² times its weight (1,6·10⁻²⁶ Н), for the electron 3,6·10¹⁵ times; gravity matters only for heavy slow particles.
+ * Numbers (python, closed form checked by RK4): q = +1·10⁻¹⁴ Кл, B = 1 Тл: υ_d = 0,98 м/с, ω = 10 с⁻¹ (a turn
+ *   0,628 с); υ = 0,98 — straight; υ = 0,60 — dips 7,6 см and flies over the plate; υ = 0,40 — lands 19 см from the
+ *   edge after 0,24 с; υ = 1,50 — rises 10,4 см and flies over. q = −1·10⁻¹⁴ Кл, υ = 0,98 м/с: lands 6,7 см from the
+ *   edge after 0,11 с (free fall from 10 см takes 0,14 с; every negative grain that lands does it sooner).
+ *   B = 0,5 Тл: straight at 1,96 м/с. On the 0,01 м/с grid the nearest speed to υ_d leaves at most 1,3 мм off the
+ *   line; a path within 2 мм of the line counts as «почти прямо».
+ * Drawing: 5 px per см (500 px/м), equal scales; the grain is drawn 10 px across (really 1 мкм). Forces to scale:
+ *   mg = 9,8·10⁻¹⁵ Н is 18 px; the Lorentz force |q|υB at the present speed in the same scale (at most 4,1 mg = 73 px
+ *   at the entry; a longer arrow, possible only after a long fall, is cut at 80 px). υ⃗ shows the direction only (30 px).
+ * Time is slowed 5 times (the longest flight in the field, 1,25 с, lasts 6,2 с on the screen). Out of the field only
+ *   gravity acts; the path is drawn until the grain leaves the picture.
+ * Controls: «Пуск», «Пауза / Продолжить», «Сначала» (rules of 18 Dec 2026); a change of any control goes back to the
+ *   start. Animations always play (the site ignores the reduce-motion setting, src/plugins/motion.mjs).
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import VlabStyles from '../elektrostatika/VlabStyles.astro';
+import VecStyles from '../magnitnoe-pole/VecStyles.astro';
+---
+
+<G7Styles />
+<VecStyles />
+<VlabStyles />
+<figure class="g7 sldg fs2 fs2--wide not-content" data-sl-dust>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 34 360 228" role="img" aria-label="Заряженная пылинка влетает горизонтально в однородное магнитное поле, линии которого уходят от нас. На неё действуют сила тяжести и сила Лоренца. Под областью поля лежит пластина, на которую пылинка может упасть" data-svg>
+			<g data-bg></g>
+			<g data-track></g>
+			<g data-vec></g>
+			<g data-dot></g>
+			<g data-labels></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row" role="group" aria-label="Знак заряда пылинки">
+				<span class="g7__label">Знак заряда:</span>
+				<div class="g7__seg">
+					<button type="button" class="g7__btn" aria-pressed="true" data-sign="1">+</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-sign="-1">−</button>
+				</div>
+			</div>
+			<label class="g7__slider">
+				<span>Модуль заряда |<i>q</i>|</span>
+				<output data-oq></output>
+				<input type="range" min="0.5" max="2" step="0.5" value="1" data-q aria-label="Модуль заряда пылинки, единицы десять в минус четырнадцатой степени кулона" />
+			</label>
+			<label class="g7__slider">
+				<span>Скорость <i>υ</i></span>
+				<output data-ov></output>
+				<input type="range" min="0.1" max="2" step="0.01" value="0.6" data-v aria-label="Скорость пылинки при влёте в поле, метры в секунду" />
+			</label>
+			<label class="g7__slider">
+				<span>Индукция поля <i>B</i></span>
+				<output data-ob></output>
+				<input type="range" min="0.2" max="1" step="0.1" value="1" data-b aria-label="Индукция магнитного поля, тесла" />
+			</label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-go>Пуск</button>
+				<button type="button" class="g7__btn" data-pause disabled>Пауза</button>
+				<button type="button" class="g7__btn" data-reset>Сначала</button>
+				<button type="button" class="g7__btn" aria-pressed="true" data-vecs>Векторы</button>
+			</div>
+			<ul class="g7__read" aria-live="polite">
+				<li><span>сила тяжести <i>mg</i></span> <b data-fg></b></li>
+				<li><span>сила Лоренца при влёте <span class="nw">|<i>q</i>|<i>υB</i></span></span> <b data-fl></b></li>
+			</ul>
+			<p class="g7__note sldg__out" aria-live="polite" data-out></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Масса пылинки 1,0·10<sup>−15</sup>&nbsp;кг, её размер около 1&nbsp;мкм (нарисована крупно). Движение замедлено в 5&nbsp;раз. Зелёная стрелка — направление скорости, золотая — сила Лоренца, серая — сила тяжести; силы в одном масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	[data-sl-dust] .g7__seg .g7__btn {
+		padding: 0.32rem 0.8rem;
+	}
+	/* «Полный экран»: the shared layout of src/components/fullscreen/fs.css (fs2 fs2--wide): the drawing large on the
+	   left, the controls a column on the right */
+	[data-sl-dust] .nw {
+		white-space: nowrap;
+	}
+	[data-sl-dust] .sldg__out {
+		min-height: 3.2em;
+		color: var(--sl-color-white);
+	}
+	[data-sl-dust] .sldg__x {
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.1;
+		stroke-linecap: round;
+	}
+	[data-sl-dust] .sldg__xc {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 0.9;
+	}
+	[data-sl-dust] .sldg__field {
+		fill: color-mix(in oklab, var(--g7-violet) 7%, transparent);
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1;
+		stroke-dasharray: 5 4;
+	}
+	[data-sl-dust] .sldg__plate {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+	[data-sl-dust] .sldg__dim {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+		fill: none;
+	}
+	[data-sl-dust] text.sldg__small {
+		font-size: 12px;
+		fill: var(--sl-color-gray-2);
+	}
+	[data-sl-dust] .sldg__trk {
+		fill: none;
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	[data-sl-dust] .sldg__trk--free {
+		stroke-width: 1.6;
+		stroke-dasharray: 4 3;
+	}
+	[data-sl-dust] .sldg__trk--p {
+		stroke: var(--g7-red);
+	}
+	[data-sl-dust] .sldg__trk--e {
+		stroke: var(--g7-blue);
+	}
+	[data-sl-dust] .sldg__dot--p {
+		fill: var(--g7-red);
+		stroke: var(--sl-color-white);
+		stroke-width: 0.8;
+	}
+	[data-sl-dust] .sldg__dot--e {
+		fill: var(--g7-blue);
+		stroke: var(--sl-color-white);
+		stroke-width: 0.8;
+	}
+	[data-sl-dust] .sldg__sign {
+		stroke: white;
+		stroke-width: 1.3;
+		stroke-linecap: round;
+	}
+	[data-sl-dust] .sldg__v {
+		stroke: var(--g7-green);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		fill: none;
+	}
+	[data-sl-dust] .sldg__vh {
+		fill: var(--g7-green);
+	}
+	[data-sl-dust] .sldg__f {
+		stroke: var(--g7-gold);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		fill: none;
+	}
+	[data-sl-dust] .sldg__fh {
+		fill: var(--g7-gold);
+	}
+	[data-sl-dust] .sldg__g {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		fill: none;
+	}
+	[data-sl-dust] .sldg__gh {
+		fill: var(--sl-color-gray-2);
+	}
+	[data-sl-dust] .vl--gray {
+		color: var(--sl-color-gray-2);
+	}
+	[data-sl-dust] .vl--green {
+		color: var(--g7-green);
+	}
+</style>
+
+<script>
+	import { el, loop } from '../g7/kit';
+	import { arrow } from '../elektrostatika/vec';
+	import { vlabSvg, vlabWidth } from '../elektrostatika/vlab';
+	import { vlab } from '../magnitnoe-pole/vl';
+	import { sig } from '../magnitnoe-pole/consts';
+	import { placer, type Pt } from '../magnitnoe-pole/p2-place';
+	import { M, G, H0, LEN, TOP, motion, posAt, velAt, leave, type Motion } from './dust';
+
+	const SC = 500; // px per metre
+	const X0 = 40; // the left edge of the field (the entry) on the screen
+	const YP = 228; // the top of the plate on the screen
+	const VW = 360;
+	const VH = 262;
+	const SLOW = 5; // screen seconds per real second
+	const FG_PX = 18; // the arrow of mg
+	const F_MAX = 80;
+	const DT = 1e-3; // the sampling of the path, real seconds
+	const scr = (p: { x: number; y: number }): Pt => ({ x: X0 + p.x * SC, y: YP - p.y * SC });
+	const f = (v: number) => v.toFixed(1);
+	const sup = (n: number) => String(n).split('').map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹⁻'['0123456789-'.indexOf(c)] ?? c).join('');
+	// two significant digits with a power of ten, trailing zero kept: 6e-15 → «6,0·10⁻¹⁵»
+	const sci = (v: number) => {
+		let p = Math.floor(Math.log10(v));
+		let m = Math.round((v / 10 ** p) * 10) / 10;
+		if (m >= 10) {
+			m /= 10;
+			p += 1;
+		}
+		return `${sig(m, 2)}·10${sup(p)}`;
+	};
+	const cm = (m: number) => `${sig(m * 100, 2)}&nbsp;см`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-sl-dust]')) {
+		const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const add = <K extends keyof SVGElementTagNameMap>(g: Element, tag: K, a: Record<string, string | number> = {}, text?: string) => {
+			const e = el(tag, a, text);
+			g.append(e);
+			return e;
+		};
+		const bg = $<SVGGElement>('[data-bg]');
+		const trk = $<SVGGElement>('[data-track]');
+		const vec = $<SVGGElement>('[data-vec]');
+		const dotG = $<SVGGElement>('[data-dot]');
+		const labels = $<SVGGElement>('[data-labels]');
+		const sq = $<HTMLInputElement>('[data-q]');
+		const sv = $<HTMLInputElement>('[data-v]');
+		const sb = $<HTMLInputElement>('[data-b]');
+		const go = $<HTMLButtonElement>('[data-go]');
+		const pause = $<HTMLButtonElement>('[data-pause]');
+		const bvec = $<HTMLButtonElement>('[data-vecs]');
+		const out = $<HTMLElement>('[data-out]');
+		let sign = 1;
+		let running = false;
+		let showVec = true;
+		let t = 0; // real seconds since the entry
+
+		// one run: the motion, the exit from the field, the sampled path (in the field, then free flight)
+		type Sample = { t: number; x: number; y: number; vx: number; vy: number; inField: boolean };
+		let R: Motion = motion(1e-14, 1, 0.6);
+		let q = 1e-14;
+		let B = 1;
+		let ex = leave(R);
+		let path: Sample[] = [];
+		let tEnd = 0;
+		const state = (tt: number): Sample => {
+			if (tt <= ex.t) {
+				const p = posAt(R, tt);
+				const v = velAt(R, tt);
+				return { t: tt, x: p.x, y: p.y, vx: v.vx, vy: v.vy, inField: true };
+			}
+			// out of the field: free flight from the exit point
+			const v0 = velAt(R, ex.t);
+			const tau = tt - ex.t;
+			return { t: tt, x: ex.p.x + v0.vx * tau, y: ex.p.y + v0.vy * tau - (G * tau * tau) / 2, vx: v0.vx, vy: v0.vy - G * tau, inField: false };
+		};
+		const onScreen = (s: Sample) => {
+			const P = scr(s);
+			return P.x > -8 && P.x < VW + 8 && P.y < VH + 8 && P.y > 26;
+		};
+		const setup = () => {
+			q = sign * +sq.value * 1e-14;
+			B = +sb.value;
+			const v = +sv.value;
+			R = motion(q, B, v);
+			ex = leave(R);
+			path = [];
+			for (let tt = 0; tt < ex.t; tt += DT) path.push(state(tt));
+			path.push(state(ex.t));
+			tEnd = ex.t;
+			if (ex.how !== 'plate')
+				for (let tt = ex.t + DT; tt < ex.t + 2; tt += DT) {
+					const s = state(tt);
+					path.push(s);
+					tEnd = tt;
+					if (!onScreen(s)) break;
+				}
+			t = 0;
+			running = false;
+			$('[data-oq]').innerHTML = `${sig(+sq.value, 2)}·10${sup(-14)}&nbsp;Кл`;
+			$('[data-ov]').textContent = `${v.toFixed(2).replace('.', ',')} м/с`;
+			$('[data-ob]').textContent = `${B.toFixed(1).replace('.', ',')} Тл`;
+			$('[data-fg]').textContent = `${sci(M * G)} Н, вниз`;
+			$('[data-fl]').textContent = `${sci(Math.abs(q) * v * B)} Н, ${sign > 0 ? 'вверх' : 'вниз'}`;
+		};
+
+		// what happened, said when the grain leaves the field
+		const verdict = () => {
+			const where = ex.how;
+			if (where === 'plate') return `Пылинка упала на пластину в ${cm(ex.p.x)} от края поля через ${sig(ex.t, 2)}&nbsp;с.`;
+			if (where === 'left') return 'Пылинка повернула назад и вылетела из поля, не долетев до пластины.';
+			if (where === 'top') return 'Пылинка поднялась и вылетела из поля вверх.';
+			if (ex.dev < 5e-5) return 'Пылинка летит прямо: сила Лоренца уравновешивает силу тяжести.';
+			if (ex.dev < 2e-3) return 'Пылинка летит почти прямо: она отклоняется от прямой меньше чем на 2&nbsp;мм.';
+			if (H0 - ex.ymin > ex.ymax - H0) return `Пылинка опустилась на ${cm(H0 - ex.ymin)}, снова поднялась и пролетела над пластиной.`;
+			return `Пылинка поднялась на ${cm(ex.ymax - H0)} и пролетела над пластиной.`;
+		};
+
+		const drawBg = () => {
+			bg.replaceChildren();
+			const top = YP - TOP * SC;
+			add(bg, 'rect', { class: 'sldg__field', x: X0, y: f(top), width: LEN * SC, height: f(TOP * SC) });
+			for (let i = 0; i < 10; i++)
+				for (let j = 0; j < 5; j++) {
+					const x = X0 + 15 + i * 30;
+					const y = top + 14 + j * 30;
+					add(bg, 'path', { class: 'sldg__x', d: `M${x - 3.5} ${y - 3.5}L${x + 3.5} ${y + 3.5}M${x + 3.5} ${y - 3.5}L${x - 3.5} ${y + 3.5}` });
+					add(bg, 'circle', { class: 'sldg__xc', cx: x, cy: f(y), r: 5.5 });
+				}
+			// the plate and its length
+			add(bg, 'rect', { class: 'sldg__plate', x: X0, y: YP, width: LEN * SC, height: 7, rx: 1.5 });
+			add(bg, 'text', { class: 'sldg__small', x: X0 + (LEN * SC) / 2, y: YP + 22, 'text-anchor': 'middle' }, 'пластина, 60 см');
+			// the entry height
+			const ye = YP - H0 * SC;
+			add(bg, 'path', { class: 'sldg__dim', d: `M26 ${ye}H34M30 ${ye}V${YP}M26 ${YP}H34` });
+			add(bg, 'text', { class: 'sldg__small', x: 0, y: 0, 'text-anchor': 'middle', transform: `translate(21 ${f((ye + YP) / 2)}) rotate(-90)` }, '10 см');
+			// B⃗ away from the viewer
+			const bw = vlabWidth('', 14);
+			const g = add(bg, 'g');
+			g.innerHTML = `<g transform="translate(${f(X0 + 4 + bw / 2)} ${f(top - 12)})">${vlabSvg('B', '', 'vl--violet', 14)}</g><text class="sldg__small" x="${f(X0 + 10 + bw)}" y="${f(top - 13)}">уходит от нас (⊗)</text>`;
+		};
+
+		const draw = () => {
+			trk.replaceChildren();
+			vec.replaceChildren();
+			dotG.replaceChildren();
+			labels.replaceChildren();
+			const cls = sign > 0 ? 'p' : 'e';
+			const pl = placer({ x0: 2, y0: 36, x1: VW - 2, y1: VH - 2 });
+			const top = YP - TOP * SC;
+			pl.block({ x: X0 + 70, y: top - 17, w: 140, h: 20 });
+			pl.block({ x: X0 + (LEN * SC) / 2, y: YP + 16, w: 110, h: 18 });
+			pl.thick({ x: X0, y: YP + 3.5 }, { x: X0 + LEN * SC, y: YP + 3.5 }, 7);
+			// the path up to now: in the field solid, outside dashed
+			const now = state(t);
+			const dIn: string[] = [];
+			const dOut: string[] = [];
+			for (const s of path) {
+				if (s.t > t) break;
+				const P = scr(s);
+				(s.inField ? dIn : dOut).push(`${(s.inField ? dIn : dOut).length ? 'L' : 'M'}${f(P.x)} ${f(P.y)}`);
+				pl.pts.push(P);
+			}
+			const P = scr(now);
+			(now.inField ? dIn : dOut).push(`${(now.inField ? dIn : dOut).length ? 'L' : 'M'}${f(P.x)} ${f(P.y)}`);
+			if (dOut.length && dIn.length) {
+				const pe = scr(ex.p);
+				dOut.unshift(`M${f(pe.x)} ${f(pe.y)}`);
+				dOut[1] = dOut[1].replace(/^M/, 'L');
+			}
+			if (dIn.length > 1) add(trk, 'path', { class: `sldg__trk sldg__trk--${cls}`, d: dIn.join('') });
+			if (dOut.length > 1) add(trk, 'path', { class: `sldg__trk sldg__trk--free sldg__trk--${cls}`, d: dOut.join('') });
+			// the grain (none once it has flown out of the picture)
+			if (!onScreen(now)) return finish();
+			pl.disc(P, 6);
+			const g = add(dotG, 'g', { transform: `translate(${f(P.x)} ${f(P.y)})` });
+			add(g, 'circle', { class: `sldg__dot--${cls}`, r: 5 });
+			add(g, 'path', { class: 'sldg__sign', d: sign > 0 ? 'M-2.8 0H2.8M0 -2.8V2.8' : 'M-2.8 0H2.8' });
+			if (showVec) {
+				const sp = Math.hypot(now.vx, now.vy) || 1;
+				// υ⃗: the direction (screen y is down)
+				const vd = { x: now.vx / sp, y: -now.vy / sp };
+				const vt = { x: P.x + vd.x * 30, y: P.y + vd.y * 30 };
+				const va = arrow(P.x + vd.x * 6, P.y + vd.y * 6, vt.x, vt.y, 8);
+				add(vec, 'path', { class: 'sldg__v', d: va.line });
+				add(vec, 'path', { class: 'sldg__vh', d: va.head });
+				pl.thick(P, vt, 8);
+				// mg, always down
+				const gt = { x: P.x, y: P.y + FG_PX + 5 };
+				const ga = arrow(P.x, P.y + 5, gt.x, gt.y, 7);
+				add(vec, 'path', { class: 'sldg__g', d: ga.line });
+				add(vec, 'path', { class: 'sldg__gh', d: ga.head });
+				pl.thick(P, gt, 8);
+				const pg = pl.best(pl.byArrow(P, gt, [12, 18, 26]), vlabWidth('тяж') + 6, 22);
+				add(labels, 'g', { transform: `translate(${f(pg.x)} ${f(pg.y + 4)})` }).innerHTML = vlabSvg('F', 'тяж', 'vl--gray', 14);
+				// the Lorentz force F⃗ = q·υ⃗ × B⃗ with B⃗ away from the viewer: q·B·(−υ_y, υ_x); only in the field
+				let pv: Pt | null = null;
+				if (now.inField) {
+					const FL = Math.abs(q) * sp * B;
+					const len = Math.min(F_MAX, (FL / (M * G)) * FG_PX);
+					const fd = { x: (-sign * now.vy) / sp, y: (-sign * now.vx) / sp };
+					if (len > 2) {
+						const ft = { x: P.x + fd.x * (len + 5), y: P.y + fd.y * (len + 5) };
+						const fa = arrow(P.x + fd.x * 5, P.y + fd.y * 5, ft.x, ft.y, Math.min(8, len * 0.6));
+						add(vec, 'path', { class: 'sldg__f', d: fa.line });
+						add(vec, 'path', { class: 'sldg__fh', d: fa.head });
+						pl.thick(P, ft, 8);
+						const pf = pl.best(pl.byArrow(P, ft, [12, 18, 26]), vlabWidth('Л') + 6, 22);
+						add(labels, 'g', { transform: `translate(${f(pf.x)} ${f(pf.y + 4)})` }).innerHTML = vlabSvg('F', 'Л', 'vl--gold', 14);
+					}
+				}
+				pv = pl.best(pl.byArrow(P, vt, [12, 18, 26]), vlabWidth() + 6, 22);
+				add(labels, 'g', { transform: `translate(${f(pv.x)} ${f(pv.y + 4)})` }).innerHTML = vlab('υ', '', 'vl--green', 14);
+			}
+			finish();
+		};
+		// the buttons and the verdict
+		const finish = () => {
+			const done = t >= tEnd - 1e-9;
+			pause.disabled = !running && (t === 0 || done);
+			pause.textContent = !running && t > 0 && !done ? 'Продолжить' : 'Пауза';
+			out.innerHTML = t >= ex.t - 1e-9 ? verdict() : t > 0 ? 'Пылинка летит…' : 'Нажмите «Пуск».';
+		};
+
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			t = Math.min(tEnd, t + dt / SLOW);
+			if (t >= tEnd) running = false;
+			draw();
+			return running;
+		});
+		const restart = () => {
+			setup();
+			draw();
+		};
+		const segBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-sign]')];
+		for (const b of segBtns)
+			b.addEventListener('click', () => {
+				for (const o of segBtns) o.setAttribute('aria-pressed', String(o === b));
+				sign = +b.dataset.sign!;
+				restart();
+			});
+		for (const s of [sq, sv, sb]) s.addEventListener('input', restart);
+		go.addEventListener('click', () => {
+			if (t >= tEnd - 1e-9) t = 0;
+			running = true;
+			draw();
+			wake();
+		});
+		pause.addEventListener('click', () => {
+			running = !running;
+			draw();
+			if (running) wake();
+		});
+		$('[data-reset]').addEventListener('click', () => {
+			running = false;
+			t = 0;
+			draw();
+		});
+		bvec.addEventListener('click', () => {
+			showVec = !showVec;
+			bvec.setAttribute('aria-pressed', String(showVec));
+			draw();
+		});
+		drawBg();
+		restart();
+	}
+</script>
