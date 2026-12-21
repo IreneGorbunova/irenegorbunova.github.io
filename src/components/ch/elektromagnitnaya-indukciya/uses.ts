@@ -3,7 +3,7 @@
  * (wide: desktop, labels at the sides; narrow: phones, 420 units wide so that 15-unit labels stay above 11 px at 390 px)
  * and the labels with their leader lines. All coordinates are in the units of the item's drawing.
  */
-export const ITEMS = ['generator', 'transformer', 'card', 'guitar', 'sensor', 'cooktop', 'detector', 'tube'] as const;
+export const ITEMS = ['generator', 'transformer', 'card', 'guitar', 'sensor', 'cooktop', 'tube'] as const;
 export type Item = (typeof ITEMS)[number];
 export type Layout = 'w' | 'n';
 type Anchor = 'start' | 'middle' | 'end';
@@ -174,19 +174,6 @@ export const DATA: Record<Item, ItemData> = {
 			{ t: ['ток к нам'], key: 'dot', w: [0, 292, 'start'] },
 			{ t: ['ток от нас'], key: 'cross', w: [125, 292, 'start'] },
 			{ t: ['линии магнитной индукции'], key: 'line', w: [0, 314, 'start'] },
-		],
-	},
-	detector: {
-		aria: 'Металлоискатель водят над землёй: под камнем ничего не происходит, а над монетой в ней возникают вихревые токи, их поле доходит до катушки, и прибор подаёт сигнал',
-		vb: vb(-6, 306),
-		labels: [
-			{ g: 'det', t: ['катушка'], at: [[-38, 150]], w: [-40, 122, 'middle'] },
-			{ g: 'det', t: ['сигнал'], at: [[74, 30]], w: [66, 34, 'end'] },
-			{ t: ['камень'], at: [[110, 235]], w: [110, 262, 'middle'] },
-			{ t: ['монета'], at: [[272, 241]], w: [250, 262, 'middle'] },
-			{ t: ['вихревые токи'], c: 'cur', at: [[316, 242]], w: [355, 262, 'middle'] },
-			{ t: ['поле вихревых', 'токов'], c: 'bi', at: [[336, 222]], w: [355, 192, 'middle'] },
-			{ t: ['линии магнитной индукции'], key: 'line', w: [0, 292, 'start'] },
 		],
 	},
 	tube: {

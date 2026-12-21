@@ -161,24 +161,6 @@ const make = (svg: SVGSVGElement) => {
 				});
 			};
 		},
-		detector: () => {
-			const det = q('[data-det]');
-			const resp = qa('[data-resp]');
-			const field = q('[data-dfield]');
-			const led = q('[data-led]');
-			const snd = q('[data-snd]');
-			return (t) => {
-				const cx = 190 + 100 * Math.sin((TAU * t) / 8);
-				det.setAttribute('transform', `translate(${cx.toFixed(1)} 0)`);
-				const r = Math.exp(-(((cx - 288) / 36) ** 2));
-				const ac = Math.sin((TAU * t) / 0.8);
-				op(field, 0.55 + 0.35 * ac);
-				for (const e of resp) op(e, r);
-				phase('ed', r * Math.sign(ac));
-				led.classList.toggle('is-on', r > 0.3);
-				op(snd, r > 0.3 ? r : 0);
-			};
-		},
 		tube: () => {
 			const g = 9.8;
 			const tau = 0.02;
