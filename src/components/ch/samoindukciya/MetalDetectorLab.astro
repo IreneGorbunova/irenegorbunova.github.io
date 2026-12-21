@@ -1,0 +1,571 @@
+---
+/**
+ * «Металлоискатель» (grade 11, «Вихревое электрическое поле»; Irina, 21 Dec 2026, item 13: «да» to «Ученик водит
+ * катушкой над песком и ищет спрятанные монеты по сигналу прибора»).
+ * A vertical cut through a strip of beach 160 см long and the search coil above it, to scale (2,25 px per см):
+ * the coil is one turn 25 см across (A = 12,5 см), its plane 3 см above the sand. Hidden in the sand (x along the
+ * strip, d the depth, k the response, illustrative): a coin at 20 см (5 см deep), a shell at 40 (3), a crown cap at 58
+ * (5 см, k = 0,5), a coin at 80 (12), a nail at 102 (6, k = 0,4), a stone at 124 (8), a coin at 146 (18); coins k = 1,
+ * the stone and the shell k = 0 (they do not conduct). The coin, the cap and the nail are drawn twice their size.
+ * Physics in detector.ts: the coil's changing field makes eddy currents in a metal object, ∝ B_z there; their field
+ * gives the coil an EMF ∝ B_z again, so the signal ∝ k·(B_z/B_c)² (100 for a coin at the coil's center). The meter's
+ * full scale is 40 (normal sensitivity) or 4 (high, ×10); the lamp and the sound come on above 4 % of the full scale.
+ * Check (python, scipy elliptic integrals, independent of detector.ts), the signal with the coil's axis right above
+ * each object, all objects counted: coin 5 см 35,7; cap 17,9; coin 12 см 7,0; nail 11,4; coin 18 см 1,8; the shell
+ * 0,14 and the stone 0,09 (only the tails of the neighbors). The readout shows one decimal.
+ * The coil is dragged along the strip (pointer, touch, arrow keys: 2 см, with Shift 10 см). «Копать здесь» uncovers
+ * every object within 8 см of the coil's axis; «Разрез» shows all objects, their eddy currents and their field.
+ * Drawing: the coil's field lines in the cut (gray, traced at build time), the current in the coil's cross-sections
+ * (⊙ toward us, ⊗ away), the eddy currents at the edges of each object (red, ∝ |B_z|, opposite to the coil's current
+ * while B_z > 0: Lenz), the field of the eddy currents (teal, the coil's lines scaled down, opacity ∝ |B_z|). The
+ * current changes direction once per 0,9 с; a real detector's current alternates thousands of times faster.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import EmiStyles from '../elektromagnitnaya-indukciya/EmiStyles.astro';
+import { A, H, traceLine } from './detector';
+
+const PX = 2.25;
+const W = 360;
+const Y0 = 62; // the sand's surface
+const YB = 122; // the bottom of the drawing
+const YC = Y0 - H * PX; // the coil's plane
+const f1 = (v: number) => Math.round(v * 10) / 10;
+
+// the coil's field lines in its meridian plane, relative to the coil's center, in px (y down)
+const seeds = [0.15, 0.4, 0.62, 0.8, 0.92];
+const lines = seeds.flatMap((s) => {
+	const l = traceLine(s * A, 0, 0.25, 40, -(H + 26), YC / PX + 1);
+	const pts = l.pts.filter((_, i) => i % 3 === 0 || i === l.pts.length - 1);
+	// the arrow: the point nearest to (seed, 3,5 см below the coil) and the direction of the trace there (B_z > 0)
+	let best = 0;
+	l.pts.forEach(([x, z], i) => {
+		if (Math.hypot(x - s * A, z + 3.5) < Math.hypot(l.pts[best][0] - s * A, l.pts[best][1] + 3.5)) best = i;
+	});
+	const p = l.pts[best];
+	const q = l.pts[Math.min(best + 1, l.pts.length - 1)];
+	const ang = (Math.atan2(-(q[1] - p[1]), q[0] - p[0]) * 180) / Math.PI;
+	return [1, -1].map((m) => ({
+		d: 'M' + pts.map(([x, z]) => `${f1(m * x * PX)} ${f1(-z * PX)}`).join('L') + (l.closed ? 'Z' : ''),
+		closed: l.closed,
+		// mirrored: x → −x keeps the field's vertical part, flips the horizontal one
+		ax: f1(m * p[0] * PX),
+		ay: f1(-p[1] * PX),
+		ang: m > 0 ? f1(ang) : f1(180 - ang),
+	}));
+});
+const eddyLines = lines.filter((l) => l.closed).map((l) => l.d);
+
+const OBJ = [
+	{ id: 'coinA', kind: 'coin', x: 20, d: 5, k: 1, name: 'монета' },
+	{ id: 'shell', kind: 'shell', x: 40, d: 3, k: 0, name: 'ракушка' },
+	{ id: 'cap', kind: 'cap', x: 58, d: 5, k: 0.5, name: 'пробка' },
+	{ id: 'coinB', kind: 'coin', x: 80, d: 12, k: 1, name: 'монета' },
+	{ id: 'nail', kind: 'nail', x: 102, d: 6, k: 0.4, name: 'гвоздь' },
+	{ id: 'stone', kind: 'stone', x: 124, d: 8, k: 0, name: 'камень' },
+	{ id: 'coinC', kind: 'coin', x: 146, d: 18, k: 1, name: 'монета' },
+];
+// labels shifted sideways so that neighbors do not touch at 12 px on a phone
+const LDX: Record<string, number> = { coinA: -4, shell: 1, cap: 6 };
+const half: Record<string, number> = { coin: 5.6, cap: 5.9, nail: 11, stone: 7, shell: 6.5 };
+// grains of sand, fixed
+let seed = 7;
+const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const grains = Array.from({ length: 150 }, () => ({ x: f1(rnd() * W), y: f1(Y0 + 3 + rnd() * (YB - Y0 - 4)), r: f1(0.5 + rnd() * 0.6) }));
+const ticks = Array.from({ length: 11 }, (_, i) => {
+	const a = Math.PI * (1 - i / 10);
+	return `M${f1(100 + 70 * Math.cos(a))} ${f1(96 - 70 * Math.sin(a))}L${f1(100 + (i % 5 ? 63 : 59) * Math.cos(a))} ${f1(96 - (i % 5 ? 63 : 59) * Math.sin(a))}`;
+}).join('');
+---
+
+<G7Styles />
+<EmiStyles />
+<figure class="g7 g7--stack fs2 fs2--wide emi11 mdet not-content" style="--fs2-pic: 1.9fr" data-mdet data-objs={JSON.stringify(OBJ)}>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox={`0 0 ${W} ${YB}`} role="img" aria-label="Разрез песка на пляже и катушка металлоискателя над ним. В песке спрятаны монеты и другие предметы" data-svg>
+			<rect class="mdet__sand" x="0" y={Y0} width={W} height={YB - Y0}></rect>
+			{grains.map((g) => <circle class="mdet__grain" cx={g.x} cy={g.y} r={g.r}></circle>)}
+			<path class="mdet__surface" d={`M0 ${Y0}H${W}`}></path>
+			<g class="mdet__ruler" data-ruler>
+				{[10, 20].map((d) => (
+					<g>
+						<path d={`M0 ${Y0 + d * PX}H6`}></path>
+						{d === 20 && <text class="mdet__lab" x="8" y={Y0 + d * PX + 3.5}>20 см</text>}
+					</g>
+				))}
+			</g>
+			{OBJ.map((o) => (
+				<g class={`mdet__obj mdet__obj--${o.kind}`} data-obj={o.id} transform={`translate(${f1(o.x * PX)} ${f1(Y0 + o.d * PX)})`}>
+					{o.k > 0 && (
+						<g class="mdet__bi" data-bi>
+							{eddyLines.map((d) => <path d={d} transform="scale(0.3)"></path>)}
+						</g>
+					)}
+					{o.kind === 'coin' && <ellipse class="mdet__coin" rx="5.6" ry="1.8"></ellipse>}
+					{o.kind === 'cap' && <path class="mdet__metal" d="M-4.6 -1.6H4.6L5.9 1.6L4.7 0.9L3.5 1.6L2.3 0.9L1.2 1.6L0 0.9L-1.2 1.6L-2.3 0.9L-3.5 1.6L-4.7 0.9L-5.9 1.6Z"></path>}
+					{o.kind === 'nail' && <path class="mdet__metal" d="M-11 -2.2H-9.4V2.2H-11ZM-9.4 -0.8H8.4L11 0L8.4 0.8H-9.4Z"></path>}
+					{o.kind === 'stone' && <path class="mdet__stone" d="M-7 1.5Q-7.6 -3.4 -2.4 -4.4Q3.6 -5.6 6.6 -1.8Q8 2.6 3 4Q-5 5.4 -7 1.5Z"></path>}
+					{o.kind === 'shell' && <path class="mdet__shell" d="M0 3.4L-6.4 -1.2Q-4.6 -5.6 0 -5.8Q4.6 -5.6 6.4 -1.2Z M0 3.4L-3.4 -5.2M0 3.4L0 -5.8M0 3.4L3.4 -5.2"></path>}
+					{o.k > 0 && (
+						<g data-eddy>
+							<g transform={`translate(${-half[o.kind] - 4} 0)`}>
+								<circle class="mdet__sym" r="3.2"></circle>
+								<circle class="mdet__dot" data-dot r="1.1"></circle>
+								<path class="mdet__x" data-x d="M-1.8 -1.8L1.8 1.8M-1.8 1.8L1.8 -1.8"></path>
+							</g>
+							<g transform={`translate(${half[o.kind] + 4} 0)`}>
+								<circle class="mdet__sym" r="3.2"></circle>
+								<circle class="mdet__dot" data-dot r="1.1"></circle>
+								<path class="mdet__x" data-x d="M-1.8 -1.8L1.8 1.8M-1.8 1.8L1.8 -1.8"></path>
+							</g>
+						</g>
+					)}
+					<text class="mdet__lab t-halo" x={LDX[o.id] ?? 0} y="13" text-anchor="middle">{o.name}</text>
+				</g>
+			))}
+			<path class="mdet__stick" data-stick></path>
+			<g data-coil transform={`translate(0 ${f1(YC)})`}>
+				<g class="mdet__field">
+					{lines.map((l) => <path d={l.d}></path>)}
+				</g>
+				<g class="mdet__fhead">
+					{lines.map((l) => <path data-fh data-ang={l.ang} transform={`translate(${l.ax} ${l.ay}) rotate(${l.ang})`} d="M3.5 0L-2.5 -2.6L-2.5 2.6Z"></path>)}
+				</g>
+				<ellipse class="mdet__coil" rx={f1(A * PX)} ry="4.5"></ellipse>
+				{[-1, 1].map((m) => (
+					<g transform={`translate(${f1(m * A * PX)} 0)`} data-cs={m}>
+						<circle class="mdet__sym mdet__sym--coil" r="3.8"></circle>
+						<circle class="mdet__dot mdet__dot--coil" data-dot r="1.3"></circle>
+						<path class="mdet__x mdet__x--coil" data-x d="M-2.1 -2.1L2.1 2.1M-2.1 2.1L2.1 -2.1"></path>
+					</g>
+				))}
+				<rect class="mdet__grab" data-grab x={-f1(A * PX) - 8} y="-14" width={f1(2 * A * PX) + 16} height="26" rx="8" tabindex="0" role="slider" aria-label="Катушка: тяните её или двигайте стрелками" aria-valuemin="8" aria-valuemax="152" aria-valuenow="40"></rect>
+			</g>
+			<g data-head>
+				<rect class="mdet__box" x="-13" y="-7" width="26" height="14" rx="3"></rect>
+				<circle class="mdet__led" data-led cx="6" cy="0" r="3.2"></circle>
+				<rect class="mdet__minibar" x="-9" y="-1.5" width="10" height="3" rx="1"></rect>
+				<rect class="mdet__minibar-on" data-minibar x="-9" y="-1.5" width="0" height="3" rx="1"></rect>
+			</g>
+		</svg>
+		<div class="g7__side">
+			<svg class="mdet__meter" viewBox="0 0 200 112" role="img" aria-label="Стрелочный индикатор сигнала">
+				<path class="mdet__arc" d="M30 96A70 70 0 0 1 170 96"></path>
+				<path class="mdet__ticks" d={ticks}></path>
+				<text class="mdet__mt" x="34" y="110" text-anchor="middle">0</text>
+				<text class="mdet__mt" x="166" y="110" text-anchor="middle" data-fs>40</text>
+				<text class="mdet__mt mdet__mt--name" x="100" y="72" text-anchor="middle">сигнал</text>
+				<line class="mdet__needle" data-needle x1="100" y1="96" x2="100" y2="34"></line>
+				<circle class="mdet__pivot" cx="100" cy="96" r="5"></circle>
+				<circle class="mdet__led" data-led cx="182" cy="22" r="6"></circle>
+			</svg>
+			<div class="g7__row" role="group" aria-label="Чувствительность">
+				<span class="g7__label">Чувствительность:</span>
+				<span class="g7__seg" data-sens><button type="button" class="g7__btn" data-s="1" aria-pressed="true">обычная</button><button type="button" class="g7__btn" data-s="10" aria-pressed="false">высокая (×10)</button></span>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-dig>Копать здесь</button>
+				<button type="button" class="g7__btn" data-cut aria-pressed="false">Разрез</button>
+				<button type="button" class="g7__btn" data-snd aria-pressed="false">Звук</button>
+				<button type="button" class="g7__btn" data-reset>Сброс</button>
+			</div>
+			<p class="emi-hint">Катушку тяните мышью или пальцем либо двигайте стрелками клавиатуры.</p>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+			<ul class="g7__read emi-calc" aria-live="off">
+				<li class="is-key"><span>Сигнал, усл. ед.</span><b data-r-s></b></li>
+				<li><span>Ось катушки над точкой <i>x</i></span><b data-r-x></b></li>
+				<li class="is-warm"><span>Найдено монет</span><b data-r-n></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">
+		Разрез песка через ось катушки, в масштабе; монета, пробка и гвоздь нарисованы вдвое крупнее. Катушка диаметром 25&nbsp;см висит в 3&nbsp;см над песком. Серые линии — линии магнитной индукции катушки, красные значки — ток в катушке и вихревые токи в металле (⊙ к нам, ⊗ от нас), бирюзовые линии — поле вихревых токов. Ток в катушке меняет направление раз в 0,9&nbsp;с, в настоящем приборе — во много тысяч раз чаще. Сигнал от разных предметов условен: он зависит от их размера и металла.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.mdet .mdet__sand {
+		fill: var(--g7-ground);
+	}
+	.mdet .mdet__grain {
+		fill: color-mix(in oklab, var(--ig-v) 30%, var(--sl-color-gray-4));
+	}
+	.mdet .mdet__surface {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.4;
+	}
+	.mdet .g7__svg .mdet__lab {
+		font-size: 10px;
+		fill: var(--sl-color-gray-2);
+	}
+	/* a phone: the drawing is shown at about 0,9 of its size, the labels stay at least 11 px */
+	@container (max-width: 36rem) {
+		.mdet .g7__svg .mdet__lab {
+			font-size: 12px;
+		}
+	}
+	.mdet .mdet__ruler path {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+	.mdet:not(.is-cut) .mdet__ruler {
+		display: none;
+	}
+	.mdet .mdet__obj {
+		display: none;
+	}
+	.mdet.is-cut .mdet__obj,
+	.mdet .mdet__obj.is-found {
+		display: inline;
+	}
+	.mdet .mdet__coin {
+		fill: color-mix(in oklab, var(--ig-v) 70%, var(--sl-color-gray-3));
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.8;
+	}
+	.mdet .mdet__metal {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.8;
+		stroke-linejoin: round;
+	}
+	.mdet .mdet__stone {
+		fill: var(--sl-color-gray-4);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 0.8;
+	}
+	.mdet .mdet__shell {
+		fill: color-mix(in oklab, var(--ig-vy) 25%, var(--sl-color-gray-2));
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.7;
+		stroke-linejoin: round;
+	}
+	.mdet .mdet__field path {
+		fill: none;
+		stroke: var(--emi-line);
+		stroke-width: 1;
+		opacity: 0.8;
+	}
+	.mdet .mdet__fhead path {
+		fill: var(--emi-line);
+	}
+	.mdet .mdet__bi path {
+		fill: none;
+		stroke: var(--emi-bi);
+		stroke-width: 1.3;
+		vector-effect: non-scaling-stroke;
+	}
+	.mdet .mdet__coil {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+	}
+	.mdet .mdet__sym {
+		fill: var(--g7-paper);
+		stroke: var(--emi-i);
+		stroke-width: 1.2;
+	}
+	.mdet .mdet__dot {
+		fill: var(--emi-i);
+	}
+	.mdet .mdet__x {
+		stroke: var(--emi-i);
+		stroke-width: 1.2;
+		stroke-linecap: round;
+	}
+	.mdet .mdet__grab {
+		fill: transparent;
+		cursor: grab;
+		touch-action: none;
+		outline: none;
+	}
+	.mdet .mdet__grab:focus-visible {
+		stroke: var(--sl-color-accent);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+	.mdet .mdet__stick {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.mdet .mdet__box {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1;
+	}
+	.mdet .mdet__minibar {
+		fill: var(--sl-color-gray-6);
+	}
+	.mdet .mdet__minibar-on {
+		fill: var(--g7-gold);
+	}
+	.mdet .mdet__led {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+	.mdet .mdet__led.is-on {
+		fill: var(--g7-green);
+	}
+	.mdet .mdet__meter {
+		display: block;
+		width: 100%;
+		max-width: 15rem;
+		margin-inline: auto;
+		border-radius: 0.6rem;
+		background: var(--g7-paper);
+	}
+	.mdet .mdet__arc {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.5;
+	}
+	.mdet .mdet__ticks {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+	}
+	.mdet .mdet__mt {
+		font-family: var(--__sl-font);
+		font-size: 12px;
+		fill: var(--sl-color-gray-2);
+	}
+	.mdet .mdet__mt--name {
+		font-size: 13px;
+		fill: var(--sl-color-gray-3);
+	}
+	.mdet .mdet__needle {
+		stroke: var(--g7-red);
+		stroke-width: 2.5;
+		stroke-linecap: round;
+	}
+	.mdet .mdet__pivot {
+		fill: var(--sl-color-gray-2);
+	}
+	.mdet [data-msg]:empty {
+		display: none;
+	}
+	/* «Полный экран»: the drawing is wide and low, so the caption stands under it on the left and the right column
+	   keeps only the meter and the controls (fs.css puts the caption on the right) */
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.mdet > .g7__grid > .g7__svg {
+			grid-row: 1;
+		}
+		.igf-view__holder > .g7.fs2--wide.mdet > .g7__grid > .g7__side {
+			grid-row: 1 / span 2;
+		}
+		.igf-view__holder > .g7.fs2--wide.mdet > .g7__caption {
+			grid-column: 1;
+			grid-row: 2;
+			margin-top: 0;
+		}
+	}
+</style>
+
+<script>
+	import { drag, loop } from '../g7/kit';
+	import { objectSignal } from './detector';
+
+	const PX = 2.25;
+	const Y0 = 62;
+	const A_PX = 12.5 * PX;
+	const XMIN = 8;
+	const XMAX = 152;
+	const HALF = 0.9; // s, half a period of the coil's current
+	const FULL = 40; // the meter's full scale at normal sensitivity
+	const LIT = 0.04; // the lamp and the sound: above 4 % of the full scale
+	const REACH = 8; // см, «Копать здесь» uncovers what lies this close to the coil's axis
+	interface Obj { id: string; kind: string; x: number; d: number; k: number; name: string }
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mdet]')) {
+		const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const objs: Obj[] = JSON.parse(root.dataset.objs!);
+		const svg = $<SVGSVGElement>('[data-svg]');
+		const coil = $<SVGGElement>('[data-coil]');
+		const grab = $<SVGRectElement>('[data-grab]');
+		const needle = $<SVGLineElement>('[data-needle]');
+		const leds = [...root.querySelectorAll<SVGCircleElement>('[data-led]')];
+		const msg = $<HTMLElement>('[data-msg]');
+		const heads = [...root.querySelectorAll<SVGPathElement>('[data-fh]')];
+		const gObj = new Map(objs.map((o) => [o.id, root.querySelector<SVGGElement>(`[data-obj="${o.id}"]`)!]));
+		let x = 40; // см, the coil's axis (above the shell: no signal at the start)
+		let sens = 1;
+		let cut = false;
+		let phase = 1; // +1: ⊙ on the left of the coil, its field inside points down
+		let shown = 0; // the needle's angle follows the signal smoothly
+		const found = new Set<string>();
+		let audio: { ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null = null;
+		let visible = false;
+
+		const signal = () => objs.map((o) => ({ o, ...objectSignal(o.k, o.x - x, o.d) }));
+		const level = () => {
+			const s = signal().reduce((a, b) => a + b.s, 0);
+			return { s, n: Math.min(1, (s * sens) / FULL) };
+		};
+
+		const sym = (g: Element, toward: boolean) => {
+			for (const e of g.querySelectorAll<SVGElement>('[data-dot]')) e.style.display = toward ? '' : 'none';
+			for (const e of g.querySelectorAll<SVGElement>('[data-x]')) e.style.display = toward ? 'none' : '';
+		};
+
+		const draw = () => {
+			const cx = x * PX;
+			coil.setAttribute('transform', `translate(${cx.toFixed(1)} ${(Y0 - 3 * PX).toFixed(2)})`);
+			grab.setAttribute('aria-valuenow', String(x));
+			grab.setAttribute('aria-valuetext', `${x} см`);
+			// the stick leans toward the middle of the strip, as if the searcher stood there
+			const lean = x < 80 ? 1 : -1;
+			const hx = cx + lean * 46;
+			$('[data-stick]').setAttribute('d', `M${cx.toFixed(1)} ${(Y0 - 3 * PX - 2).toFixed(1)}L${hx.toFixed(1)} 12`);
+			$('[data-head]').setAttribute('transform', `translate(${hx.toFixed(1)} 10)`);
+			// the coil's current and field
+			sym(root.querySelector('[data-cs="-1"]')!, phase > 0);
+			sym(root.querySelector('[data-cs="1"]')!, phase < 0);
+			for (const h of heads) {
+				const t = h.getAttribute('transform')!.replace(/rotate\([^)]*\)/, `rotate(${+h.dataset.ang! + (phase > 0 ? 180 : 0)})`);
+				h.setAttribute('transform', t);
+			}
+			// the objects: eddy currents ∝ B_z, opposite to the coil's current while B_z > 0
+			const parts = signal();
+			for (const p of parts) {
+				const g = gObj.get(p.o.id)!;
+				g.classList.toggle('is-found', found.has(p.o.id));
+				if (p.o.k === 0) continue;
+				const amp = Math.min(1, Math.abs(p.bz) / 0.45);
+				const on = amp > 0.12;
+				const eddy = g.querySelector<SVGGElement>('[data-eddy]')!;
+				const bi = g.querySelector<SVGGElement>('[data-bi]')!;
+				eddy.style.opacity = on ? String(0.35 + 0.65 * amp) : '0';
+				bi.style.opacity = on ? String(0.25 + 0.75 * amp) : '0';
+				const s = Math.sign(p.bz) * phase; // > 0: the coil's current is ⊙ on its left, so the eddy current is ⊗ there
+				const [l, r] = eddy.children;
+				sym(l, s < 0);
+				sym(r, s > 0);
+			}
+			const { s, n } = level();
+			const lit = n > LIT;
+			for (const e of leds) e.classList.toggle('is-on', lit);
+			$('[data-minibar]').setAttribute('width', (10 * n).toFixed(1));
+			$('[data-r-s]').textContent = s < 0.05 ? '0' : s.toFixed(1).replace('.', ',');
+			$('[data-r-x]').textContent = `${x} см`;
+			$('[data-r-n]').textContent = `${objs.filter((o) => o.kind === 'coin' && found.has(o.id)).length} из 3`;
+			return n;
+		};
+
+		const needleTo = (n: number) => {
+			const a = Math.PI * (1 - n);
+			needle.setAttribute('x2', (100 + 62 * Math.cos(a)).toFixed(1));
+			needle.setAttribute('y2', (96 - 62 * Math.sin(a)).toFixed(1));
+		};
+		const sound = (n: number) => {
+			if (!audio) return;
+			const on = visible && n > LIT;
+			const t = audio.ctx.currentTime;
+			audio.osc.frequency.setTargetAtTime(300 + 900 * n, t, 0.05);
+			audio.gain.gain.setTargetAtTime(on ? 0.04 + 0.12 * n : 0, t, 0.05);
+		};
+
+		let clock = 0;
+		const wake = loop(root, (dt) => {
+			clock += dt;
+			const ph = Math.floor(clock / HALF) % 2 ? -1 : 1;
+			const n = level().n;
+			if (ph !== phase) {
+				phase = ph;
+				draw();
+			}
+			shown += (n - shown) * Math.min(1, dt * 10);
+			needleTo(shown);
+			sound(n);
+			return true;
+		});
+		new IntersectionObserver((es) => {
+			visible = es.some((e) => e.isIntersecting);
+			sound(level().n);
+		}).observe(root);
+		document.addEventListener('visibilitychange', () => {
+			if (document.hidden && audio) audio.gain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.02);
+		});
+
+		const moveTo = (v: number) => {
+			const nx = Math.round(Math.min(XMAX, Math.max(XMIN, v)));
+			if (nx === x) return;
+			x = nx;
+			msg.textContent = '';
+			draw();
+			wake();
+		};
+		let from = 0;
+		drag(grab, svg, {
+			start: () => (from = x),
+			move: (_p, d) => moveTo(from + d.dx / PX),
+		});
+		grab.addEventListener('keydown', (e) => {
+			const step = e.shiftKey ? 10 : 2;
+			const v: Record<string, number> = { ArrowLeft: x - step, ArrowRight: x + step, ArrowDown: x - step, ArrowUp: x + step, Home: XMIN, End: XMAX };
+			if (!(e.key in v)) return;
+			e.preventDefault();
+			moveTo(v[e.key]);
+		});
+
+		$('[data-dig]').addEventListener('click', () => {
+			const here = objs.filter((o) => Math.abs(o.x - x) <= REACH).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+			const fresh = here.filter((o) => !found.has(o.id));
+			if (!here.length) msg.textContent = 'Здесь пусто.';
+			else if (!fresh.length) msg.textContent = 'Здесь уже копали.';
+			else {
+				for (const o of fresh) found.add(o.id);
+				const o = fresh[0];
+				const what: Record<string, string> = {
+					coin: `Монета на глубине ${o.d} см!`,
+					cap: `Пробка от бутылки на глубине ${o.d} см. Это тоже металл, но не монета.`,
+					nail: `Гвоздь на глубине ${o.d} см. Это тоже металл, но не монета.`,
+					stone: `Камень на глубине ${o.d} см. Он не проводит ток, и сигнала от него нет.`,
+					shell: `Ракушка на глубине ${o.d} см. Она не проводит ток, и сигнала от неё нет.`,
+				};
+				const coins = objs.filter((c) => c.kind === 'coin' && found.has(c.id)).length;
+				msg.textContent = what[o.kind] + (o.kind === 'coin' && coins === 3 ? ' Все три монеты найдены.' : '');
+			}
+			draw();
+		});
+		$('[data-cut]').addEventListener('click', (e) => {
+			cut = !cut;
+			(e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(cut));
+			root.classList.toggle('is-cut', cut);
+		});
+		for (const b of root.querySelectorAll<HTMLButtonElement>('[data-s]'))
+			b.addEventListener('click', () => {
+				sens = +b.dataset.s!;
+				for (const o of root.querySelectorAll('[data-s]')) o.setAttribute('aria-pressed', String(o === b));
+				$('[data-fs]').textContent = String(FULL / sens).replace('.', ',');
+				draw();
+			});
+		$('[data-snd]').addEventListener('click', (e) => {
+			const btn = e.currentTarget as HTMLElement;
+			const on = btn.getAttribute('aria-pressed') !== 'true';
+			btn.setAttribute('aria-pressed', String(on));
+			if (on && !audio) {
+				const ctx = new AudioContext();
+				const osc = ctx.createOscillator();
+				const gain = ctx.createGain();
+				gain.gain.value = 0;
+				osc.connect(gain).connect(ctx.destination);
+				osc.start();
+				audio = { ctx, osc, gain };
+			} else if (!on && audio) {
+				audio.osc.stop();
+				void audio.ctx.close();
+				audio = null;
+			}
+			sound(level().n);
+		});
+		$('[data-reset]').addEventListener('click', () => {
+			found.clear();
+			x = 40;
+			msg.textContent = '';
+			draw();
+		});
+		draw();
+		needleTo((shown = level().n));
+	}
+</script>
