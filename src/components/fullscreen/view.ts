@@ -13,6 +13,8 @@ const THEME_KEY = 'ig:teach-theme';
 const ZOOM_STEP = 1.15;
 /** widths of one column, in the model's own pixels: around the width the models were drawn for (the page column) */
 const COL_W = [560, 600, 640, 700, 760];
+/** a model that keeps its own layout and is marked fs2--wide (fs.css) may also be laid out wider than the page column */
+const WIDE_W = [840, 920, 1000, 1080, 1160, 1240, 1320];
 const COL_GAP = 20;
 /** below this scale a model is too small to read: it is shown larger and scrolls instead */
 const MIN_SCALE = 0.7;
@@ -150,6 +152,7 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 	let zoom = 1;
 	let cur: Layout | null = null;
 	const colsFree = getComputedStyle(fig).display === 'block'; // a figure that is a grid or a flex box keeps its own layout
+	const wide = !colsFree && fig.classList.contains('fs2--wide');
 	// A tall wrapper that only stacks several blocks (the panel of a tab, a grid of views) would stay in one column:
 	// it is dissolved (display: contents), so its blocks flow into the columns themselves. Only a plain wrapper: no
 	// background, border or positioning of its own. A hidden twin (the panel of another tab) is dissolved with it.
@@ -216,7 +219,7 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 		if (availW <= 0 || availH <= 0) return null;
 		const cand: Layout[] = [];
 		const maxCols = colsFree ? 3 : 1;
-		const widths = availW < 560 ? [Math.floor(availW)] : COL_W;
+		const widths = availW < 560 ? [Math.floor(availW)] : wide ? [...COL_W, ...WIDE_W] : COL_W;
 		for (const unwrap of unwrapped.length ? [false, true] : [false]) {
 			for (let cols = unwrap ? 2 : 1; cols <= maxCols; cols++) {
 				for (const cw of widths) {
