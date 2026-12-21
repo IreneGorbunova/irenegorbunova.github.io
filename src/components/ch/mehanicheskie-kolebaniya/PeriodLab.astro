@@ -66,7 +66,7 @@ import MkStyles from './MkStyles.astro';
 				<button type="button" class="g7__btn" data-stop>Стоп</button>
 			</div>
 			<label class="g7__slider" data-only="pend"><span>Длина нити <i>l</i></span><output data-l-out></output><input type="range" min="0.25" max="2.5" step="0.05" value="1" data-l aria-label="Длина нити, метры" /></label>
-			<label class="g7__slider" data-only="spring" hidden><span>Жёсткость пружины <i>k</i></span><output data-k-out></output><input type="range" min="20" max="100" step="5" value="40" data-k aria-label="Жёсткость пружины, ньютоны на метр" /></label>
+			<label class="g7__slider pdl__off" data-only="spring" inert><span>Жёсткость пружины <i>k</i></span><output data-k-out></output><input type="range" min="20" max="100" step="5" value="40" data-k aria-label="Жёсткость пружины, ньютоны на метр" /></label>
 			<label class="g7__slider"><span>Масса груза <i>m</i></span><output data-m-out></output><input type="range" min="0.1" max="2" step="0.05" value="0.25" data-m aria-label="Масса груза, килограммы" /></label>
 			<div class="g7__row" role="group" aria-label="Планета">
 				<span class="g7__seg" data-planet-seg><button type="button" class="g7__btn" data-v="earth" aria-pressed="true">Земля</button><button type="button" class="g7__btn" data-v="moon" aria-pressed="false">Луна</button><button type="button" class="g7__btn" data-v="mars" aria-pressed="false">Марс</button><button type="button" class="g7__btn" data-v="jup" aria-pressed="false">Юпитер</button></span>
@@ -133,6 +133,14 @@ import MkStyles from './MkStyles.astro';
 	}
 	.pdl [hidden] {
 		display: none !important;
+	}
+	/* the two sliders share one place; a slider or a row that does not apply is hidden but keeps its room */
+	.pdl [data-only] {
+		grid-row: 3;
+		grid-column: 1;
+	}
+	.pdl .pdl__off {
+		visibility: hidden;
 	}
 	.pdl .g7__svg .pdl__bar path {
 		stroke: var(--sl-color-gray-3);
@@ -235,16 +243,20 @@ import MkStyles from './MkStyles.astro';
 			const T = period(s);
 			const g = G[planet];
 			q('[data-planet]').textContent = `${g[1]}: g = ${num(g[0], g[0] < 10 ? 2 : 1).replace(/,?0$/, '')} м/с²`;
+			// every row is always there: a row that does not apply goes to the end, hidden but keeping its room, so that the
+			// model keeps its height when the pendulum is switched or the previous setting appears
 			const rows: string[] = [];
+			const spare: string[] = [];
+			const row = (on: boolean, html: string) => (on ? rows.push(`<li>${html}</li>`) : spare.push(`<li class="pdl__off" aria-hidden="true">${html}</li>`));
 			if (s.kind === 'pend') rows.push(`<li class="is-key"><span>по формуле <i>T</i> = 2π√(<i>l</i>/<i>g</i>)</span> <b>${num(T, 2)} с</b></li>`);
-			else {
-				rows.push(`<li class="is-key"><span>по формуле <i>T</i> = 2π√(<i>m</i>/<i>k</i>)</span> <b>${num(T, 3)} с</b></li>`);
-				rows.push(`<li><span>растяжение пружины в равновесии Δ<i>l</i> = <i>mg</i>/<i>k</i></span> <b>${num(((s.m * s.g) / s.k) * 100, 1)} см</b></li>`);
-			}
+			else rows.push(`<li class="is-key"><span>по формуле <i>T</i> = 2π√(<i>m</i>/<i>k</i>)</span> <b>${num(T, 3)} с</b></li>`);
+			const sag = (Number(mIn.value) * g[0]) / Number(kIn.value);
+			row(s.kind === 'spring', `<span>растяжение пружины в равновесии Δ<i>l</i> = <i>mg</i>/<i>k</i></span> <b>${num(sag * 100, 1)} см</b>`);
 			const d = s.kind === 'pend' ? 2 : 3;
 			rows.push(`<li><span>секундомер: <i>N</i> колебаний за время <i>t</i></span> <b>${Math.min(now.n, 5)} за ${num(Math.min(now.n, 5) ? now.tn : running ? now.t : 0, 2)} с</b></li>`);
 			rows.push(`<li><span>по секундомеру <i>T</i> = <i>t</i>/5</span> <b>${now.n >= 5 ? num(now.tn / 5, d) + ' с' : '—'}</b></li>`);
-			if (ghost) rows.push(`<li><span>прежняя настройка (пунктир)</span> <b>${num(period(ghost.s), d)} с</b></li>`);
+			row(!!ghost, `<span>прежняя настройка (пунктир)</span> <b>${ghost ? num(period(ghost.s), d) : '0,00'} с</b>`);
+			rows.push(...spare);
 			q('[data-read]').innerHTML = rows.join('');
 			q('[data-l-out]').textContent = `${num(Number(lIn.value), 2)} м`;
 			q('[data-k-out]').textContent = `${kIn.value} Н/м`;
@@ -295,7 +307,11 @@ import MkStyles from './MkStyles.astro';
 			kind = b.dataset.v!;
 			press(kindSeg, kind);
 			root.dataset.kind = kind;
-			for (const el of root.querySelectorAll<HTMLElement>('[data-only]')) el.hidden = el.dataset.only !== kind;
+			for (const el of root.querySelectorAll<HTMLElement>('[data-only]')) {
+				const off = el.dataset.only !== kind;
+				el.classList.toggle('pdl__off', off);
+				el.inert = off;
+			}
 			mIn.max = kind === 'pend' ? '2' : '1';
 			ghost = null;
 			now = newRun(cur());
