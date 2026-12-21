@@ -5,6 +5,7 @@ import katex from 'katex';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CollectionEntry } from 'astro:content';
+import { leadingPunct, keepWithPunct } from '../../plugins/nobreak.mjs';
 
 export type Formula = NonNullable<CollectionEntry<'docs'>['data']['formulas']>[number];
 
@@ -14,12 +15,18 @@ const esc = (s: string) =>
 export const tex = (s: string, displayMode = false) =>
 	katex.renderToString(s, { displayMode, throwOnError: true });
 
-/** Plain text with inline math in $…$. */
-export const inline = (s: string) =>
-	s
-		.split(/(\$[^$]+\$)/)
-		.map((part) => (part.startsWith('$') && part.endsWith('$') ? tex(part.slice(1, -1)) : esc(part)))
+/** Plain text with inline math in $…$; punctuation right after a formula stays on its line (plugins/nobreak.mjs). */
+export const inline = (s: string) => {
+	const parts = s.split(/(\$[^$]+\$)/);
+	return parts
+		.map((part, i) => {
+			if (!(part.startsWith('$') && part.endsWith('$'))) return esc(part);
+			const punct = leadingPunct(parts[i + 1] ?? '');
+			parts[i + 1] = (parts[i + 1] ?? '').slice(punct.length);
+			return keepWithPunct(tex(part.slice(1, -1)), punct);
+		})
 		.join('');
+};
 
 /**
  * The picture of a concept card (`pic`: an SVG in public/cards/), inlined so that its text and lines take the theme's
