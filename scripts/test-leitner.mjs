@@ -31,12 +31,17 @@ const zem = 'uchebnik/8-klass/elektromagnitnye-yavleniya/magnitnoe-pole-zemli';
 const orp = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-i-prelomlenie';
 const otr = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-sveta';
 const pre = 'uchebnik/8-klass/svetovye-yavleniya/prelomlenie-sveta';
-assert.equal(Object.keys(MOVED).length, 51);
+assert.equal(Object.keys(MOVED).length, 62);
 const ed = 'uchebnik/11-klass/elektrodinamika/';
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-lorenca-11`], `${ed}sila-lorenca/sila-lorenca-11`);
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-ampera-11`], undefined); // stays in «Магнитное поле. Сила Ампера»
 assert.equal(MOVED[`${ed}elektromagnitnaya-indukciya/samoindukciya`], `${ed}samoindukciya/samoindukciya`);
 assert.equal(MOVED[`${ed}elektromagnitnaya-indukciya/magnitnyj-potok`], undefined); // stays in «Электромагнитная индукция»
+const kv = 'uchebnik/11-klass/kolebaniya-i-volny/';
+assert.equal(MOVED[`${kv}mehanicheskie-kolebaniya/rezonans-11`], `${kv}energiya-kolebaniy/rezonans-11`);
+assert.equal(MOVED[`${kv}mehanicheskie-kolebaniya/faza-kolebaniy`], undefined); // stays in «Механические колебания»
+assert.equal(MOVED[`${kv}elektromagnitnye-kolebaniya/deystvuyushchie-znacheniya`], `${kv}peremennyy-tok/deystvuyushchie-znacheniya`);
+assert.equal(MOVED[`${kv}elektromagnitnye-kolebaniya/formula-tomsona`], undefined); // stays in «Электромагнитные колебания»
 const vs = 'uchebnik/11-klass/stroenie-vselennoy/';
 assert.equal(MOVED[`${vs}vselennaya/kepler-3`], `${vs}solnechnaya-sistema/kepler-3`);
 assert.equal(MOVED[`${vs}vselennaya/hr`], `${vs}zvezdy/hr`);

@@ -1,5 +1,5 @@
 /**
- * Physics of «Электромагнитные колебания. Переменный ток» (grade 11). SI units. Pure functions, no DOM.
+ * Physics of «Электромагнитные колебания» and «Переменный ток» (grade 11). SI units. Pure functions, no DOM.
  *
  * Every oscillation law comes from the shared oscillator of «Механические колебания» (osc.ts: x'' = −ω0²x − 2βx' +
  * f0·cos Ωt), with the circuit mapping x = q, x' = i, ω0 = 1/√(LC), β = R/(2L), f0 = ε_m/L. This file only names the

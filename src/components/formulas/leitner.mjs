@@ -114,6 +114,18 @@ const MOVES = [
 		to: 'uchebnik/11-klass/elektrodinamika/samoindukciya',
 		ids: ['eds-v-dvizhushchemsya-provodnike', 'samoindukciya', 'induktivnost', 'eds-samoindukcii', 'energiya-magnitnogo-polya'],
 	},
+	// 21 Dec 2026: «Механические колебания» of grade 11 was split, and these cards went to «Энергия колебаний. Затухающие и вынужденные колебания».
+	{
+		from: 'uchebnik/11-klass/kolebaniya-i-volny/mehanicheskie-kolebaniya',
+		to: 'uchebnik/11-klass/kolebaniya-i-volny/energiya-kolebaniy',
+		ids: ['energiya-garmonicheskih-kolebaniy', 'rezonans-11', 'avtokolebaniya'],
+	},
+	// 21 Dec 2026: «Электромагнитные колебания. Переменный ток» of grade 11 was split, and these cards went to «Переменный ток».
+	{
+		from: 'uchebnik/11-klass/kolebaniya-i-volny/elektromagnitnye-kolebaniya',
+		to: 'uchebnik/11-klass/kolebaniya-i-volny/peremennyy-tok',
+		ids: ['vynuzhdennye-em-kolebaniya', 'peremennoe-napryazhenie', 'aktivnoe-soprotivlenie', 'deystvuyushchie-znacheniya', 'emkostnoe-soprotivlenie', 'induktivnoe-soprotivlenie', 'rezonans-v-cepi', 'koefficient-transformacii'],
+	},
 ];
 
 /** Old card key → new card key. */

@@ -1,5 +1,5 @@
 /**
- * Drawing helpers of «Электромагнитные колебания. Переменный ток»: path strings for school circuit symbols and graphs.
+ * Drawing helpers of «Электромагнитные колебания» and «Переменный ток»: path strings for school circuit symbols and graphs.
  * Pure string functions, usable in a component's frontmatter and in its client script alike. Units: SVG px.
  */
 const n1 = (v: number) => (Math.abs(v) < 0.05 ? '0' : v.toFixed(1));
