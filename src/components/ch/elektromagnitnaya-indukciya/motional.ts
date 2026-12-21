@@ -1,5 +1,5 @@
 /**
- * Client helpers shared by MotionalChargesPicture and MotionalCircuitPicture (and VortexPicture, LenzRings): field
+ * Client helpers shared by VortexLab, RailCircuitPicture and MotionalChargesRun («Самоиндукция»): field
  * marks, arrows with their own color class, charges drawn as a small circle with «+» or «−». Classes are styled by
  * the component that uses them (prefix emi-).
  */
