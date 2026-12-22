@@ -4,11 +4,14 @@
  * GitHub Pages serves dist/404.html for every missing address, so GoatCounter (count.js) records which broken links
  * people follow. Images: far side of the Moon by LRO (NASA, public domain) and the first far-side photo by «Луна-3»
  * (7 Oct 1959, public domain on Wikimedia Commons); credits on uchebnik/istochniki.
+ * Irina in a spacesuit (people/irina-suit.ts) comes up from behind the Moon, walks along its edge and goes down to the
+ * far side; the drawing lies behind the photograph, so the Moon itself hides her.
  */
 import '@fontsource/alice';
 import '@fontsource/great-vibes';
 import StarrySky from '../components/StarrySky.astro';
 import SiteIcons from '../components/SiteIcons.astro';
+import PeopleStyles from '../components/people/PeopleStyles.astro';
 import { MOTION_SCRIPT } from '../plugins/motion.mjs';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -28,6 +31,7 @@ const textbook = `${base}uchebnik/`;
 		<script is:inline data-goatcounter="https://irenegorbunova.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 	</head>
 	<body>
+		<PeopleStyles />
 		<StarrySky />
 
 		<header class="nav">
@@ -41,6 +45,8 @@ const textbook = `${base}uchebnik/`;
 
 		<main class="lost">
 			<div class="lost__moon">
+				<!-- the Moon's radius is 100, its center is the origin -->
+				<svg class="lost__walker" data-walker viewBox="-200 -200 400 400" role="img" aria-label="По краю Луны идёт женщина в скафандре с прозрачным шлемом и скрывается на обратной стороне"><g></g></svg>
 				<img src={`${base}moon/moon-far.jpg`} width="560" height="560" alt="Обратная сторона Луны, снимок зонда LRO (NASA)" />
 			</div>
 			<p class="lost__code">Страница не найдена · 404</p>
@@ -56,6 +62,63 @@ const textbook = `${base}uchebnik/`;
 		</main>
 	</body>
 </html>
+
+<script>
+	import { loop } from '../components/intro/scene';
+	import { ANKLE_CM, debugOn, polar, walk, type Pt } from '../components/people';
+	import { irinaSuit } from '../components/people/irina-suit';
+
+	const svg = document.querySelector<SVGSVGElement>('[data-walker]')!;
+	const g = svg.querySelector('g')!;
+	if (debugOn()) svg.style.animation = 'none'; // the people checker waits for a picture that stands still
+	const S = 0.43; // px per centimeter: she is three quarters of the Moon's radius tall
+	const R = 99.5; // the ground, a little under the edge of the photograph
+	const p = irinaSuit(g, { s: S, name: 'walker on the Moon' });
+	const u = p.u;
+	const STEP = 22;
+	const SPEED = 22; // a step a second
+	const FLAT = 0.38; // rad from the top of the Moon: up to here she walks along the very edge
+	const END = 1.08; // rad: here the Moon hides her with the helmet
+	const WAY = 2 * END * R;
+	const PAUSE = 2.4; // s out of sight
+	const down = Math.PI / 2;
+	/** A point at the height h over the ground, a rad from the top of the Moon. */
+	const over = (a: number, h: number): Pt => polar(R + h, a - down);
+
+	const draw = (t: number) => {
+		const d = Math.min(WAY, SPEED * t);
+		const seen = d < WAY;
+		g.style.visibility = seen ? '' : 'hidden';
+		const a = d / R - END; // where she is
+		const w = walk(d, STEP, STEP / 2 - END * R, 0.045 * u);
+		const feet = w.feet.map((f) => ({ ...f, a: f.x / R }));
+		// past the flat part her way turns away from us: she goes down behind the edge as on a globe seen from afar
+		const turn = Math.max(0, Math.abs(a) - FLAT) * 1.4;
+		const sink = polar((R + 1.08 * u) * (1 - Math.cos(turn)), a + down);
+		g.setAttribute('transform', `translate(${sink.x.toFixed(2)} ${sink.y.toFixed(2)})`);
+		p({
+			hip: over(a, 0.492 * u + w.bob),
+			lean: a + 0.05,
+			head: 0.6 * a + 0.04,
+			ankles: feet.map((f) => over(f.a, ANKLE_CM.boot * S + f.up)) as [Pt, Pt],
+			feet: feet.map((f) => f.a + f.toe) as [number, number],
+			planted: feet.map((f) => f.planted && seen && t > 0.1) as [boolean, boolean],
+			// each arm swings with the opposite leg
+			hands: [
+				{ arm: [down + a + 0.4 * w.arm, 0.35], pose: 'relaxed', roll: -1.25 },
+				{ arm: [down + a - 0.4 * w.arm, 0.35], pose: 'relaxed', roll: -1.25 },
+			],
+		});
+	};
+
+	let t = 0;
+	loop(svg, (dt) => {
+		t = (t + dt) % (WAY / SPEED + PAUSE);
+		draw(t);
+		return true;
+	});
+	draw(0);
+</script>
 
 <style is:global>
 	:root {
@@ -124,7 +187,7 @@ const textbook = `${base}uchebnik/`;
 		align-items: center;
 		justify-content: center;
 		text-align: center;
-		padding: 5rem 1rem 2.5rem;
+		padding: 7rem 1rem 1.5rem; /* room for the walker above the Moon */
 	}
 	.lost > * {
 		animation: rise 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -148,6 +211,15 @@ const textbook = `${base}uchebnik/`;
 			transparent 100%
 		);
 		pointer-events: none;
+	}
+	.lost__walker {
+		position: absolute;
+		inset: -50%;
+		width: 200%;
+		height: 200%;
+		overflow: visible;
+		pointer-events: none;
+		animation: float 7s ease-in-out infinite;
 	}
 	.lost__moon img {
 		position: relative;
