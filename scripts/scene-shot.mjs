@@ -30,6 +30,12 @@ const MOMENT = {
 	'interferenciya-voln': 0.5 + 6.8, // the two groups of rings cross
 	'elektromagnitnye-volny': 0.5 + 1.7, // the phone on the table rings
 	radiosvyaz: 0.5 + 1.9, // the door opens before the man with the bags
+	'zakony-otrazheniya-i-prelomleniya': 8, // the wipers start on the wet windshield
+	'opticheskie-pribory': 6, // the visitor waves, the peephole shows him small and upright
+	'interferenciya-sveta': 8.5, // the colored bands of the soap bubble at their brightest
+	'difrakciya-sveta': 5, // the phone turned on its side is black through the sunglasses
+	'teoriya-otnositelnosti': 5, // the clocks in their seats, the sunset in the windows
+	'izluchenie-i-spektry': 6.2, // the flame is yellow, the hand reaches for the knob
 };
 // A tall scene (300 × 340) that would lose the balcony and the barrel when cut to 3 : 2: it is shown whole, its edges
 // (sky, wall, ground) continued to the sides.
