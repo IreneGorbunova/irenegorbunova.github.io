@@ -1,0 +1,308 @@
+---
+/**
+ * «Найдите угол»: a drawing with one angle given by its value and another marked «?»; the pupil types the angle in degrees. Right within 1°.
+ *   set="reflect"  seven cases of β = α: α → β (35 → 35); between the rays → α (76 → 38); ray and mirror → β (28 → 62); reflected ray
+ *                  and mirror → between the rays (33 → 114); a mirror on a wall, ray and horizon → reflected ray and mirror (24 → 66);
+ *                  a mirror sloped by 20°, a vertical ray → reflected ray and horizon (50); a mirror turned by 10° → turn of the ray (20).
+ *   set="refract"  four cases: ray and water → α (35 → 55); α = 40°, γ = 25° (glass) → reflected and refracted ray (115); the turn of the ray
+ *                  α − γ, 65° and 43° (water) → 22; γ = 32° in glass → α = 52,6° (53).
+ * Every ray is drawn at its true angle (refr.ts). A wrong answer that carries a usual mistake gets its own hint; a solved case shows the
+ * perpendicular and the angles between.
+ */
+import OtrStyles from './OtrStyles.astro';
+interface Props {
+	set: 'reflect' | 'refract';
+}
+const { set } = Astro.props;
+---
+
+<OtrStyles />
+<figure class="g7 orp otr agt fs2 fs2--wide not-content" style="--fs2-pic: 1.5fr" data-otr-angles={set}>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 310" role="img" aria-label="Чертёж к задаче: один угол известен, другой отмечен вопросительным знаком" data-svg></svg>
+		<div class="g7__side">
+			<p class="agt__q"><b data-no></b> <span data-ask></span></p>
+			<form class="g7__row" data-form>
+				<label class="agt__in"><span>Ответ</span><input type="text" inputmode="decimal" autocomplete="off" size="5" maxlength="6" data-a /><span>°</span></label>
+				<button type="submit" class="g7__btn g7__btn--go">Проверить</button>
+			</form>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+				<button type="button" class="g7__btn" data-next>Следующая</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+</figure>
+
+<style is:global>
+	.otr.agt .g7__side { grid-template-columns: minmax(0, 1fr); }
+	.agt .agt__q { margin: 0; min-height: 8.8em; font-size: var(--sl-text-base); line-height: 1.45; color: var(--sl-color-gray-1); }
+	/* the drawing above the words: longer lines, fewer of them */
+	@container (max-width: 36rem) {
+		.agt .agt__q { min-height: 5.9em; }
+	}
+	@container (max-width: 19.5rem) {
+		.agt .agt__q { min-height: 8.8em; }
+	}
+	.agt form { margin: 0; }
+	.agt .agt__in { display: inline-flex; align-items: baseline; gap: 0.4rem; font-size: var(--sl-text-base); color: var(--sl-color-gray-1); }
+	.agt .agt__in input { width: 5rem; margin: 0; padding: 0.35rem 0.5rem; font: inherit; font-weight: 700; color: var(--sl-color-white); background: var(--g7-paper); border: 1px solid var(--sl-color-gray-3); border-radius: 0.5rem; }
+	.agt .g7__msg { min-height: 10.2em; }
+	.agt .g7__msg.is-wrong { background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6)); }
+	.agt .agt-old { opacity: 0.45; }
+	.agt .agt-fan { stroke: none; opacity: 0.2; }
+	.agt .agt-fan--a { fill: var(--orp-a); }
+	.agt .agt-fan--b { fill: var(--orp-b); }
+	.agt .agt-fan--d { fill: var(--otr-d); }
+	.agt .agt-line { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.2; stroke-dasharray: 3 4; }
+	.agt .g7__svg .agt-num { font-size: 16px; font-weight: 700; }
+	.agt .g7__svg .agt-ask { font-size: 24px; font-weight: 700; }
+</style>
+
+<script>
+	import { refraction, N_GLASS, N_WATER } from './refr';
+	import { add, angle, arcD, dir, line, mul, n1, path, pt, ray, square, text, toEdge, type P } from './draw';
+
+	const [W, H] = [340, 310];
+	/** The unit vector at `a` degrees from the upward vertical, clockwise. */
+	const up = (a: number) => dir(a - 90);
+	type Color = 'a' | 'b' | 'g' | 'd';
+	/** An angle at the point of incidence from u to v (degrees from the vertical, clockwise) at the radius r. */
+	type Mark = { u: number; v: number; r: number; c: Color; label: string };
+	interface Case {
+		ask: string;
+		answer: number;
+		/** where the point of incidence stands */
+		at: P;
+		/** the surface, the rays, the names */
+		scene: (O: P) => string;
+		given: Mark[];
+		sought: Mark;
+		/** shown with the solution */
+		after?: (O: P) => string;
+		steps?: Mark[];
+		traps: [number, string][];
+		hint: string;
+		why: string;
+	}
+	const far = (O: P, a: number, m = 10) => toEdge(O, up(a), W, H, m);
+	const into = (O: P, a: number) => ray(far(O, a), O, { at: 0.45 }); // comes from the direction a
+	const outOf = (O: P, a: number, cls = '') => ray(O, far(O, a), { at: 0.6, cls });
+	const dashed = (O: P, a: number, l = 120) => path('otr-normal', line(O, add(O, mul(up(a), l))));
+	const thin = (O: P, a: number, l: number) => path('agt-line', line(O, add(O, mul(up(a), l))));
+	const perp = (O: P, a = 0, l = 150) => dashed(O, a, l) + square(O, up(a), up(a + 90), 10);
+	/** A mirror with its reflecting side toward the direction a, `l` px to each side. */
+	const mirror = (O: P, a = 0, l = 150, cls = '') => {
+		const [e, back] = [up(a + 90), mul(up(a), -1)];
+		let d = '';
+		for (let x = -l + 8; x <= l; x += 12) {
+			const p = add(add(O, mul(e, x)), mul(back, 3));
+			d += line(p, add(p, add(mul(back, 9), mul(e, -8))));
+		}
+		return `<g class="${cls}">${path('otr-hatch', d)}${path('otr-mirror', line(add(O, mul(e, -l)), add(O, mul(e, l))))}</g>`;
+	};
+	const HINT = {
+		perp: 'Углы падения и отражения отсчитывают от перпендикуляра, а не от поверхности.',
+		half: 'Угол между лучами складывается из двух равных углов: падения и отражения.',
+	};
+
+	const flat = pt(170, 254); // a mirror that lies flat
+	const REFLECT: Case[] = [
+		{
+			ask: 'Угол падения 35°. Найдите угол отражения.',
+			answer: 35, at: flat,
+			scene: (O) => mirror(O) + perp(O, 0, 206) + into(O, -35) + outOf(O, 35),
+			given: [{ u: -35, v: 0, r: 58, c: 'a', label: '35°' }],
+			sought: { u: 0, v: 35, r: 58, c: 'b', label: '35°' },
+			traps: [[55, HINT.perp], [70, 'Это угол между падающим и отражённым лучами.']],
+			hint: 'Вспомните закон отражения: как связаны эти два угла?',
+			why: 'Угол отражения равен углу падения: <i>β</i> = <i>α</i> = 35°.',
+		},
+		{
+			ask: 'Угол между падающим и отражённым лучами 76°. Найдите угол падения.',
+			answer: 38, at: flat,
+			scene: (O) => mirror(O) + perp(O, 0, 206) + into(O, -38) + outOf(O, 38),
+			given: [{ u: -38, v: 38, r: 104, c: 'd', label: '76°' }],
+			sought: { u: -38, v: 0, r: 50, c: 'a', label: '38°' },
+			steps: [{ u: 0, v: 38, r: 50, c: 'b', label: '38°' }],
+			traps: [[76, `Это весь угол между лучами. ${HINT.half}`], [52, HINT.perp]],
+			hint: HINT.half,
+			why: '<i>α</i> + <i>β</i> = 76°, а <i>β</i> = <i>α</i>. Значит, <i>α</i> = 76° : 2 = 38°.',
+		},
+		{
+			ask: 'Угол между падающим лучом и зеркалом 28°. Найдите угол отражения.',
+			answer: 62, at: flat,
+			scene: (O) => mirror(O) + perp(O, 0, 190) + into(O, -62) + outOf(O, 62),
+			given: [{ u: -90, v: -62, r: 78, c: 'd', label: '28°' }],
+			sought: { u: 0, v: 62, r: 50, c: 'b', label: '62°' },
+			steps: [{ u: -62, v: 0, r: 50, c: 'a', label: '62°' }],
+			traps: [[28, HINT.perp], [124, 'Это угол между падающим и отражённым лучами.'], [56, 'Удваивать не нужно. Сначала найдите угол падения: между лучом и перпендикуляром.']],
+			hint: 'Перпендикуляр образует с зеркалом угол 90°. Сначала найдите угол падения.',
+			why: 'Угол падения <i>α</i> = 90° − 28° = 62°. Угол отражения такой же: <i>β</i> = 62°.',
+		},
+		{
+			ask: 'Угол между отражённым лучом и зеркалом 33°. Найдите угол между падающим и отражённым лучами.',
+			answer: 114, at: flat,
+			scene: (O) => mirror(O) + perp(O, 0, 190) + into(O, -57) + outOf(O, 57),
+			given: [{ u: 57, v: 90, r: 78, c: 'd', label: '33°' }],
+			sought: { u: -57, v: 57, r: 88, c: 'd', label: '114°' },
+			steps: [{ u: -57, v: 0, r: 40, c: 'a', label: '57°' }, { u: 0, v: 57, r: 40, c: 'b', label: '57°' }],
+			traps: [[57, 'Это только угол отражения. Угол между лучами вдвое больше.'], [33, HINT.perp], [66, 'Удвоить нужно угол отражения, а он отсчитывается от перпендикуляра.'], [147, 'Второй луч тоже образует с зеркалом угол 33°.']],
+			hint: 'Сначала найдите угол отражения: между лучом и перпендикуляром.',
+			why: '<i>β</i> = 90° − 33° = 57°, <i>α</i> = <i>β</i>. Угол между лучами <i>α</i> + <i>β</i> = 114°.',
+		},
+		{
+			ask: 'Зеркало висит на стене. Луч падает на него под углом 24° к горизонту. Найдите угол между отражённым лучом и зеркалом.',
+			answer: 66, at: pt(296, 155),
+			scene: (O) => mirror(O, -90, 140) + thin(O, -90, 272) + text(26, O.y - 7, 'горизонталь', 't-small t-halo', 'start') + into(O, -66) + outOf(O, -114),
+			given: [{ u: -90, v: -66, r: 122, c: 'd', label: '24°' }],
+			sought: { u: -180, v: -114, r: 48, c: 'd', label: '66°' },
+			after: (O) => square(O, up(-90), up(0), 10),
+			steps: [{ u: -114, v: -90, r: 122, c: 'b', label: '24°' }],
+			traps: [[24, 'Это угол отражения. Он отсчитан от перпендикуляра, а нужен угол с зеркалом.'], [48, 'Это угол между падающим и отражённым лучами.'], [114, 'Нужен острый угол между лучом и зеркалом.']],
+			hint: 'Зеркало вертикально, значит, перпендикуляр к нему горизонтален.',
+			why: 'Перпендикуляр к зеркалу горизонтален, поэтому <i>α</i> = 24° и <i>β</i> = 24°. Угол с зеркалом 90° − 24° = 66°.',
+		},
+		{
+			ask: 'Зеркало наклонено на 20° к горизонту. Луч падает на него вертикально вниз. Под каким углом к горизонту идёт отражённый луч?',
+			answer: 50, at: pt(140, 212),
+			scene: (O) => mirror(O, 20, 122) + thin(O, 90, 190) + text(W - 8, O.y - 7, 'горизонталь', 't-small t-halo', 'end') + into(O, 0) + outOf(O, 40),
+			given: [{ u: 90, v: 110, r: 88, c: 'd', label: '20°' }],
+			sought: { u: 40, v: 90, r: 52, c: 'd', label: '50°' },
+			after: (O) => dashed(O, 20, 150),
+			steps: [{ u: 0, v: 20, r: 92, c: 'a', label: '20°' }, { u: 20, v: 40, r: 92, c: 'b', label: '20°' }],
+			traps: [[40, 'Это угол между лучами, то есть между отражённым лучом и вертикалью.'], [70, 'Отражённый луч отстоит от вертикали на два угла: падения и отражения.'], [20, 'Проведите перпендикуляр к зеркалу и найдите сначала угол падения.']],
+			hint: 'Проведите перпендикуляр к зеркалу: он наклонён к вертикали на столько же, на сколько зеркало к горизонту.',
+			why: 'Перпендикуляр отклонён от вертикали на 20°, поэтому <i>α</i> = <i>β</i> = 20°. Отражённый луч отклонён от вертикали на 40°, от горизонтали на 50°.',
+		},
+		{
+			ask: 'Зеркало повернули на 10°, а падающий луч оставили прежним. На какой угол повернулся отражённый луч?',
+			answer: 20, at: pt(170, 238),
+			scene: (O) => mirror(O, 0, 150, 'agt-old') + `<g class="agt-old">${outOf(O, 30)}</g>` + mirror(O, 10, 150) + into(O, -30) + outOf(O, 50),
+			given: [{ u: 90, v: 100, r: 112, c: 'd', label: '10°' }],
+			sought: { u: 30, v: 50, r: 108, c: 'd', label: '20°' },
+			after: (O) => dashed(O, 0, 176) + dashed(O, 10, 176),
+			steps: [{ u: 0, v: 10, r: 150, c: 'd', label: '10°' }],
+			traps: [[10, 'На 10° повернулся перпендикуляр. При этом изменились и угол падения, и угол отражения.'], [0, 'Перпендикуляр повернулся вместе с зеркалом, и угол падения изменился.']],
+			hint: 'Перпендикуляр повернулся вместе с зеркалом на 10°. Сравните углы падения и отражения до поворота и после.',
+			why: 'Углы падения и отражения увеличились на 10° каждый. Угол между лучами вырос на 20°, а падающий луч неподвижен.',
+		},
+	];
+
+	const mid = pt(170, 150);
+	/** Air over a denser medium with the perpendicular. */
+	const media = (O: P, n: number) =>
+		`<rect class="${n === N_WATER ? 'otr-water' : 'otr-glass otr-bare'}" y="${O.y}" width="${W}" height="${H - O.y}"/>` + path('otr-edge', `M0 ${O.y}H${W}`) + dashed(O, 0, 134) + dashed(O, 180, 144) +
+		text(8, H - 10, n === N_WATER ? 'вода' : 'стекло', 't-small t-halo', 'start') + text(8, 18, 'воздух', 't-small t-halo', 'start');
+	const [g55, g40, g65] = [refraction(1, N_WATER, 55)!, refraction(1, N_GLASS, 40)!, refraction(1, N_WATER, 65)!];
+	const a32 = refraction(N_GLASS, 1, 32)!;
+	const REFRACT: Case[] = [
+		{
+			ask: 'Угол между лучом и поверхностью воды 35°. Найдите угол падения.',
+			answer: 55, at: mid,
+			scene: (O) => media(O, N_WATER) + into(O, -55) + outOf(O, 180 - g55),
+			given: [{ u: -90, v: -55, r: 70, c: 'd', label: '35°' }],
+			sought: { u: -55, v: 0, r: 44, c: 'a', label: '55°' },
+			traps: [[35, 'Угол падения отсчитывают от перпендикуляра, а не от поверхности воды.'], [145, 'Угол падения всегда острый: он лежит между лучом и перпендикуляром.']],
+			hint: 'Перпендикуляр образует с поверхностью воды угол 90°.',
+			why: '<i>α</i> = 90° − 35° = 55°.',
+		},
+		{
+			ask: 'Луч падает из воздуха на стекло. Угол падения 40°, угол преломления 25°. Найдите угол между отражённым и преломлённым лучами.',
+			answer: 115, at: mid,
+			scene: (O) => media(O, N_GLASS) + into(O, -40) + outOf(O, 40) + outOf(O, 180 - g40),
+			given: [{ u: -40, v: 0, r: 46, c: 'a', label: '40°' }, { u: 180, v: 180 - g40, r: 62, c: 'g', label: '25°' }],
+			sought: { u: 40, v: 180 - g40, r: 54, c: 'd', label: '115°' },
+			steps: [{ u: 0, v: 40, r: 46, c: 'b', label: '40°' }],
+			traps: [[65, 'Вы сложили углы падения и преломления. Дополните эту сумму до развёрнутого угла.'], [15, 'Это угол, на который повернул преломлённый луч.'], [140, 'Угол преломления отсчитан от продолжения перпендикуляра вниз.'], [155, 'Отражённый луч тоже отклонён от перпендикуляра, на 40°.']],
+			hint: 'Перпендикуляр — прямая линия: углы справа от него составляют вместе 180°.',
+			why: 'Угол отражения 40°. Справа от перпендикуляра углы дают 180°: 180° − 40° − 25° = 115°.',
+		},
+		{
+			ask: 'Луч входит из воздуха в воду. Угол падения 65°, угол преломления 43°. На какой угол луч отклонился от прежнего направления?',
+			answer: 22, at: mid,
+			scene: (O) => media(O, N_WATER) + path('otr-virt', line(O, far(O, 115))) + into(O, -65) + outOf(O, 180 - g65),
+			given: [{ u: -65, v: 0, r: 44, c: 'a', label: '65°' }, { u: 180, v: 180 - g65, r: 44, c: 'g', label: '43°' }],
+			sought: { u: 115, v: 180 - g65, r: 96, c: 'd', label: '22°' },
+			steps: [{ u: 115, v: 180, r: 76, c: 'a', label: '' }],
+			traps: [[43, 'Это угол между лучом и перпендикуляром. Нужен угол между лучом и его прежним направлением, пунктиром.'], [108, 'Углы нужно не складывать: прежнее направление образует с перпендикуляром угол 65°.'], [25, 'Это угол между прежним направлением луча и поверхностью воды.']],
+			hint: 'Прежнее направление показано пунктиром. Оно образует с перпендикуляром тот же угол 65°.',
+			why: 'Пунктир образует с перпендикуляром угол <i>α</i> = 65°, преломлённый луч — угол <i>γ</i> = 43°. Луч отклонился на <i>α</i> − <i>γ</i> = 22°.',
+		},
+		{
+			ask: 'Луч вошёл из воздуха в стекло с показателем преломления 1,5. Угол преломления 32°. Найдите угол падения. Ответ округлите до градуса.',
+			answer: 53, at: mid,
+			scene: (O) => media(O, N_GLASS) + into(O, -a32) + outOf(O, 148),
+			given: [{ u: 180, v: 148, r: 56, c: 'g', label: '32°' }],
+			sought: { u: -a32, v: 0, r: 46, c: 'a', label: '53°' },
+			traps: [[48, 'В 1,5 раза отличаются синусы углов, а не сами углы.'], [20.7, 'В воздухе луч дальше от перпендикуляра, чем в стекле: угол падения больше 32°.'], [32, 'На границе луч изменил направление, углы не равны.']],
+			hint: 'Запишите закон преломления: sin <i>α</i> = <i>n</i> sin <i>γ</i>.',
+			why: 'sin <i>α</i> = <i>n</i> sin <i>γ</i> = 1,5 · sin 32° ≈ 1,5 · 0,530 ≈ 0,795, <i>α</i> ≈ 53°.',
+		},
+	];
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-angles]')) {
+		const q = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const CASES = root.dataset.otrAngles === 'reflect' ? REFLECT : REFRACT;
+		const [svg, input, msg] = [q<SVGSVGElement>('[data-svg]'), q<HTMLInputElement>('[data-a]'), q<HTMLElement>('[data-msg]')];
+		let c = 0;
+		let solved = false;
+		const say = (cls: string, html: string) => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html.replace(/ ([=−:·≈+]) /g, ' $1\u00a0'); // a sign never ends a line
+		};
+		const mark = (O: P, m: Mark, cls = 'agt-num') => {
+			const [u, v] = [up(m.u), up(m.v)];
+			// the value stands outside the arc, in the middle of the angle, clear of the arc and of the two sides
+			const half = Math.abs(m.v - m.u) / 2;
+			const mid = up((m.u + m.v) / 2);
+			const room = cls === 'agt-ask' ? 12 + Math.abs(mid.y) * 5 : 8 + Math.abs(mid.x) * m.label.length * 4.6 + Math.abs(mid.y) * 8;
+			const rl = Math.max(m.r + room, Math.min(m.r + 30, 15 / Math.sin((Math.min(90, half) * Math.PI) / 180)));
+			const at = add(O, mul(mid, rl));
+			return angle(O, u, v, m.r, m.c) + (m.label ? text(at.x, at.y + (cls === 'agt-ask' ? 8 : 6), m.label, `t-${m.c} ${cls} t-halo`) : '');
+		};
+		const draw = () => {
+			const C = CASES[c];
+			const O = C.at;
+			let s = C.scene(O);
+			if (solved) s += (C.after?.(O) ?? '') + (C.steps ?? []).map((m) => mark(O, m)).join('');
+			s += C.given.map((m) => mark(O, m)).join('');
+			const S = C.sought;
+			if (!solved) s += `<path class="agt-fan agt-fan--${S.c}" d="${`M${n1(O.x)} ${n1(O.y)}L`}${arcD(O, S.r, S.u - 90, S.v - 90).slice(1)}Z"/>`;
+			s += solved ? mark(O, S) : mark(O, { ...S, label: '?' }, 'agt-ask');
+			s += `<circle class="otr-dot" cx="${n1(O.x)}" cy="${n1(O.y)}" r="3"/>`;
+			svg.innerHTML = s;
+			q('[data-no]').textContent = `Задача ${c + 1} из ${CASES.length}.`;
+			q('[data-ask]').textContent = C.ask;
+			q<HTMLButtonElement>('[data-show]').disabled = solved;
+		};
+		const solve = (cls: string, lead: string) => {
+			solved = true;
+			say(cls, `<b>${lead}</b> ${CASES[c].why}`);
+			draw();
+		};
+		const start = () => {
+			solved = false;
+			input.value = '';
+			say('', 'Запишите угол в градусах и нажмите «Проверить».');
+			draw();
+		};
+		q('[data-form]').addEventListener('submit', (e) => {
+			e.preventDefault();
+			const C = CASES[c];
+			const raw = input.value.trim().replace(',', '.').replace(/\s*°$/, '');
+			const v = Number(raw);
+			if (!raw || !Number.isFinite(v)) return say('is-wrong', 'Запишите угол числом, например 45.');
+			if (Math.abs(v - C.answer) <= 1) return solve('is-right', 'Верно.');
+			if (solved) return say('is-wrong', `<b>Нет.</b> ${C.why}`);
+			say('is-wrong', `<b>Подумайте ещё.</b> ${C.traps.find(([t]) => Math.abs(v - t) <= 1)?.[1] ?? C.hint}`);
+		});
+		q('[data-show]').addEventListener('click', () => solve('', `Ответ: ${CASES[c].answer}°.`));
+		q('[data-next]').addEventListener('click', () => {
+			c = (c + 1) % CASES.length;
+			start();
+		});
+		start();
+	}
+</script>

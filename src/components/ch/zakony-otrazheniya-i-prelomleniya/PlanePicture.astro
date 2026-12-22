@@ -1,0 +1,142 @@
+---
+/**
+ * «Three lines in one plane»: the incident ray, the perpendicular and the reflected (refracted) ray lie in one upright translucent
+ * sheet, seen in perspective (view3d.ts).
+ *   kind="reflect"   a mirror plate that lies flat, α = β = 45°;
+ *   kind="refract"   water (n = 1,33) in a glass tank, α = 50°, γ = 35,2°; the weak reflected ray is left out, as is the bending of
+ *                    the view by the walls and the surface of the water.
+ * The camera walks round the perpendicular by 70°: from 20° beside the normal of the sheet to the plane of the sheet itself. There
+ * the sheet is seen edge-on, and all three lines fall on one vertical line. A loop: 2 s, 4 s there, 2,4 s, 4 s back.
+ */
+import OtrStyles from './OtrStyles.astro';
+interface Props {
+	kind: 'reflect' | 'refract';
+}
+const { kind } = Astro.props;
+const refl = kind === 'reflect';
+---
+
+<OtrStyles />
+<figure class="g7 g7--pic orp otr plp not-content" style={`--h: ${refl ? 310 : 356}px; --hm: ${refl ? 286 : 336}px`} data-otr-plane={kind}>
+	<div class="g7__grid">
+		<svg class="g7__svg otr-draw" role="img" aria-label={`${refl ? 'Зеркало' : 'Вода в стеклянном сосуде'} и полупрозрачный вертикальный лист. В листе лежат падающий луч, перпендикуляр и ${refl ? 'отражённый' : 'преломлённый'} луч. Когда на лист смотрят с ребра, все три линии сливаются в одну`}></svg>
+	</div>
+	<figcaption class="g7__caption">Мы обходим {refl ? 'зеркало' : 'сосуд'} вокруг перпендикуляра. Когда смотрим на плоскость с ребра, все три линии сливаются в одну.</figcaption>
+</figure>
+
+<style is:global>
+	.plp .plp-sheet { fill: color-mix(in srgb, var(--orp-a) 17%, transparent); stroke: var(--orp-a); stroke-width: 1.6; stroke-linejoin: round; }
+	.plp .plp-foot { fill: none; stroke: var(--orp-a); stroke-width: 1.4; opacity: 0.75; }
+	.plp .plp-rim { fill: var(--g7-steel-dark); stroke: var(--sl-color-gray-3); stroke-width: 1; }
+	.plp .plp-glass { fill: color-mix(in oklab, var(--orp-silver) 45%, var(--g7-paper)); stroke: var(--sl-color-gray-2); stroke-width: 1.4; }
+	.plp .plp-water { fill: color-mix(in srgb, var(--ig-vx) 15%, transparent); }
+	.plp .plp-top { fill: color-mix(in srgb, var(--ig-vx) 24%, transparent); stroke: var(--orp-water-edge); stroke-width: 1.3; stroke-linejoin: round; }
+	.plp .plp-tank { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.3; stroke-linejoin: round; }
+	.plp .plp-tank.is-back { opacity: 0.5; }
+	.plp .otr-normal { stroke: var(--sl-color-white); stroke-width: 1.9; }
+	.plp .plp-tag { fill: color-mix(in oklab, var(--orp-a) 20%, var(--g7-paper)); stroke: var(--orp-a); stroke-width: 1.2; }
+</style>
+
+<script>
+	import { ease } from '../g7/kit';
+	import { loop, stage } from './ui';
+	import { refraction, N_WATER } from './refr';
+	import { add, head, line, mul, n1, norm, path, pt, sub, sym, text, type P } from './draw';
+	import { project, type P3 } from './view3d';
+
+	const [REST, WALK, EDGE] = [2, 4, 2.4]; // s
+	const [FROM, TO] = [20, 90]; // degrees
+	const turnAt = (t: number) => {
+		if (t < REST) return FROM;
+		if (t < REST + WALK) return FROM + (TO - FROM) * ease((t - REST) / WALK);
+		if (t < REST + WALK + EDGE) return TO;
+		return TO - (TO - FROM) * ease((t - REST - WALK - EDGE) / WALK);
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-plane]')) {
+		const refl = root.dataset.otrPlane === 'reflect';
+		const svg = root.querySelector<SVGSVGElement>('.otr-draw')!;
+		const A = refl ? 45 : 50;
+		const G = refl ? 45 : refraction(1, N_WATER, A)!;
+		// half-width of the sheet, its height over the surface and its depth below it, length of the rays
+		const [w, up, down, len] = refl ? [1.25, 1.22, 0, 1.55] : [1.25, 1.12, 1, 1.45];
+		const POLE = up + 0.32; // the end of the perpendicular
+		const on = (deg: number, r: number, below = false): P3 => [r * Math.sin((deg * Math.PI) / 180), 0, (below ? -r : r) * Math.cos((deg * Math.PI) / 180)];
+		let draw = () => {};
+		let t = 0;
+		stage(svg, (W, H) => {
+			const scale = Math.min((W - 24) / 3.05, refl ? H / 2.7 : H / 3.3);
+			const cam = { rise: refl ? 24 : 17, far: 9, look: refl ? 0.45 : 0, scale, at: pt(W / 2, refl ? H * 0.53 : H * 0.505) };
+			draw = () => {
+				const turn = turnAt(t);
+				const p = project({ ...cam, turn });
+				const poly = (...q: P3[]) => `${line(...q.map(p))}Z`;
+				const open = (...q: P3[]) => line(...q.map(p));
+				const O = p([0, 0, 0]);
+				const flat = Math.cos((turn * Math.PI) / 180); // 1 the sheet from the front, 0 edge-on
+				const seen = Math.min(1, Math.max(0, (flat - 0.62) / 0.15)); // of the letters and names
+				let s = '';
+				const box = (z: number): P3[] => [[-1.25, -0.85, z], [1.25, -0.85, z], [1.25, 0.85, z], [-1.25, 0.85, z]];
+				if (refl) {
+					const [low, top] = [box(-0.1), box(0)];
+					for (let i = 0; i < 4; i++) s += path('plp-rim', poly(low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]));
+					s += path('plp-glass', poly(...top));
+				} else {
+					const [bot, top, rim] = [box(-down), box(0), box(0.2)];
+					s += path('plp-water', poly(...bot));
+					for (let i = 0; i < 4; i++) s += path('plp-tank is-back', open(bot[i], rim[i])) + path('plp-water', poly(bot[i], bot[(i + 1) % 4], top[(i + 1) % 4], top[i]));
+					s += path('plp-tank', poly(...bot)) + path('plp-tank', poly(...rim));
+				}
+				const names: string[] = [];
+				const name = (at: P, html: string, cls: string, anchor: string) => names.push(text(at.x, at.y, html, `${cls} t-halo`, anchor));
+				/** A ray between two points of the sheet, with an arrow in its middle that shrinks when the ray is seen short. */
+				const beam = (a: P3, b: P3) => {
+					const [q, r] = [p(a), p(b)];
+					const u = norm(sub(r, q));
+					return path('otr-ray__l', line(q, r), 'style="stroke-width:3"') + path('otr-tip', head(add(add(q, mul(sub(r, q), 0.5)), mul(u, 6)), u, 13, 6));
+				};
+				/** The arc of an angle from the perpendicular, drawn in the sheet. */
+				const arc = (deg: number, r: number, below: boolean, cls: string, letter: string) => {
+					const q = Array.from({ length: 13 }, (_, i) => p(on((deg * i) / 12, r, below)));
+					const at = p(on(deg / 2, r + 0.17, below));
+					names.push(text(at.x, at.y + 5, sym(letter, '', 18), `t-${cls} t-w t-halo`));
+					return path(`otr-arc otr-arc--${cls}`, line(...q), `style="opacity:${Math.min(1, flat / 0.15).toFixed(2)}"`);
+				};
+				if (!refl) {
+					// the part of the sheet in the water, then the surface over it
+					s += path('plp-sheet', poly([-w, 0, 0], [w, 0, 0], [w, 0, -down], [-w, 0, -down]));
+					s += path('otr-normal', open([0, 0, 0], [0, 0, -down]));
+					s += beam([0, 0, 0], on(G, 1.12, true)) + arc(G, 0.46, true, 'g', 'γ');
+					s += path('plp-top', poly(...box(0)));
+				}
+				s += path('plp-sheet', poly([-w, 0, 0], [w, 0, 0], [w, 0, up], [-w, 0, up])) + path('plp-foot', open([-w, 0, 0], [w, 0, 0]));
+				s += path('otr-sq', open([0.11, 0, 0], [0.11, 0, 0.11], [0, 0, 0.11]));
+				s += path('otr-normal', open([0, 0, 0], [0, 0, POLE]));
+				s += beam(on(-A, len), [0, 0, 0]) + arc(-A, 0.42, false, 'a', 'α');
+				if (refl) s += beam([0, 0, 0], on(A, len)) + arc(A, 0.42, false, 'b', 'β');
+				s += `<circle class="otr-dot" cx="${n1(O.x)}" cy="${n1(O.y)}" r="3.4"/>`;
+				const top = p([0, 0, POLE]);
+				name(pt(top.x + 8, top.y + 9), 'перпендикуляр', '', 'start');
+				const [l, r] = [p([-w, 0, up]), p([w, 0, up])];
+				name(pt(Math.max(4, l.x), l.y - 8), 'падающий луч', 't-r', 'start');
+				if (refl) {
+					// over the edge of the sheet, which rises to the left
+					const rise = (Math.min(100, r.x - l.x) * (r.y - l.y)) / Math.max(1, r.x - l.x);
+					name(pt(Math.min(W - 4, r.x), r.y - rise - 6), 'отражённый луч', 't-r', 'end');
+				} else {
+					const e = p(on(G, 1.12, true));
+					name(pt(Math.min(W - 118, e.x - 16), e.y + 19), 'преломлённый луч', 't-r', 'start');
+				}
+				s += `<g style="opacity:${seen.toFixed(2)}">${names.join('')}</g>`;
+				const edge = Math.min(1, Math.max(0, (0.1 - flat) / 0.08));
+				if (edge) s += `<g style="opacity:${edge.toFixed(2)}">${text(W / 2, 20, 'Вид с ребра: три линии слились в одну', 't-w t-halo')}</g>`;
+				svg.innerHTML = s;
+			};
+			draw();
+		});
+		loop(root, (dt) => {
+			t = (t + dt) % (REST + 2 * WALK + EDGE);
+			draw();
+			return true;
+		});
+	}
+</script>
