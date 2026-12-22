@@ -69,7 +69,7 @@ export const yadro: RefTable[] = [
 			row('ядро гелия', ['^4_2He', '6,6447·10^{−27}', '4,00151', '3727,4'], { detail: 'альфа-частица' }),
 		],
 		note: 'Масса и энергия покоя позитрона такие же, как у электрона.',
-		links: ['9-klass/atom-i-yadro/sostav-atomnogo-yadra#энергия-связи-дефект-масс', '11-klass/optika/teoriya-otnositelnosti#энергия-и-масса'],
+		links: ['9-klass/atom-i-yadro/sostav-atomnogo-yadra#энергия-связи-дефект-масс', '11-klass/optika/teoriya-otnositelnosti#энергия-и-масса', '11-klass/kvantovaya-fizika/elementarnye-chasticy#элементарные-частицы'],
 		sources: [
 			{ id: 'rymkevich', at: 'с. 174, табл. 15' },
 			{ id: 'lukashik', at: 'с. 215, табл. 21' },
@@ -110,7 +110,7 @@ export const yadro: RefTable[] = [
 			row('уран-238', ['^{238}_{92}U', '238,05079']),
 		],
 		note: 'Масса ядра меньше на массу всех электронов: m_я = m_а − Z·0,00055 а. е. м.',
-		links: ['9-klass/atom-i-yadro/sostav-atomnogo-yadra#энергия-связи-дефект-масс', '9-klass/atom-i-yadro/yadernye-reakcii#ядерные-реакции'],
+		links: ['9-klass/atom-i-yadro/sostav-atomnogo-yadra#энергия-связи-дефект-масс', '9-klass/atom-i-yadro/yadernye-reakcii#ядерные-реакции', '11-klass/kvantovaya-fizika/energiya-yadernyh-reakciy#энергетический-выход-реакции'],
 		sources: [
 			{ id: 'rymkevich', at: 'с. 173, табл. 13 (16 изотопов)' },
 			{ id: 'lukashik', at: 'с. 215, табл. 22 (бериллий-7)' },
@@ -145,7 +145,7 @@ export const yadro: RefTable[] = [
 			row('калий-40', ['^{40}_{19}K', 'β', '1,25·10^9 лет']),
 			row('уран-238', ['^{238}_{92}U', 'α', '4,5·10^9 лет']),
 		],
-		links: ['9-klass/atom-i-yadro/yadernye-reakcii#закон-радиоактивного-распада'],
+		links: ['9-klass/atom-i-yadro/yadernye-reakcii#закон-радиоактивного-распада', '11-klass/kvantovaya-fizika/fizika-atomnogo-yadra#активность'],
 		sources: [
 			{ id: 'iaea', at: 'все строки' },
 			{ id: 'lukashik', at: 'с. 216, табл. 23 (11 изотопов)' },

@@ -36,6 +36,11 @@ const MOMENT = {
 	'difrakciya-sveta': 5, // the phone turned on its side is black through the sunglasses
 	'teoriya-otnositelnosti': 5, // the clocks in their seats, the sunset in the windows
 	'izluchenie-i-spektry': 6.2, // the flame is yellow, the hand reaches for the knob
+	fotoeffekt: 8.2, // the skin has darkened in the Sun and stayed pale by the stove
+	'postulaty-bora': 6, // the red line of the laser level lies along the edge of the shelf
+	'fizika-atomnogo-yadra': 7.5, // the hand in the warm spring, snow around
+	'energiya-yadernyh-reakciy': 5, // the granddaughter points at the seventh row of the table
+	'elementarnye-chasticy': 5, // a long thread in the cloud chamber, the hand points at it
 };
 // A tall scene (300 × 340) that would lose the balcony and the barrel when cut to 3 : 2: it is shown whole, its edges
 // (sky, wall, ground) continued to the sides.
