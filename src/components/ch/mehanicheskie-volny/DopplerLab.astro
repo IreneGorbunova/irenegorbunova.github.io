@@ -7,7 +7,7 @@
  * Two listeners at rest beside the line, ahead (blue) and behind (red); under each the sound he receives now, the last
  * 8 мс, cos 2πν₀·te(t) with the emission time te of wave.ts, so every circle that passes a listener is a crest there.
  * When the source comes near the listener ahead, the picture starts again.
- * Controls: u = 0…170 м/с, step 10; «Пуск» / «Пауза», «Сначала».
+ * Controls: u = 0…170 м/с, step 10; «Пуск» / «Пауза», «Сначала»; «Послушать» (tone.ts) the frequency of either listener.
  * Check (python): u = 20: 467,5 and 415,6 Гц; 100: 623,3 and 340,0 Гц, λ₁ = 54,5, λ₂ = 100,0 см; 170: 880,0 and 293,3 Гц.
  */
 import MvStyles from './MvStyles.astro';
@@ -46,6 +46,13 @@ const uid = Math.random().toString(36).slice(2, 8);
 			<div class="g7__row">
 				<button type="button" class="g7__btn g7__btn--go dpl__play" data-play>Пуск</button>
 				<button type="button" class="g7__btn" data-again>Сначала</button>
+			</div>
+			<div class="g7__row">
+				<span class="g7__label">Послушать:</span>
+				<span class="g7__seg" role="group" aria-label="Послушать звук" data-listen>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="ahead">впереди</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="behind">позади</button>
+				</span>
 			</div>
 		</div>
 	</div>
@@ -109,6 +116,7 @@ const uid = Math.random().toString(36).slice(2, 8);
 <script>
 	import { bracketPath, clamp, el, f1, finder, graph, num, player, setArrow, show } from './mv';
 	import { doppler, emissionTime, surfaces, TAU, type MovingSource } from './wave';
+	import { newTone } from './tone';
 
 	const NU0 = 440;
 	const V = 340;
@@ -125,6 +133,8 @@ const uid = Math.random().toString(36).slice(2, 8);
 		const q = finder(root);
 		const uIn = q<HTMLInputElement>('[data-u]');
 		let t = 0; // s of the real sound
+		let ear: 'ahead' | 'behind' | null = null;
+		const tone = newTone();
 		const u = () => Number(uIn.value);
 		// at rest the source stands in the middle
 		const src = (): MovingSource => ({ x0: (u() === 0 ? 210 : START) / K, u: u() });
@@ -174,6 +184,7 @@ const uid = Math.random().toString(36).slice(2, 8);
 			q('[data-r-l1]').textContent = `${num(d.ahead.lambda * 100, 1)} см`;
 			q('[data-r-l2]').textContent = `${num(d.behind.lambda * 100, 1)} см`;
 			for (const [k, o] of [['n1', d.ahead], ['n2', d.behind]] as const) q(`[data-r-${k}]`).textContent = `340 м/с : ${num(o.lambda, 3)} м ≈ ${num(o.nu, 0)} Гц`;
+			if (ear) tone.play(d[ear].nu);
 		};
 		const play = player(root, q<HTMLButtonElement>('[data-play]'), (dt) => {
 			t += dt / SLOW;
@@ -199,6 +210,17 @@ const uid = Math.random().toString(36).slice(2, 8);
 			again();
 			play.set(true);
 		});
+		const listen = (v: typeof ear) => {
+			ear = v;
+			for (const b of q('[data-listen]').querySelectorAll<HTMLButtonElement>('button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+			if (ear) readouts();
+			else tone.stop();
+		};
+		for (const b of q('[data-listen]').querySelectorAll<HTMLButtonElement>('button')) b.addEventListener('click', () => listen(b.dataset.v === ear ? null : (b.dataset.v as typeof ear)));
+		new IntersectionObserver((en) => {
+			if (!en[en.length - 1].isIntersecting) listen(null);
+		}).observe(root);
+		document.addEventListener('visibilitychange', () => document.hidden && listen(null));
 		again();
 	}
 </script>
