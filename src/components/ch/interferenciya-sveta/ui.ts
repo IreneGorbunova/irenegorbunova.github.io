@@ -69,6 +69,14 @@ export const midHead = (x1: number, y1: number, x2: number, y2: number, at = 0.5
 	return `M${f1(tx)} ${f1(ty)}L${f1(tx - ux * h - uy * w)} ${f1(ty - uy * h + ux * w)}L${f1(tx - ux * h + uy * w)} ${f1(ty - uy * h - ux * w)}Z`;
 };
 
+/** The outline that joins a small circle (x, y, r) with the great circle (X, Y, R) of a magnified view: their outer tangents. */
+export const zoomCone = (x: number, y: number, r: number, X: number, Y: number, R: number) => {
+	const dir = Math.atan2(Y - y, X - x);
+	const open = Math.acos((r - R) / Math.hypot(X - x, Y - y));
+	const on = (cx: number, cy: number, q: number, a: number) => `${f1(cx + q * Math.cos(a))} ${f1(cy + q * Math.sin(a))}`;
+	return `M${on(x, y, r, dir - open)}L${on(X, Y, R, dir - open)}L${on(X, Y, R, dir + open)}L${on(x, y, r, dir + open)}Z`;
+};
+
 /** Gives the canvas the pixels of the device for its present size on the page; true when the size has changed. */
 export const sharpen = (c: HTMLCanvasElement, most = 1400) => {
 	const r = c.getBoundingClientRect();

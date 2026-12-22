@@ -5,11 +5,16 @@
  * water from light.ts. Greatest φ: red 700 нм 42,4° at b = 0,86; green 530 нм 41,7°; violet 400 нм 40,5°.
  * Red: b = 0,30 → α 17,5°, γ 13,0°, φ 17,2°; 0,50 → 28,3°; 0,70 → 38,1°; 0,95 → 38,6°.
  * «Пучок лучей»: 33 rays, b = 0,02 … 0,98 with step 0,03, at equal distances as sunlight comes; the points on the graph are the
- * same rays; the ray of the slider is drawn bright among them. The parts of the light that leave the drop at the entry and at the back are short stubs without a scale.
+ * same rays; the ray of the slider is drawn bright among them. The parts of the light that leave the drop at the entry and at the
+ * back are short stubs without a scale.
+ * «Белый»: the seven colors of SEVEN, each by its own n; their φ differ by 1,9° at most, so a circle shows them 5 times larger. In
+ * the beam the light behind the drop is the sum of 420 rays of every color: white up to 40,5°, colored from there to 42,4°, red at
+ * the edge. White light is drawn on black in both themes.
  */
 import IsStyles from './IsStyles.astro';
 import LightButtons from './LightButtons.astro';
 const ENDS = [
+	{ name: 'Белый', nm: 0 },
 	{ name: 'Красный', nm: 700 },
 	{ name: 'Зелёный', nm: 530 },
 	{ name: 'Фиолетовый', nm: 400 },
@@ -25,7 +30,7 @@ const ENDS = [
 		</div>
 		<div class="g7__side">
 			<label class="g7__slider isv-full"><span>Где луч входит в каплю</span><output data-o="b"></output><input type="range" min="0" max="0.98" step="0.01" value="0.3" data-in="b" /><span class="rbl__ends"><span>середина</span><span>край</span></span></label>
-			<LightButtons start={700} of={ENDS} />
+			<div class="isv-full"><LightButtons start={700} of={ENDS} /></div>
 			<div class="g7__seg" role="group" aria-label="Сколько лучей показано" data-mode>
 				<button type="button" class="g7__btn" aria-pressed="true" data-v="one">Один луч</button>
 				<button type="button" class="g7__btn" aria-pressed="false" data-v="many">Пучок лучей</button>
@@ -34,7 +39,7 @@ const ENDS = [
 				<li><span>Угол падения <i>α</i></span><b data-o="alpha"></b></li>
 				<li><span>Угол преломления <i>γ</i></span><b data-o="gamma"></b></li>
 				<li class="is-warm"><span>Угол <i>φ</i></span><b data-o="phi"></b></li>
-				<li><span>Наибольший угол для этого цвета</span><b data-o="max"></b></li>
+				<li><span>Наибольший угол</span><b data-o="max"></b></li>
 			</ul>
 			<ul class="g7__lines isv-full"><li data-o="calc"></li></ul>
 		</div>
@@ -51,6 +56,30 @@ const ENDS = [
 	}
 	.rbl .g7__seg {
 		justify-self: start;
+	}
+	/* the drawing of white light: black, with the colors of the dark theme */
+	.rbl .g7__svg.is-night {
+		--sl-color-white: hsl(0, 0%, 100%);
+		--sl-color-gray-1: hsl(220, 20%, 92%);
+		--sl-color-gray-2: hsl(220, 14%, 78%);
+		--sl-color-gray-3: hsl(220, 10%, 58%);
+		--g7-paper: #05070c;
+		--isv-d: hsl(43, 90%, 64%);
+		--isv-water: hsl(214, 46%, 21%);
+		--isv-edge: hsl(208, 70%, 72%);
+		background: #05070c;
+	}
+	.rbl .rbl__thin {
+		fill: none;
+		stroke-width: 1.3;
+		stroke-linejoin: round;
+	}
+	.rbl .rbl__sum {
+		isolation: isolate;
+	}
+	.rbl .rbl__sum path {
+		stroke-width: 2;
+		mix-blend-mode: screen;
 	}
 	.rbl .rbl__drop {
 		fill: var(--isv-water);
@@ -78,6 +107,9 @@ const ENDS = [
 		fill: none;
 		stroke-width: 1.3;
 	}
+	.rbl .rbl__c.is-7 {
+		stroke-width: 1.7;
+	}
 	.rbl .rbl__c.is-on {
 		stroke-width: 3;
 	}
@@ -93,10 +125,20 @@ const ENDS = [
 </style>
 
 <script>
-	import { index, ink } from './light';
-	import { arc, f1, fmt, lightButtons, midHead, mk, placeLabel, poly, press, slider, stage } from './ui';
+	import { index, ink, ofWave } from './light';
+	import { arc, f1, fmt, lightButtons, midHead, mk, placeLabel, poly, press, rainbowInk, slider, stage, uid, zoomCone } from './ui';
 	import { RAD, dropRay, maxDropRay } from './waves';
 	const COLORS = [700, 530, 400];
+	const SEVEN = [700, 605, 575, 530, 490, 460, 400]; // the seven colors of white light, нм
+	const GAIN = 24; // of 255: what one ray of all seven colors adds to a pixel
+	/** The share of each color in that ray, whole numbers whose sums over the seven are the same in R, G and B: white. */
+	const PARTS = (() => {
+		const all = SEVEN.map(ofWave);
+		const upTo = (j: number, i: number) => Math.round((GAIN * all.slice(0, j).reduce((s, c) => s + c[i], 0)) / all.reduce((s, c) => s + c[i], 0));
+		return all.map((_, j) => [0, 1, 2].map((i) => upTo(j + 1, i) - upTo(j, i)));
+	})();
+	const DENSE = 420; // rays of one color in the light behind the drop
+	const ZOOM = 5;
 	const MANY = Array.from({ length: 33 }, (_, i) => 0.02 + 0.03 * i);
 	const TOP = 45; // degrees at the top of the graph
 	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-rbl]')) {
@@ -113,56 +155,127 @@ const ENDS = [
 			many = b.dataset.v === 'many';
 			draw();
 		});
-		const now = () => ({ b: Number(bIn.value), nm: light(), n: index('water', light()) });
+		/** The place of entry, the light (0 = white), its colors from red to violet, n of the first of them. */
+		const now = () => {
+			const nm = light();
+			const colors = nm ? [nm] : SEVEN;
+			return { b: Number(bIn.value), nm, colors, n: index('water', colors[0]) };
+		};
+
+		const deg = (v: number, k: number) => fmt(v / RAD, k);
+		/** An angle of the present light: one value or, in white light, that of violet and that of red. */
+		const range = (f: (nm: number) => number) => {
+			const v = now().colors.map(f);
+			return v.length > 1 ? `${deg(v[6], 1)}…${deg(v[0], 1)}°` : `${deg(v[0], 1)}°`;
+		};
 
 		const sv = q<SVGSVGElement>('[data-drop]');
 		stage(sv, (W, H) => {
 			const R = Math.min(W * 0.25, 92);
 			const [cx, cy] = [W - R - 34, R + 28];
 			const P = (a: number, r = R): [number, number] => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+			/** The way of one ray: from the left edge to the lower or the left edge of the drawing. */
+			const way = (bb: number, n: number) => {
+				const r = dropRay(bb, n);
+				const [a, c, e] = [P(r.entry), P(r.back), P(r.exit)];
+				const far = Math.min((e[0] + 4) / Math.cos(r.phi), (H - e[1] + 4) / Math.max(1e-6, Math.sin(r.phi)));
+				const o: [number, number] = [e[0] - far * Math.cos(r.phi), e[1] + far * Math.sin(r.phi)];
+				return { r, a, c, e, o };
+			};
+			/** The light behind the drop in white light: many rays of every color, their light added up. */
+			let glow = '';
+			const behind = () => {
+				if (glow) return glow;
+				const cv = document.createElement('canvas');
+				[cv.width, cv.height] = [Math.round(2 * W), Math.round(2 * H)];
+				const g = cv.getContext('2d')!;
+				g.scale(2, 2);
+				g.globalCompositeOperation = 'lighter';
+				g.lineWidth = 1.4;
+				SEVEN.forEach((l, j) => {
+					g.strokeStyle = `rgb(${PARTS[j].join(', ')})`;
+					for (let i = 0; i < DENSE; i++) {
+						const { e, o } = way((0.98 * (i + 0.5)) / DENSE, index('water', l));
+						g.beginPath();
+						g.moveTo(...e);
+						g.lineTo(...o);
+						g.stroke();
+					}
+				});
+				return (glow = cv.toDataURL());
+			};
+			/** A circle that shows ZOOM times larger what `fill` draws around the green ray that entered at bb, behind the drop. */
+			const magnify = (bb: number, fill: (g: SVGGElement, to: (p: [number, number]) => [number, number]) => void) => {
+				const m = way(bb, index('water', 530));
+				const at: [number, number] = [m.e[0] + 0.72 * (m.o[0] - m.e[0]), m.e[1] + 0.72 * (m.o[1] - m.e[1])];
+				const [r, x, y] = [36, W - 42, H - 42];
+				mk(sv, 'path', { class: 'isv-cone', d: zoomCone(...at, r / ZOOM, x, y, r) });
+				mk(sv, 'circle', { class: 'isv-zoom', cx: f1(at[0]), cy: f1(at[1]), r: r / ZOOM });
+				const id = uid('rays');
+				mk(mk(sv, 'clipPath', { id }), 'circle', { cx: f1(x), cy: f1(y), r });
+				mk(sv, 'circle', { class: 'isv-dark', cx: f1(x), cy: f1(y), r });
+				fill(mk(sv, 'g', { 'clip-path': `url(#${id})` }), ([px, py]) => [x + ZOOM * (px - at[0]), y + ZOOM * (py - at[1])]);
+				mk(sv, 'circle', { class: 'isv-zoom', cx: f1(x), cy: f1(y), r });
+			};
 			drawDrop = () => {
-				const { b, nm, n } = now();
+				const { b, nm, colors, n } = now();
 				sv.replaceChildren();
+				sv.classList.toggle('is-night', !nm);
+				const ink1 = nm ? ink(nm) : '#fff';
+				if (!nm && many) mk(sv, 'image', { href: behind(), x: 0, y: 0, width: f1(W), height: f1(H) });
 				mk(sv, 'circle', { class: 'rbl__drop', cx, cy, r: R });
-				const ink1 = ink(nm);
-				/** The way of one ray: from the left edge to the lower or the left edge of the drawing. */
-				const way = (bb: number) => {
-					const r = dropRay(bb, n);
-					const [a, c, e] = [P(r.entry), P(r.back), P(r.exit)];
-					const far = Math.min((e[0] + 4) / Math.cos(r.phi), (H - e[1] + 4) / Math.max(1e-6, Math.sin(r.phi)));
-					const o: [number, number] = [e[0] - far * Math.cos(r.phi), e[1] + far * Math.sin(r.phi)];
-					return { r, a, c, e, o };
-				};
 				const sun = mk(sv, 'text', { class: 't-small' }, 'от Солнца');
+				/** The chosen ray: white to the drop, then every color its own way; in the white beam it is not drawn behind the drop. */
+				const chosen = (part: Element) => {
+					const own = nm ? part : mk(part, 'g', { class: 'rbl__sum' }); // where the colors still lie on one another, their light adds up to white
+					for (const l of colors) {
+						const { a, c, e, o } = way(b, index('water', l));
+						const p = mk(own, 'path', { class: nm ? 'isv-ray' : 'rbl__thin', d: poly(nm ? [[-4, a[1]], a, c, e, o] : many ? [a, c, e] : [a, c, e, o]) });
+						p.style.stroke = nm ? ink1 : rainbowInk(l);
+					}
+					const { a } = way(b, n);
+					if (!nm) mk(part, 'path', { class: 'isv-ray', d: poly([[-4, a[1]], a]) }).style.stroke = ink1;
+				};
 				if (many) {
 					const g = mk(sv, 'g', { class: 'rbl__many' });
 					for (const bb of MANY) {
-						const { a, c, e, o } = way(bb);
-						mk(g, 'path', { d: poly([[-4, a[1]], a, c, e, o]) }).style.stroke = ink1;
+						const { a, c, e, o } = way(bb, n);
+						mk(g, 'path', { d: poly(nm ? [[-4, a[1]], a, c, e, o] : [[-4, a[1]], a, c, e]) }).style.stroke = ink1;
 					}
 					sun.setAttribute('x', '8');
 					sun.setAttribute('y', f1(cy - R - 7));
-					const { a, c, e, o } = way(b);
-					const d = poly([[-4, a[1]], a, c, e, o]);
-					mk(sv, 'path', { class: 'rbl__under', d });
-					mk(sv, 'path', { class: 'isv-ray', d }).style.stroke = ink1;
+					const { a, c, e, o } = way(b, n);
+					if (nm) mk(sv, 'path', { class: 'rbl__under', d: poly([[-4, a[1]], a, c, e, o]) });
+					else {
+						magnify(maxDropRay(index('water', 530)).b, (g, to) => {
+							const [x, y] = to([0, 0]);
+							mk(g, 'image', { href: behind(), x: f1(x), y: f1(y), width: f1(ZOOM * W), height: f1(ZOOM * H) });
+						});
+					}
+					chosen(sv);
 					return;
 				}
-				const { r, a, c, e, o } = way(b);
+				const { r, a, c, e, o } = way(b, n);
 				const phi = r.phi;
 				// normals at the entry and the direction back to the Sun at the exit
 				const [n1, n2] = [P(r.entry, R + 44), P(r.entry, R * 0.35)];
 				mk(sv, 'path', { class: 'ln-dash', d: poly([n1, n2]) });
 				mk(sv, 'path', { class: 'ln-dash', d: `M${f1(e[0])} ${f1(e[1])}H8` });
 				// weak side rays: reflected at the entry (turned from the Sun by 180° − 2α), let out at the back
-				const stub = (from: [number, number], ang: number) => {
-					mk(sv, 'path', { class: 'rbl__weak', d: `M${f1(from[0])} ${f1(from[1])}l${f1(34 * Math.cos(ang))} ${f1(-34 * Math.sin(ang))}` }).style.stroke = ink1;
+				const stub = (from: [number, number], ang: number, color: string) => {
+					mk(sv, 'path', { class: 'rbl__weak', d: `M${f1(from[0])} ${f1(from[1])}l${f1(34 * Math.cos(ang))} ${f1(-34 * Math.sin(ang))}` }).style.stroke = color;
 				};
-				stub(a, Math.PI - 2 * r.alpha);
-				stub(c, r.back + r.alpha);
-				const ray = mk(sv, 'path', { class: 'isv-ray', d: poly([[-4, a[1]], a, c, e, o]) });
-				ray.style.stroke = ink1;
-				const heads = mk(sv, 'path', { d: [midHead(0, a[1], ...a, 0.45, 10), midHead(...a, ...c, 0.5, 10), midHead(...c, ...e, 0.55, 10), midHead(...e, ...o, 0.62, 10)].join('') });
+				stub(a, Math.PI - 2 * r.alpha, ink1);
+				for (const l of colors) {
+					const w = way(b, index('water', l));
+					stub(w.c, w.r.back + r.alpha, nm ? ink1 : rainbowInk(l));
+				}
+				if (!nm) magnify(b, (g, to) => colors.forEach((l) => {
+					const w = way(b, index('water', l));
+					mk(g, 'path', { class: 'isv-ray', d: poly([to(w.e), to(w.o)]) }).style.stroke = rainbowInk(l);
+				}));
+				chosen(sv);
+				const heads = mk(sv, 'path', { d: midHead(0, a[1], ...a, 0.45, 10) + (nm ? midHead(...a, ...c, 0.5, 10) + midHead(...c, ...e, 0.55, 10) + midHead(...e, ...o, 0.62, 10) : '') });
 				heads.style.fill = ink1;
 				// the angles
 				const ra = 30;
@@ -201,7 +314,7 @@ const ENDS = [
 			const X = (b: number) => x0 + b * (x1 - x0);
 			const Y = (deg: number) => y1 - (deg / TOP) * (y1 - y0);
 			drawGraph = () => {
-				const { b, nm, n } = now();
+				const { b, nm, colors, n } = now();
 				sg.replaceChildren();
 				for (let d = 0; d <= 40; d += 10) {
 					mk(sg, 'path', { class: 'rbl__grid', d: `M${x0} ${f1(Y(d))}H${f1(x1)}` });
@@ -212,27 +325,31 @@ const ENDS = [
 				mk(sg, 'text', { class: 't-small', x: x1, y: H - 22, 'text-anchor': 'end' }, 'край');
 				mk(sg, 'text', { x: (x0 + x1) / 2, y: H - 7, 'text-anchor': 'middle' }, 'место входа луча');
 				const curve = (l: number) => poly(Array.from({ length: 101 }, (_, i): [number, number] => [X(i / 100), Y(dropRay(i / 100, index('water', l)).phi / RAD)]));
-				for (const l of [...COLORS.filter((v) => v !== nm), nm]) mk(sg, 'path', { class: `rbl__c${l === nm ? ' is-on' : ''}`, d: curve(l) }).style.stroke = ink(l);
-				const m = maxDropRay(n);
-				const ym = Y(m.phi / RAD);
-				mk(sg, 'path', { class: 'ln-dash', d: `M${x0} ${f1(ym)}H${f1(X(m.b))}` });
-				mk(sg, 'text', { class: 't-b t-d', x: x0 + 20, y: 16 }, `наибольший ${fmt(m.phi / RAD, 1)}°`);
-				for (const bb of many ? [...MANY, b] : [b]) mk(sg, 'circle', { class: 'rbl__dot', r: bb === b ? 6 : 3.4, cx: f1(X(bb)), cy: f1(Y(dropRay(bb, n).phi / RAD)) }).style.fill = ink(nm);
+				for (const l of nm ? [...COLORS.filter((v) => v !== nm), nm] : colors) mk(sg, 'path', { class: `rbl__c${l === nm ? ' is-on' : nm ? '' : ' is-7'}`, d: curve(l) }).style.stroke = ink(l);
+				for (const l of nm ? [nm] : [colors[0], colors[6]]) {
+					const m = maxDropRay(index('water', l));
+					const ym = Y(m.phi / RAD);
+					mk(sg, 'path', { class: 'ln-dash', d: `M${x0} ${f1(ym)}H${f1(X(m.b))}` });
+				}
+				mk(sg, 'text', { class: 't-b t-d', x: x0 + 20, y: 16 }, `наибольший ${range((l) => maxDropRay(index('water', l)).phi)}`);
+				for (const l of colors) {
+					for (const bb of many && nm ? [...MANY, b] : [b]) mk(sg, 'circle', { class: 'rbl__dot', r: bb !== b ? 3.4 : nm ? 6 : 4, cx: f1(X(bb)), cy: f1(Y(dropRay(bb, index('water', l)).phi / RAD)) }).style.fill = ink(l);
+				}
 			};
 			drawGraph();
 		}, 560);
 
 		const draw = () => {
-			const { b, n } = now();
+			const { b, nm, n } = now();
 			const r = dropRay(b, n);
-			const deg = (v: number, k: number) => fmt(v / RAD, k);
+			const phi = (l: number) => dropRay(b, index('water', l)).phi;
 			const out = (k: string, s: string) => (q(`[data-o="${k}"]`).innerHTML = s);
 			out('b', `${fmt(b, 2)} радиуса`);
 			out('alpha', `${deg(r.alpha, 1)}°`);
-			out('gamma', `${deg(r.gamma, 1)}°`);
-			out('phi', `${deg(r.phi, 1)}°`);
-			out('max', `${deg(maxDropRay(n).phi, 1)}°`);
-			out('calc', `<i>φ</i> = 4<i>γ</i> − 2<i>α</i> = 4 · ${deg(r.gamma, 2)}° − 2 · ${deg(r.alpha, 2)}° = ${deg(r.phi, 1)}°`);
+			out('gamma', range((l) => dropRay(b, index('water', l)).gamma));
+			out('phi', range(phi));
+			out('max', range((l) => maxDropRay(index('water', l)).phi));
+			out('calc', nm ? `<i>φ</i> = 4<i>γ</i> − 2<i>α</i> = 4 · ${deg(r.gamma, 2)}° − 2 · ${deg(r.alpha, 2)}° = ${deg(r.phi, 1)}°` : `<i>φ</i>: красный ${deg(phi(700), 1)}°, фиолетовый ${deg(phi(400), 1)}°`);
 			drawDrop();
 			drawGraph();
 		};

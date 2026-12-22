@@ -1,0 +1,202 @@
+---
+/**
+ * «Цвета тонких плёнок», the model of the whole experiment: a lamp of one color, a film (n = 1,33, air above and below) of
+ * h = 10 … 500 нм, wave 1 from the upper surface, wave 2 from the lower one, the eye. The rays are drawn by rays.ts: the light falls
+ * straight down, the rays are only spread sideways. The lamp, the eye and the lower surface keep their places, the upper surface
+ * rises with h, and the drawn tilt (15…20°) follows. Beside it the two waves and their sum, and the light that the eye gets.
+ *   One scale for the thickness and for the waves: 0,17 px per нм (530 нм is 90 px in air, 68 px in the film).
+ *   Reflected share of light: light.ts, filmR(1; 1,33; 1; h; λ); 0,077, its greatest value, is the full brightness of the patch.
+ *   Bright at h = (2k + 1)λ/(4n): 122, 367 нм (650 нм); 100, 299, 498 (530); 85, 254, 423 (450);
+ *   dark at h = kλ/(2n): 244, 489 нм (650); 199, 398 (530); 169, 338 (450).
+ *   Both reflected waves are drawn with the amplitude of the falling one: truly each surface reflects 2 % of the light.
+ * The dot marks every sixth crest of the falling wave: on ray 1 the same place is a trough. 0,4 periods a second.
+ */
+import IsStyles from './IsStyles.astro';
+import LightButtons from './LightButtons.astro';
+import { LIGHTS } from './light';
+const SAY = {
+	max: 'Гребень приходит вместе с гребнем: свет усиливается',
+	min: 'Гребень приходит вместе с впадиной: свет гаснет',
+	mid: 'Гребни не совпадают: отражённый свет слабее, чем при усилении',
+};
+---
+
+<IsStyles />
+<figure class="g7 g7--stack isv frl fs2 fs2--wide not-content" style="--fs2-pic: 1.9fr" data-isv-frl>
+	<div class="g7__grid">
+		<div class="isv-pics is-two" style="--one: 1.36fr">
+			<svg class="g7__svg isv-draw" style="--h: 348px; --hm: 348px; --ar: 0.93" role="img" aria-label="Луч от лампы падает на плёнку. Луч 1 отражается от верхней поверхности и теряет полволны, луч 2 проходит плёнку, отражается от нижней поверхности и выходит. Оба луча попадают в глаз" data-rays></svg>
+			<svg class="g7__svg isv-draw" style="--h: 348px; --hm: 300px; --ar: 0.684" role="img" aria-label="Волна 1, волна 2 и их сумма; ниже — цвет, который видит глаз" data-waves></svg>
+		</div>
+		<div class="g7__side">
+			<p class="isv-say isv-full isv-one frl__say">{Object.entries(SAY).map(([k, s]) => <span class="is-hid" data-say={k}>{s}</span>)}</p>
+			<label class="g7__slider isv-full r-h"><span>Толщина плёнки</span><output data-o="h"></output><input type="range" min="10" max="500" step="1" value="100" data-in="h" /></label>
+			<div class="isv-full frl__light"><LightButtons start={530} of={LIGHTS.filter((l) => l.nm > 0)} /></div>
+			<div class="g7__row isv-full frl__jump">
+				<button type="button" class="g7__btn" data-jump="max">Свет усиливается</button>
+				<button type="button" class="g7__btn" data-jump="min">Света нет</button>
+			</div>
+			<ul class="g7__read isv-full">
+				<li><span>2<i>hn</i></span><b data-o="way"></b></li>
+				<li class="is-warm"><span>2<i>hn</i> : <i>λ</i></span><b data-o="ratio"></b></li>
+			</ul>
+			<ul class="g7__lines isv-full"><li data-o="calc"></li></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Свет падает почти перпендикулярно, лучи разведены в стороны, чтобы их было видно отдельно. Точка отмечает один гребень падающей волны, пустой кружок — впадину, в которую он превратился на луче&nbsp;1. На самом деле отражённые волны гораздо слабее.</figcaption>
+</figure>
+
+<style is:global>
+	.frl .frl__jump .g7__btn {
+		flex: 1 1 8rem;
+	}
+	.frl .frl__glass {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.frl .op-eye {
+		fill: color-mix(in oklab, var(--sl-color-white) 12%, var(--g7-paper));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.frl .op-retina {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2;
+	}
+	.frl .op-iris {
+		display: none;
+	}
+	.frl .op-elens {
+		fill: var(--isv-glass);
+		stroke: var(--isv-edge);
+		stroke-width: 1.2;
+	}
+	.frl .frl__in {
+		fill: none;
+		stroke-width: 1.2;
+		opacity: 0.6;
+	}
+</style>
+
+<script>
+	import { eye } from '../opticheskie-pribory/ui';
+	import { css, filmR, ink, ofWave, times } from './light';
+	import { layerPoints, spot, thickness, twoRays, waveRows, type Layer, type Look } from './rays';
+	import { f1, fmt, lightButtons, loop, mk, slider, stage, throttled } from './ui';
+	const N = 1.33;
+	const PX = 0.17; // px per нм
+	const [FACE, SPREAD, EYE] = [86, 110, 34]; // px: height of the lamp's glass, the way from it to the middle of the eye, radius of the eye
+	const HI = 500; // нм, the end of the slider
+	const FULL = filmR(1, N, 1, 100, 400 * N); // the greatest reflected share: 2hn = λ/2
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-frl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const hIn = slider(root, 'h', () => draw());
+		const light = lightButtons(root, () => draw());
+		const layer = (): Layer => ({ n: [1, N, 1], h: Number(hIn.value), nm: light() });
+		const share = ({ h, nm }: Layer) => filmR(1, N, 1, h, nm) / FULL;
+		let time = 3.4;
+		let [drawRays, drawWaves] = [() => {}, () => {}];
+		let [moveRays, moveWaves] = [(_t: number) => {}, (_t: number) => {}];
+
+		const sr = q<SVGSVGElement>('[data-rays]');
+		stage(sr, (W, H) => {
+			drawRays = () => {
+				const l = layer();
+				const c = ink(l.nm);
+				sr.replaceChildren();
+				const T = l.h * PX;
+				const top = H - 56 - T;
+				const up = top - FACE;
+				const x0 = (W - SPREAD) / 2 - 8; // the middle of the lamp's glass
+				const at = (tilt: number): Look => ({ x: x0 + up * Math.tan(tilt), top, px: PX, tilt, up, down: 38, amp: 7, color: c, mark: 6 });
+				/** The middle between rays 1 and 2 at the height of the eye. */
+				const middle = (k: Look) => (k.x + layerPoints(l, k).out[0]) / 2 + up * Math.tan(k.tilt);
+				let [lo, hi] = [0.05, 0.8];
+				for (let i = 0; i < 24; i++) middle(at((lo + hi) / 2)) < x0 + SPREAD ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2);
+				const look = at(lo);
+				const { up1, low, out } = layerPoints(l, look);
+				const t = (s: string, x: number, y: number, cls = '', a = 'middle') => (mk(sr, 'text', { class: `t-plate ${cls}`, x: f1(x), y: f1(y), 'text-anchor': a }).innerHTML = s);
+				mk(sr, 'rect', { class: 'isv-water', x: 0, y: top, width: f1(W), height: f1(T) });
+				mk(sr, 'path', { class: 'isv-edge', d: `M0 ${top}H${f1(W)}M0 ${f1(top + T)}H${f1(W)}` });
+				// the lamp shines along the ray, the eye looks along the reflected ones
+				const [sin, tan, cos] = [Math.sin(look.tilt), Math.tan(look.tilt), Math.cos(look.tilt)];
+				const lamp = mk(sr, 'g', { transform: `translate(${f1(x0)} ${FACE}) rotate(${f1((-look.tilt * 180) / Math.PI)})` });
+				mk(lamp, 'path', { class: 'isv-body', d: 'M-10 -52h20v26l7 12v12h-34v-12l7 -12z' });
+				mk(lamp, 'rect', { class: 'frl__glass', x: -17, y: -5, width: 34, height: 6, rx: 2 }).style.fill = c;
+				t('лампа', x0 - 26, FACE - 14, 't-small', 'end');
+				const front = [x0 + SPREAD + 6 * tan, FACE - 6]; // the middle of the cornea
+				const mid = [front[0] + 0.625 * EYE * sin, front[1] - 0.625 * EYE * cos]; // the optical center
+				mk(sr, 'g').innerHTML = eye(mid[0], mid[1], EYE, look.tilt - Math.PI / 2);
+				const image = [mid[0] + 1.58 * EYE * sin, mid[1] - 1.58 * EYE * cos];
+				for (const x of [up1[0], out[0]]) mk(sr, 'path', { class: 'frl__in', d: `M${f1(x + up * tan)} ${FACE}L${f1(image[0])} ${f1(image[1])}` }).style.stroke = c;
+				t('глаз', front[0] + 40, front[1] - 8, 't-small', 'start');
+				moveRays = twoRays(sr, l, look);
+				spot(sr, up1, true);
+				spot(sr, low, false);
+				const far = Math.min(up * 0.56, 84);
+				t('1', up1[0] + far * tan - 14, top - far, 't-b isv-n', 'end');
+				t('2', out[0] + far * tan + 14, top - far, 't-b isv-n', 'start');
+				t('потеря', up1[0] - 24 - 28 * tan, top - 27, 't-b t-d', 'end');
+				t('полуволны', up1[0] - 19 - 12 * tan, top - 11, 't-b t-d', 'end');
+				t('без потери', low[0] - 9, top + T + 18, 't-b', 'end');
+				t('путь 2<tspan class="t-i">h</tspan>', low[0] + 24, top + T + 18, 't-b t-d', 'start');
+				t('остальной свет', low[0] + 24, top + T + 38, 't-small', 'start');
+				t('воздух', W - 8, top - 9, 't-small', 'end');
+				t('плёнка', W - 8, top + T / 2 + 4, 't-small', 'end');
+				thickness(sr, 14, top, T);
+				moveRays(time);
+			};
+			drawRays();
+		}, 356);
+
+		const sw = q<SVGSVGElement>('[data-waves]');
+		stage(sw, (W, H) => {
+			drawWaves = () => {
+				const l = layer();
+				sw.replaceChildren();
+				const patch = 62;
+				const room = H - patch - 30;
+				const y: [number, number, number] = [52, 52 + room * 0.235, 52 + room * 0.6].map(Math.round) as [number, number, number];
+				mk(sw, 'text', { x: W / 2, y: 17, 'text-anchor': 'middle' }, 'Волны, которые пришли в глаз');
+				moveWaves = waveRows(sw, l, { x0: 46, x1: W - 10, y, amp: Math.min(20, room * 0.085), lam: l.nm * PX, color: ink(l.nm) });
+				mk(sw, 'text', { x: 12, y: H - patch - 18, 'text-anchor': 'start' }, 'Глаз видит');
+				mk(sw, 'rect', { class: 'isv-frame', x: 12, y: H - patch - 10, width: f1(W - 22), height: patch, rx: 8 }).style.fill = css(times(ofWave(l.nm), share(l)));
+				moveWaves(time);
+			};
+			drawWaves();
+		}, 262);
+
+		const draw = () => {
+			const l = layer();
+			const x = (2 * l.h * N) / l.nm;
+			const put = (k: string, s: string) => (q(`[data-o="${k}"]`).innerHTML = s);
+			put('h', `<i>h</i> = ${l.h} нм`);
+			put('way', `${Math.round(2 * l.h * N)} нм`);
+			put('ratio', fmt(x, 2));
+			put('calc', `Сдвиг волн 1 и 2: путь ${fmt(x, 2)} + потеря 0,50 = ${fmt(x + 0.5, 2)} длины волны`);
+			const s = share(l);
+			const now = s > 0.97 ? 'max' : s < 0.04 ? 'min' : 'mid';
+			for (const e of root.querySelectorAll<HTMLElement>('[data-say]')) e.classList.toggle('is-hid', e.dataset.say !== now);
+			drawRays();
+			drawWaves();
+		};
+		/** The next greater thickness where the reflected light is brightest or gone, after the last one again the first. */
+		const jump = (kind: string) => {
+			const { h, nm } = layer();
+			const all = [1, 2, 3, 4].map((k) => Math.round((kind === 'max' ? 2 * k - 1 : 2 * k) * (nm / (4 * N)))).filter((v) => v <= HI);
+			hIn.value = String(all.find((v) => v > h) ?? all[0]);
+			hIn.dispatchEvent(new Event('input', { bubbles: true }));
+		};
+		root.querySelectorAll<HTMLElement>('[data-jump]').forEach((b) => b.addEventListener('click', () => jump(b.dataset.jump!)));
+		loop(
+			root,
+			throttled(40, (dt) => {
+				time += dt * 0.4;
+				moveRays(time);
+				moveWaves(time);
+			}),
+		);
+		draw();
+	}
+</script>

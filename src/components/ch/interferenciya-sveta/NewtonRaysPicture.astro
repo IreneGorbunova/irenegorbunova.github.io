@@ -1,0 +1,116 @@
+---
+/**
+ * «Кольца Ньютона»: where a dark and a bright ring come from. Above: the lens on the plate and, over it, the strip of the rings
+ * as seen from above, on one axis of r (−4,2 … 4,2 мм, R = 5 м, 530 нм; the gap enlarged about 200 times more than r on a wide page).
+ * Two circles magnify the gap at the first dark ring (r = 1,63 мм, h = λ/2 = 265 нм) and at the bright ring outside it (r = 1,99 мм,
+ * h = 3λ/4 = 397,5 нм). In them the rays by rays.ts, the layer is air between glasses of n = 1,5: ray 1 is reflected at the lens and
+ * loses nothing, ray 2 at the plate and loses half a wave; the thickness and the waves on one scale. At this magnification the
+ * surface of the lens is flat: its slope at the ring is r/R = 0,02°. Below each circle the two waves and their sum. Slowed down.
+ */
+import IsStyles from './IsStyles.astro';
+---
+
+<IsStyles />
+<figure class="g7 g7--pic isv nry not-content" style="--h: 506px; --hm: 474px" data-isv-nry>
+	<svg class="g7__svg isv-draw" role="img" aria-label="Линза на пластинке и два увеличенных места зазора. Луч 1 отражается от нижней поверхности линзы, луч 2 — от пластинки. У тёмного кольца гребни волны 1 приходятся на впадины волны 2, у светлого — на гребни"></svg>
+	<figcaption class="g7__caption">Вверху линза на пластинке и полоска колец, как их видно сверху. В кругах сильно увеличен зазор <i>h</i> под тёмным и под светлым кольцом. Лучи показаны чуть наклонными, чтобы их было видно отдельно.</figcaption>
+</figure>
+
+<style is:global>
+	.nry .nry__air {
+		fill: var(--g7-paper);
+	}
+</style>
+
+<script>
+	import { css, ink, ofWave, times } from './light';
+	import { layerPoints, spot, thickness, twoRays, waveRows, type Layer, type Look } from './rays';
+	import { f1, loop, mk, stage, throttled, uid, zoomCone } from './ui';
+	import { gapLight, lensGap } from './waves';
+	const [NM, R, GLASS] = [530, 5, 1.5]; // нм, м
+	const FAR = 4.2; // мм, the edge of the lens
+	const PLACES = [
+		{ side: -1, h: NM / 2, name: 'Тёмное кольцо', cond: '2<tspan class="t-i">h</tspan> = <tspan class="t-i">λ</tspan>' },
+		{ side: 1, h: (3 * NM) / 4, name: 'Светлое кольцо', cond: '2<tspan class="t-i">h</tspan> = 3<tspan class="t-i">λ</tspan>/2' },
+	];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-nry]')) {
+		const svg = root.querySelector<SVGSVGElement>('.isv-draw')!;
+		const c = ink(NM);
+		let time = 0.6;
+		let moves: ((t: number) => void)[] = [];
+		stage(svg, (W) => {
+			svg.replaceChildren();
+			const defs = mk(svg, 'defs');
+			const t = (g: Element, s: string, x: number, y: number, cls = '', a = 'middle') => (mk(g, 'text', { class: cls, x: f1(x), y: f1(y), 'text-anchor': a }).innerHTML = s);
+			// ---- the whole lens, the axis of r in the middle
+			const [mm, um] = [Math.min(62, (W - 16) / (2 * FAR)), 14]; // px per мм along, px per мкм of the gap
+			const X = (r: number) => W / 2 + r * mm;
+			const [strip, lensTop, plate] = [4, 32, 78];
+			const surface = (r: number) => plate - (lensGap(r, R) / 1000) * um;
+			const id = uid('rings');
+			const grad = mk(defs, 'linearGradient', { id });
+			for (let i = 0; i <= 168; i++) mk(grad, 'stop', { offset: (i / 168).toFixed(4), 'stop-color': css(times(ofWave(NM), gapLight(lensGap(FAR * (i / 84 - 1), R), NM))) });
+			mk(svg, 'rect', { x: f1(X(-FAR)), y: strip, width: f1(2 * FAR * mm), height: 18, rx: 3, fill: `url(#${id})` });
+			const curve = Array.from({ length: 43 }, (_, i) => FAR - (i * FAR) / 21).map((r) => `L${f1(X(r))} ${f1(surface(r))}`).join('');
+			const lens = `M${f1(X(-FAR))} ${lensTop}H${f1(X(FAR))}${curve}Z`;
+			mk(svg, 'path', { class: 'isv-glass', d: lens });
+			mk(svg, 'path', { class: 'isv-edge', d: lens });
+			mk(svg, 'rect', { class: 'isv-glass', x: 0, y: plate, width: f1(W), height: 20 });
+			mk(svg, 'path', { class: 'isv-edge', d: `M0 ${plate}H${f1(W)}` });
+			t(svg, 'линза', W / 2, 56, 't-small');
+			t(svg, 'пластинка', W / 2, plate + 14, 't-small');
+			// ---- the two magnified places
+			const big = Math.min(98, W / 4 - 6);
+			const cy = plate + 46 + big;
+			const PX = (0.135 * big) / 98; // px per нм in the circles
+			moves = PLACES.flatMap(({ side, h, name, cond }) => {
+				const layer: Layer = { n: [GLASS, 1, GLASS], h, nm: NM };
+				const cx = W / 2 + (side * W) / 4;
+				const r = Math.sqrt((2 * R * h) / 1e3); // мм, from h = r²/(2R)
+				const [x0, y0, small] = [X(side * r), (surface(r) + plate) / 2, 8];
+				mk(svg, 'path', { class: 'isv-cone', d: zoomCone(x0, y0, small, cx, cy, big) });
+				mk(svg, 'circle', { class: 'isv-zoom', cx: f1(x0), cy: f1(y0), r: small });
+				const clip = uid('zoom');
+				mk(mk(defs, 'clipPath', { id: clip }), 'circle', { cx: f1(cx), cy: f1(cy), r: f1(big) });
+				const g = mk(svg, 'g', { 'clip-path': `url(#${clip})` });
+				const T = h * PX;
+				const look: Look = { x: 0, top: cy - T / 2 + big * 0.16, px: PX, tilt: (13 * Math.PI) / 180, up: big * 0.54, down: big * 0.34, amp: 5.5 * (big / 98), color: c, head: 0.9 };
+				look.x = cx + big * 0.08 - (layerPoints(layer, look).out[0] - look.x) / 2;
+				const { up1, low, out } = layerPoints(layer, look);
+				mk(g, 'rect', { class: 'nry__air', x: f1(cx - big), y: f1(cy - big), width: f1(2 * big), height: f1(2 * big) });
+				mk(g, 'rect', { class: 'isv-glass', x: f1(cx - big), y: f1(cy - big), width: f1(2 * big), height: f1(look.top - cy + big) });
+				mk(g, 'rect', { class: 'isv-glass', x: f1(cx - big), y: f1(look.top + T), width: f1(2 * big), height: f1(big) });
+				mk(g, 'path', { class: 'isv-edge', d: `M${f1(cx - big)} ${f1(look.top)}h${f1(2 * big)}M${f1(cx - big)} ${f1(look.top + T)}h${f1(2 * big)}` });
+				const edge = (y: number) => cx - Math.sqrt(Math.max(0, big * big - (y - cy) ** 2)) + 7;
+				t(g, 'линза', edge(look.top - 18), look.top - 9, 't-small', 'start');
+				t(g, 'воздух', edge(look.top + T), look.top + T / 2 + 4, 't-small', 'start');
+				const tight = big < 68; // the narrowest phones: the plate is named in the upper drawing only
+				if (!tight) t(g, 'пластинка', edge(look.top + T + 20), look.top + T + 16, 't-small', 'start');
+				const rays = twoRays(g, layer, look);
+				spot(g, up1, false);
+				spot(g, low, true);
+				t(g, '−<tspan class="t-i">λ</tspan>/2', low[0] + (tight ? -9 : 13), look.top + T + 19, 't-b t-d', tight ? 'end' : 'start');
+				const end = look.up * Math.tan(look.tilt) + 2;
+				t(g, '1', up1[0] + end, look.top - look.up - 6, 't-b isv-n');
+				t(g, '2', out[0] + end, look.top - look.up - 6, 't-b isv-n');
+				thickness(g, cx + Math.min(big * 0.66, big - 27), look.top, T);
+				mk(svg, 'circle', { class: 'isv-zoom', cx: f1(cx), cy: f1(cy), r: f1(big) });
+				// ---- the two waves and their sum
+				const y = cy + big;
+				t(svg, name, cx, y + 21, 't-b');
+				t(svg, cond, cx, y + 40, 't-b t-d');
+				const half = W / 4 - 6;
+				const rows = waveRows(svg, layer, { x0: cx - half + 40, x1: cx + half - 6, y: [y + 68, y + 102, y + 154].map(Math.round) as [number, number, number], amp: 12, lam: W < 480 ? 50 : 78, color: c });
+				return [rays, rows];
+			});
+			for (const m of moves) m(time);
+		});
+		loop(
+			root,
+			throttled(40, (dt) => {
+				time += dt * 0.4;
+				for (const m of moves) m(time);
+			}),
+		);
+	}
+</script>
