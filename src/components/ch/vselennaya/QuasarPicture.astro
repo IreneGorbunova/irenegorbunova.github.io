@@ -1,0 +1,129 @@
+---
+/**
+ * The center of a quasar, a scheme, not to scale: gas goes round the black hole in a disk, the inner parts faster, υ ~ 1/√r (the angle grows as r^−1,5), hotter and
+ * whiter; two jets at right angles to the disk. A cloud spirals in and the disk flares when it arrives. Loop 10 s.
+ * Real sizes for the text beside it: r_g of a billion M☉ is 20 а.е.; the light of the disk changes within days.
+ */
+import GxStyles from './GxStyles.astro';
+---
+
+<GxStyles />
+<figure class="g7 g7--pic gx gx-qu not-content" style="--h: 300px; --hm: 390px" data-gx-quasar>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw gx-night" role="img" aria-label="Квазар: вокруг чёрной дыры кружит диск раскалённого газа, внутренние части белые и движутся быстрее, внешние оранжевые. Перпендикулярно диску бьют две струи. Облако газа по спирали падает к чёрной дыре, и диск вспыхивает ярче"></svg>
+	</div>
+	<figcaption class="g7__caption">Газ падает не прямо в чёрную дыру, а кружит вокруг неё. От трения он раскаляется и светит. Размеры не в масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.gx-qu .qu-gas {
+		fill: none;
+		stroke-linecap: round;
+	}
+	.gx-qu .qu-cloud {
+		fill: none;
+		stroke: hsl(24, 80%, 62%);
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { rng } from '../g7/kit';
+	import { cycle, dust, f1, glow, hole, label, mk, part, scheme, specks, uid } from './draw';
+
+	const T = 10;
+	const RINGS = 11;
+	const FALL = 6.6; // s until the cloud arrives
+	/** r of a ring in parts of the disk, 0,2 … 1. */
+	const ringR = (i: number) => 0.2 + (0.8 * i) / (RINGS - 1);
+	/** Whole turns of a ring in a loop, near 1,1·r^−1,5, so that the loop closes. */
+	const turns = (r: number) => Math.max(1, Math.round(1.1 * r ** -1.5));
+	const color = (r: number) => `hsl(${r < 0.42 ? 205 : r < 0.62 ? 46 : 34 - 22 * (r - 0.62)}, ${r < 0.42 ? 90 : 95}%, ${Math.round(92 - 40 * r)}%)`;
+	const r0 = rng(77);
+	const gas = Array.from({ length: RINGS }, (_, i) =>
+		Array.from({ length: 46 + 17 * i }, () => {
+			const [a, q] = [2 * Math.PI * r0(), ringR(i) + 0.07 * (r0() - 0.5)];
+			return [q * Math.cos(a), q * Math.sin(a)] as [number, number];
+		}),
+	);
+	const puff = Array.from({ length: 70 }, () => [r0() + r0() + r0() - 1.5, r0() + r0() + r0() - 1.5]);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-gx-quasar]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.gx-draw')!;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			dust(svg, 4, 4, W - 8, H - 8, 60, 21);
+			const R = narrow ? W / 2 - 14 : 164;
+			const [cx, cy] = [narrow ? W / 2 : 182, narrow ? 148 : H / 2];
+			const flat = 0.3;
+			const len = narrow ? 128 : H / 2 - 10;
+			// jets
+			const id = uid('jet');
+			for (const d of [-1, 1]) {
+				const g = mk(svg, 'linearGradient', { id: `${id}${d}`, gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: f1(cy), y2: f1(cy + d * len) });
+				for (const [o, a] of [[0, 0.95], [0.5, 0.5], [1, 0]]) mk(g, 'stop', { offset: o, 'stop-opacity': a, style: 'stop-color:hsl(205, 95%, 84%)' });
+			}
+			const hold = 0.122 * R; // the edge of the black hole with its ring
+			const jet = (d: number) => mk(svg, 'path', { fill: `url(#${id}${d})`, d: `M${f1(cx - 3.5)} ${f1(cy + d * hold)}L${f1(cx - 11)} ${f1(cy + d * len)}H${f1(cx + 11)}L${f1(cx + 3.5)} ${f1(cy + d * hold)}Z` });
+			jet(1);
+			const shine = glow(mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)}) scale(1 ${flat + 0.06})` }), R * 1.12, 'hsl(32, 95%, 58%)', 0.75);
+			const flare = glow(mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)}) scale(1 .7)` }), R * 0.6, 'hsl(205, 100%, 88%)', 0.95);
+			// the far half of the disk, the black hole, the near half
+			const halves = [-1, 1].map((d) => {
+				const c = uid('half');
+				mk(mk(svg, 'clipPath', { id: c }), 'rect', { x: 0, y: f1(d < 0 ? 0 : cy), width: f1(W), height: f1(d < 0 ? cy : H - cy) });
+				if (d > 0) hole(svg, 0.115 * R).setAttribute('transform', `translate(${f1(cx)} ${f1(cy)})`);
+				const box = mk(mk(svg, 'g', { 'clip-path': `url(#${c})` }), 'g', { transform: `translate(${f1(cx)} ${f1(cy)}) scale(1 ${flat})` });
+				const rings = gas.map((pts, i) => mk(box, 'path', { class: 'qu-gas', stroke: color(ringR(i)), 'stroke-width': narrow ? 3.6 : 4.4, opacity: 0.85, d: specks(pts.map(([x, y]) => [x * R, y * R])) }));
+				const cloud = mk(box, 'path', { class: 'qu-cloud', 'stroke-width': narrow ? 5 : 6 });
+				return { rings, cloud };
+			});
+			jet(-1);
+			// words
+			if (narrow) {
+				label(svg, 'струя', cx + 20, 34, 't-halo', 'start');
+				label(svg, 'диск из газа', cx + R * 0.52, cy + R * flat + 22, 't-halo');
+				label(svg, 'чёрная дыра', cx - R * 0.5, cy + R * flat + 34, 't-halo');
+				mk(svg, 'path', { class: 'gx-thin', d: `M${f1(cx - 5)} ${f1(cy + 6)}L${f1(cx - R * 0.42)} ${f1(cy + R * flat + 20)}` });
+				label(svg, 'Настоящие размеры', 14, H - 64, 't-strong', 'start');
+				label(svg, 'чёрная дыра — до 100 а.е.', 14, H - 42, '', 'start');
+				label(svg, 'диск — несколько световых суток', 14, H - 22, '', 'start');
+			} else {
+				const x = 400;
+				label(svg, 'струя', x, 40, '', 'start');
+				label(svg, 'диск из газа', x, 96, '', 'start');
+				label(svg, 'чёрная дыра', x, 156, '', 'start');
+				mk(svg, 'path', { class: 'gx-thin', d: `M${f1(cx + 12)} 36H${x - 8}M${f1(cx + 0.72 * R)} ${f1(cy - 0.2 * R)}L${x - 8} 92M${f1(cx + 0.09 * R)} ${f1(cy + 2)}H${x - 8}` });
+				label(svg, 'Настоящие размеры', x, H - 88, 't-strong', 'start');
+				label(svg, 'чёрная дыра — до 100 а.е.', x, H - 66, '', 'start');
+				label(svg, 'диск — несколько', x, H - 44, '', 'start');
+				label(svg, 'световых суток', x, H - 27, '', 'start');
+			}
+			paint = (t) => {
+				const hit = part(t, FALL - 0.5, FALL + 0.2) * (1 - part(t, FALL + 0.6, T - 0.4));
+				shine.setAttribute('opacity', (0.6 + 0.4 * hit).toFixed(2));
+				flare.setAttribute('opacity', (0.42 + 0.58 * hit).toFixed(2));
+				// the cloud: its radius falls from the edge to the inner ring, its front goes ahead and stretches it along the orbit
+				let d = '';
+				const u = Math.min(1, t / FALL);
+				if (u < 1) {
+					const at = (w: number) => 0.24 + 0.86 * (1 - w ** 1.8);
+					let a = -2.6;
+					for (let w = 0; w < u; w += 0.02) a += 0.21 * at(w) ** -1.5;
+					d = specks(puff.map(([p, q]) => {
+						const rr = Math.max(0.2, at(u) + 0.035 * q);
+						const b = a - (0.12 + 0.5 * u) * p;
+						return [rr * R * Math.cos(b), rr * R * Math.sin(b)] as [number, number];
+					}));
+				}
+				for (const h of halves) {
+					h.rings.forEach((e, i) => e.setAttribute('transform', `rotate(${((360 * t * turns(ringR(i))) / T).toFixed(1)})`));
+					h.cloud.setAttribute('d', d);
+				}
+			};
+			paint(2.5);
+		});
+		cycle(svg, T, (t) => paint(t));
+	}
+</script>

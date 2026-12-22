@@ -1,0 +1,103 @@
+---
+/**
+ * A wave that is stretched on its way: above the moment when the light leaves the far galaxy, below the moment when it arrives; the distance between the galaxies
+ * and the wavelength are 1,7 times larger there (410 → 697 нм, z = 0,7), the number of crests, 12, is the same. The lower row runs the way once in 5 s: the
+ * distance grows evenly from 1 to 1,7 and the wave with it. The galaxies do not grow. Colors of the light: light.ts.
+ */
+import GxStyles from './GxStyles.astro';
+---
+
+<GxStyles />
+<figure class="g7 g7--pic gx gx-st not-content" style="--h: 300px; --hm: 300px" data-gx-stretch>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw gx-night" role="img" aria-label="Две галактики на сетке в два момента. Свет вышел: между галактиками небольшое расстояние, у далёкой галактики фиолетовая волна из двенадцати гребней. Свет пришёл: сетка растянулась в 1,7 раза, волна дошла до нашей галактики, она красная, её длина тоже в 1,7 раза больше"></svg>
+	</div>
+	<figcaption class="g7__caption">Расстояние между галактиками и длина волны выросли в одно и то же число раз.</figcaption>
+</figure>
+
+<style is:global>
+	.gx-st .st-wave {
+		fill: none;
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { css, ofWave } from '../interferenciya-sveta/light';
+	import { clamp, cycle, dust, f1, galaxy, label, mk, place, scheme, sym } from './draw';
+	import { elliptical, spiral } from './galaxy';
+
+	const GROW = 1.7;
+	const NM = 410;
+	const CRESTS = 12;
+	const [WAY, REST] = [5, 4]; // s on the way, s at the end
+	const us = spiral({ n: 420, seed: 7, pitch: 14, bar: 0.32 });
+	const far = elliptical(420, 0.75, 8);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-gx-stretch]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.gx-draw')!;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			dust(svg, 4, 4, W - 8, H - 8, 40, 33);
+			const R = narrow ? 17 : 24;
+			const x0 = narrow ? 30 : 48;
+			const D = W - 2 * x0; // the distance at the end
+			const wave0 = (D - 2 * R - (narrow ? 8 : 60)) / CRESTS / GROW / (narrow ? 1.25 : 1.5); // px, the wavelength when it leaves
+			const row = (y: number, title: string) => {
+				const g = mk(svg, 'g');
+				const grid = mk(g, 'path', { class: 'gx-grid' });
+				const name = label(g, title, 14, y - 46, 't-strong', 'start');
+				const a0 = galaxy(g, us, R, 0.3, 0.9);
+				const b0 = galaxy(g, far, R, 0.5, 0.9);
+				const wave = mk(g, 'path', { class: 'st-wave' });
+				const span = mk(g, 'path', { class: 'gx-line' });
+				const lamMark = mk(g, 'path', { class: 'gx-line' });
+				const lam = label(g, '', 0, 0, 't-halo');
+				const dist = label(g, '', 0, 0, 't-halo');
+				place(a0, x0, y);
+				/** k: the distance now against the first one; u: the way of the wave, 0 at the far galaxy, 1 at ours. */
+				const set = (k: number, u: number, marks: boolean) => {
+					const d = (D / GROW) * k;
+					const cell = d / 5;
+					let lines = '';
+					for (let i = -1; x0 + i * cell < W; i++) if (x0 + i * cell > 0) lines += `M${f1(x0 + i * cell)} ${f1(y - 34)}v68`;
+					grid.setAttribute('d', `${lines}M0 ${f1(y - 34)}H${f1(W)}M0 ${f1(y + 34)}H${f1(W)}`);
+					place(b0, x0 + d, y);
+					const l = wave0 * k;
+					const len = l * CRESTS;
+					const left = x0 + R + 3 + (d - 2 * R - 6 - len) * (1 - u);
+					let p = '';
+					for (let i = 0; i <= CRESTS * 16; i++) p += `${i ? 'L' : 'M'}${f1(left + (l * i) / 16)} ${f1(y + 11 * Math.cos((Math.PI * i) / 8))}`;
+					wave.setAttribute('d', p);
+					wave.setAttribute('stroke', css(ofWave(NM * k)));
+					// one wavelength between two crests near the middle
+					const c = left + 5.5 * l;
+					lamMark.setAttribute('d', marks ? `M${f1(c)} ${f1(y - 22)}v6m0 -3h${f1(l)}m0 -3v6` : '');
+					lam.innerHTML = marks ? `${sym('λ')}${k > 1 ? '′' : ''}` : '';
+					lam.setAttribute('x', f1(c + l / 2));
+					lam.setAttribute('y', f1(y - 27));
+					span.setAttribute('d', `M${f1(x0)} ${f1(y + 40)}v8m0 -4h${f1(d)}m0 -4v8`);
+					dist.setAttribute('x', f1(x0 + d / 2));
+					dist.setAttribute('y', f1(y + 62));
+				};
+				return { set, name, dist };
+			};
+			const first = row(H * 0.27 - 4, 'Свет вышел');
+			first.set(1, 0, true);
+			label(svg, 'наша Галактика', 12, H * 0.27 + 58, '', 'start');
+			label(svg, W < 300 ? 'далёкая' : 'далёкая галактика', x0 + D / GROW, H * 0.27 + 58, '');
+			const second = row(H * 0.77 - 4, '');
+			paint = (t) => {
+				const u = clamp(t / WAY);
+				second.set(1 + (GROW - 1) * u, u, u >= 1);
+				second.name.textContent = u < 1 ? 'Свет в пути' : 'Свет пришёл';
+				second.dist.innerHTML = u < 1 ? `расстояние ×${(1 + (GROW - 1) * u).toFixed(1).replace('.', ',')}` : 'расстояние ×1,7, длина волны ×1,7';
+			};
+			paint(WAY);
+		});
+		cycle(svg, WAY + REST, (t) => paint(t < REST ? WAY : t - REST));
+	}
+</script>

@@ -1,0 +1,98 @@
+---
+/**
+ * Cepheids. 1) Brightness against time for δ Цефея (5,37 суток) and ℓ Киля (35,55 суток), each beside its pulsing star; 1 сутки takes 0,3 s, 40 суток are shown;
+ * the shape of the curves is a scheme (cosmos.ts, pulse: up in a quarter of the period), the radius changes by ±10 %; the second star is √(L₁/L₂) times as large,
+ * as for equal temperatures. 2) Luminosity against period for ten Cepheids with measured parallaxes, both axes logarithmic, and the line L = 3560·(P/10)^0,97.
+ */
+import GxStyles from './GxStyles.astro';
+---
+
+<GxStyles />
+<figure class="g7 g7--pic gx gx-ce not-content" style="--h: 286px; --hm: 560px" data-gx-cepheid>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw gx-night" role="img" aria-label="Слева графики яркости двух пульсирующих звёзд: у дельты Цефея яркость повторяется через 5,4 суток, у звезды эль Киля — через 35,6 суток. Справа график светимости десяти цефеид: чем больше период, тем больше светимость, от тысячи до двенадцати тысяч светимостей Солнца"></svg>
+	</div>
+	<figcaption class="g7__caption">Светимости десяти цефеид найдены по параллаксам. Чем больше период, тем больше светимость.</figcaption>
+</figure>
+
+<style is:global>
+	.gx-ce .ce-light {
+		fill: none;
+		stroke: var(--gx-seen);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.gx-ce .ce-now {
+		fill: var(--sl-color-white);
+	}
+	.gx-ce .ce-point {
+		fill: var(--gx-seen);
+	}
+	.gx-ce .ce-star {
+		fill: hsl(44, 100%, 78%);
+	}
+</style>
+
+<script>
+	import { CEPHEIDS, cepheidL, pulse, swell } from './cosmos';
+	import { axes, cycle, dust, f1, fmtInt, glow, label, mk, place, poly, scheme, sym } from './draw';
+
+	const DAYS = 40;
+	const pick = (s: string) => CEPHEIDS.find((c) => c.name === s)!;
+	const [DELTA, CARINA] = [pick('δ Цефея'), pick('ℓ Киля')];
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-gx-cepheid]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.gx-draw')!;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			dust(svg, 4, 4, W - 8, H - 8, 40, 6);
+			const [w, h] = narrow ? [W, 270] : [W * 0.53, H];
+			// two curves with their stars
+			const [l, r] = [92, w - 20];
+			const x = (d: number) => l + ((r - l) * d) / DAYS;
+			const row = (h - 56) / 2;
+			const big = 25;
+			const lines = [{ c: DELTA, R: big * Math.sqrt(DELTA.L / CARINA.L) }, { c: CARINA, R: big }].map(({ c, R }, i) => {
+				const [top, low] = [row * i + 34, row * (i + 1) + 8];
+				const y = (v: number) => low - 6 - (low - top - 12) * v;
+				mk(svg, 'path', { class: 'gx-frame', d: `M${f1(l)} ${f1(top - 6)}V${f1(low)}H${f1(r)}` });
+				mk(svg, 'path', { class: 'ce-light', d: poly(Array.from({ length: 401 }, (_, k) => [x(k / 10), y(pulse(k / 10 / c.P))])) });
+				label(svg, c.name, 44, low + 2, 't-strong');
+				if (!i) label(svg, 'яркость', l + 6, top - 12, 't-small', 'start');
+				const star = mk(svg, 'g');
+				const light = glow(star, R * 1.6, 'hsl(40, 100%, 70%)');
+				mk(star, 'circle', { class: 'ce-star', r: f1(R) });
+				const now = mk(svg, 'circle', { class: 'ce-now', r: 4 });
+				return { c, y, light, now, star, sx: 44, sy: (top + low) / 2 - 12 };
+			});
+			const low = row * 2 + 8;
+			for (let d = 0; d <= DAYS; d += 10) {
+				mk(svg, 'path', { class: 'gx-frame', d: `M${f1(x(d))} ${f1(low)}v5` });
+				if (W < 300 && d === 30) continue;
+				label(svg, d === DAYS ? `${d}\u00a0суток` : String(d), x(d) + (d === DAYS ? -14 : 0), low + 19, 't-num t-small');
+			}
+			// luminosity against period
+			const [ox, oy] = narrow ? [0, h] : [w, 0];
+			const box = { l: ox + 62, r: W - 16, t: oy + 34, b: (narrow ? H : h) - 44 };
+			const a = axes(svg, box, [3, 50], [1000, 20000], [3, 5, 10, 20, 50].map((v) => [v, String(v)]), [1000, 2000, 5000, 10000, 20000].map((v) => [v, fmtInt(v)]), true);
+			label(svg, `светимость, ${sym('L', '☉')}`, box.l - 40, box.t - 16, 't-small', 'start');
+			label(svg, 'период, суток', box.r, box.b + 35, 't-small', 'end');
+			mk(svg, 'path', { class: 'gx-thin gx-dash', d: `M${f1(a.x(3.1))} ${f1(a.y(cepheidL(3.1)))}L${f1(a.x(48))} ${f1(a.y(cepheidL(48)))}` });
+			for (const c of CEPHEIDS) mk(svg, 'circle', { class: 'ce-point', cx: f1(a.x(c.P)), cy: f1(a.y(c.L)), r: 4 });
+			label(svg, DELTA.name, a.x(DELTA.P) + 10, a.y(DELTA.L) + 17, 't-halo', 'start');
+			label(svg, CARINA.name, a.x(CARINA.P) - 9, a.y(CARINA.L) - 7, 't-halo', 'end');
+			paint = (t) => {
+				const d = t / 0.3;
+				for (const k of lines) {
+					const v = pulse(d / k.c.P);
+					place(k.star, k.sx, k.sy, 0, swell(d / k.c.P));
+					k.light.setAttribute('opacity', (0.3 + 0.7 * v).toFixed(2));
+					place(k.now, x(d), k.y(v));
+				}
+			};
+			paint(1);
+		});
+		cycle(svg, DAYS * 0.3, (t) => paint(t));
+	}
+</script>

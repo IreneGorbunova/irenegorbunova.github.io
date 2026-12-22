@@ -1,0 +1,135 @@
+---
+/**
+ * The relic radiation, `kind` map or spectrum.
+ * map: the whole sky in an ellipse, nine years of WMAP (NASA / WMAP Science Team, public domain), ±0,0002 К about 2,725 К; beside it how to read it: the sphere of the
+ * sky round the Earth and its map with the same net, one place marked on both.
+ * spectrum: the points of COBE/FIRAS (firas.json) as brightness per unit of wavelength, I_λ ~ I_ν/λ², scaled to the thermal curve of 2,725 К (thermal.ts) by least squares;
+ * the greatest value at 1,06 мм. The small graph: the same curve for 3000 К, its axis is 1100 times shorter, the greatest value at 0,97 мкм.
+ */
+import GxStyles from './GxStyles.astro';
+interface Props {
+	kind: 'map' | 'spectrum';
+}
+const { kind } = Astro.props;
+const map = kind === 'map';
+const file = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/cosmos/cmb-wmap.webp`;
+---
+
+<GxStyles />
+<figure class="g7 g7--pic gx gx-cm not-content" style={map ? '--h: 262px; --hm: 372px' : '--h: 300px; --hm: 330px'} data-gx-cmb={kind} data-file={map ? file : undefined}>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw gx-night" role="img" aria-label={map ? 'Карта реликтового излучения на всём небе: эллипс с пятнами, где синие места чуть холоднее, а красные чуть теплее среднего, отличия около 0,0002 кельвина. Рядом показано, как небесная сфера вокруг Земли развёрнута в эллипс' : 'Спектр реликтового излучения: измеренные точки лежат точно на кривой теплового излучения с температурой 2,725 кельвина. На маленьком графике такая же кривая для 3000 кельвинов, но в микрометрах'}></svg>
+	</div>
+	<figcaption class="g7__caption">
+		{map ? <>Карта всего неба, построенная космическим телескопом WMAP за девять лет. Самые большие отличия температуры&nbsp;— около 0,0002&nbsp;К.</> : <>Точки&nbsp;— измерения спутника COBE, линия&nbsp;— тепловое излучение тела с температурой 2,725&nbsp;К. Ошибки измерений меньше самих точек.</>}
+	</figcaption>
+</figure>
+
+<style is:global>
+	.gx-cm .cm-ball {
+		fill: hsl(205, 60%, 24%);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.3;
+	}
+	.gx-cm .cm-net {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.9;
+	}
+	.gx-cm .cm-spot {
+		fill: var(--ig-vy);
+	}
+	.gx-cm .cm-point {
+		fill: var(--gx-seen);
+	}
+	.gx-cm .cm-curve {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.6;
+	}
+	.gx-cm .cm-old {
+		fill: none;
+		stroke: hsl(22, 95%, 64%);
+		stroke-width: 2;
+	}
+	.gx-cm .g7__svg .t-old {
+		fill: hsl(22, 95%, 68%);
+	}
+</style>
+
+<script>
+	import { power } from '../izluchenie-i-spektry/thermal';
+	import { COBE, T_CMB } from './cosmos';
+	import { arrow, axes, dust, f1, label, mk, poly, scheme, uid } from './draw';
+
+	const PALETTE = ['#13124a', '#0c55b0', '#1296bd', '#1d9438', '#e6de22', '#e56a12', '#8e0b12'];
+	const T_OLD = 3000;
+
+	/** The net of a map of the sky (an ellipse a × a/2): meridians every 45°, parallels at ±30° and ±60° (Mollweide). */
+	const net = (a: number) => {
+		let d = `M${f1(-a)} 0H${f1(a)}`;
+		for (const l of [0.25, 0.5, 0.75]) d += `M0 ${f1(-a / 2)}A${f1(a * l)} ${f1(a / 2)} 0 0 0 0 ${f1(a / 2)}A${f1(a * l)} ${f1(a / 2)} 0 0 0 0 ${f1(-a / 2)}`;
+		for (const s of [0.404, -0.404, 0.762, -0.762]) d += `M${f1(-a * Math.sqrt(1 - s * s))} ${f1((a / 2) * s)}H${f1(a * Math.sqrt(1 - s * s))}`;
+		return d;
+	};
+	const drawMap = (svg: SVGSVGElement, file: string) => (W: number, H: number, narrow: boolean) => {
+		svg.replaceChildren();
+		dust(svg, 4, 4, W - 8, H - 8, 40, 44);
+		const a = narrow ? W / 2 - 10 : 206;
+		const [cx, cy] = [W - a - (narrow ? 10 : 12), 14 + a / 2];
+		mk(svg, 'image', { href: file, x: f1(cx - a), y: f1(cy - a / 2), width: f1(2 * a), height: f1(a) });
+		// the scale of color
+		const id = uid('scale');
+		const g = mk(svg, 'linearGradient', { id });
+		PALETTE.forEach((c, i) => mk(g, 'stop', { offset: (i / (PALETTE.length - 1)).toFixed(3), 'stop-color': c }));
+		const [w, y] = [Math.min(150, W - 160), cy + a / 2 + 13];
+		mk(svg, 'rect', { x: f1(cx - w / 2), y: f1(y), width: w, height: 9, rx: 2, fill: `url(#${id})` });
+		label(svg, 'холоднее', cx - w / 2 - 8, y + 9, 't-small', 'end');
+		label(svg, 'теплее', cx + w / 2 + 8, y + 9, 't-small', 'start');
+		// how to read it
+		const r = 34;
+		const small = 46;
+		const [sx, sy] = narrow ? [62, 268] : [84, 62];
+		const [mx, my] = narrow ? [W - 78, 268] : [84, 186];
+		mk(svg, 'circle', { class: 'cm-ball', cx: sx, cy: sy, r });
+		mk(svg, 'path', { class: 'cm-net', transform: `translate(${sx} ${sy})`, d: `M-${r} 0A${r} ${r * 0.3} 0 0 0 ${r} 0M-29 -18A29 8 0 0 0 29 -18M-29 18A29 8 0 0 0 29 18M0 -${r}A14 ${r} 0 0 0 0 ${r}M0 -${r}A14 ${r} 0 0 1 0 ${r}M0 -${r}A27 ${r} 0 0 0 0 ${r}M0 -${r}A27 ${r} 0 0 1 0 ${r}` });
+		mk(svg, 'circle', { class: 'gx-earth', cx: sx, cy: sy, r: 3.4 });
+		mk(svg, 'circle', { class: 'cm-spot', cx: sx + 19, cy: sy - 8, r: 3.6 });
+		label(svg, 'небо вокруг Земли', sx, sy + r + 18, 't-small');
+		mk(svg, 'ellipse', { class: 'cm-ball', cx: mx, cy: my, rx: small, ry: small / 2 });
+		mk(svg, 'path', { class: 'cm-net', transform: `translate(${f1(mx)} ${my})`, d: net(small) });
+		mk(svg, 'circle', { class: 'cm-spot', cx: f1(mx + 17), cy: my - 7, r: 3.4 });
+		label(svg, 'его карта', mx, my + (narrow ? r + 18 : small / 2 + 18), 't-small');
+		const go = arrow(svg, 'var(--sl-color-gray-2)');
+		if (narrow) go(sx + r + 14, sy, mx - small - 12, my);
+		else go(sx, sy + r + 26, sx, my - small / 2 - 6);
+	};
+	const drawSpectrum = (svg: SVGSVGElement) => (W: number, H: number, narrow: boolean) => {
+		svg.replaceChildren();
+		const at = 2897.8 / T_CMB / 1000; // мм, the greatest value
+		const curve = (mm: number) => power(mm * 1000, T_CMB) / power(at * 1000, T_CMB);
+		const scale = COBE.reduce((s, p) => s + p.I * curve(p.mm), 0) / COBE.reduce((s, p) => s + p.I ** 2, 0);
+		const box = { l: 24, r: W - 18, t: 32, b: H - 42 };
+		const { x, y } = axes(svg, box, [0.4, 5], [0, 1.08], [1, 2, 3, 4, 5].map((v) => [v, String(v)]), []);
+		label(svg, 'интенсивность', 12, 18, 't-small', 'start');
+		label(svg, 'длина волны, мм', box.r, H - 7, 't-small', 'end');
+		mk(svg, 'path', { class: 'cm-curve', d: poly(Array.from({ length: 230 }, (_, i) => 0.4 + i * 0.02).map((v) => [x(v), y(curve(v))])) });
+		for (const p of COBE) mk(svg, 'circle', { class: 'cm-point', cx: f1(x(p.mm)), cy: f1(y(p.I * scale)), r: 3.2 });
+		label(svg, 'сейчас, 2,7 К', x(2.3), y(0.46), 't-strong t-halo', 'start');
+		// the same light when it set out
+		const b = { l: narrow ? W - 168 : W - 250, r: W - 26, t: 58, b: narrow ? 128 : 150 };
+		const peak = 2897.8 / T_OLD; // мкм
+		const [X, Y] = [(v: number) => b.l + ((b.r - b.l) * (v - 0.35)) / 4.2, (v: number) => b.b - (b.b - b.t) * v];
+		mk(svg, 'rect', { x: f1(b.l - 10), y: 12, width: f1(b.r - b.l + 22), height: f1(b.b + 26), rx: 8, fill: 'var(--sl-color-gray-6)' });
+		mk(svg, 'path', { class: 'gx-frame', d: `M${f1(b.l)} ${b.t - 4}V${b.b}H${f1(b.r)}${[1, 2, 3, 4].map((v) => `M${f1(X(v))} ${b.b}v4`).join('')}` });
+		mk(svg, 'path', { class: 'cm-old', d: poly(Array.from({ length: 200 }, (_, i) => 0.36 + i * 0.0205).map((v) => [X(v), Y(power(v, T_OLD) / power(peak, T_OLD))])) });
+		for (const v of [1, 2, 3, 4]) label(svg, v === 4 ? '4\u00a0мкм' : String(v), X(v) + (v === 4 ? -4 : 0), b.b + 17, 't-num t-small');
+		label(svg, 'через 380 тысяч лет', (b.l + b.r) / 2, 28, 't-small');
+		label(svg, 'после Большого взрыва', (b.l + b.r) / 2, 43, 't-small');
+		label(svg, '3000 К', X(1.9), Y(0.55), 't-old t-strong', 'start');
+	};
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-gx-cmb]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.gx-draw')!;
+		scheme(svg, fig.dataset.gxCmb === 'map' ? drawMap(svg, fig.dataset.file!) : drawSpectrum(svg));
+	}
+</script>
