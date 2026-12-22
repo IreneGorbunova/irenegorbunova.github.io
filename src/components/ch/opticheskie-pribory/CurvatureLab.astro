@@ -1,0 +1,161 @@
+---
+/**
+ * The radii of curvature: a glass lens (n = 1,5) as the common part of two balls, in section two dashed circles. The left surface belongs to
+ * the circle with the center C₁ and the radius R₁ (blue), the right one to C₂ and R₂ (violet). 1 : 1 on both axes, the scale never
+ * changes. R = 4…10 см, the diameter of the lens 2…5 см, the rim is sharp, so the thickness d = s₁ + s₂, s = R − √(R² − (D/2)²)
+ * (op.ts, lensThickness). Called thin while the smaller radius is at least 10 d.
+ * «Ход лучей»: a beam parallel to the axis at 0, ±0,4 and ±0,8 of the half-diameter, Snell's law at both surfaces (traceGlass).
+ * Checks (python), R₁/R₂/diameter: d; where the inner and the outer rays cross the axis from the middle of the lens: 10/10/3: 0,23; 10,02
+ * and 9,83; 4/4/5: 1,76; 4,23 and 2,60; 10/10/5: 0,64; 10,05 and 9,53. No total reflection inside at any setting.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op cvl fs2 fs2--wide not-content" style="--op-h: 344px; --op-hm: 270px; --op-ar: 1.4; --fs2-pic: 1.75fr" data-op-cvl>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Линза в разрезе — общая часть двух кругов. Отмечены центры кругов, радиусы кривизны поверхностей и толщина линзы"></svg>
+		<div class="g7__side">
+			<div class="g7__seg op-full cvl__view" role="group" aria-label="Что показать" data-pick="view">
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="radii">Радиусы кривизны</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="rays">Ход лучей</button>
+			</div>
+			<label class="g7__slider op-c1"><span>Радиус левой поверхности <i>R</i><sub>1</sub></span><output data-o="r1"></output><input type="range" min="4" max="10" step="1" value="5" data-in="r1" /></label>
+			<label class="g7__slider op-c2"><span>Радиус правой поверхности <i>R</i><sub>2</sub></span><output data-o="r2"></output><input type="range" min="4" max="10" step="1" value="6" data-in="r2" /></label>
+			<label class="g7__slider op-full"><span>Диаметр линзы</span><output data-o="size"></output><input type="range" min="2" max="5" step="0.5" value="3" data-in="size" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off">
+		<li><span>Толщина линзы <i>d</i></span><b data-o="d"></b></li>
+		<li><span>Толщина меньше радиуса</span><b data-o="ratio"></b></li>
+		<li class="op-full cvl__word" data-o="word"></li>
+		<li class="op-full cvl__gap"><span><span class="cvl-outer">Крайние лучи</span> пересекают ось ближе к линзе, чем <span class="cvl-inner">средние</span>, на</span><b data-o="gap"></b></li>
+	</ul>
+	<figcaption class="g7__caption">Условная граница: линзу считаем тонкой, если её толщина хотя бы в 10&nbsp;раз меньше радиуса кривизны, меньшего из двух. Линза стеклянная.</figcaption>
+</figure>
+
+<style is:global>
+	.cvl .cvl__view { justify-self: center; }
+	.cvl .mk-calc { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.cvl .mk-calc li b { white-space: nowrap; }
+	.cvl .mk-calc li.op-full { justify-content: space-between; }
+	.cvl .mk-calc li.cvl__word { justify-content: center; align-items: center; font-weight: 700; color: var(--sl-color-white); background: color-mix(in oklab, var(--g7-red) 24%, var(--sl-color-gray-6)); }
+	.cvl .mk-calc li.cvl__word.is-thin { background: color-mix(in oklab, var(--g7-green) 24%, var(--sl-color-gray-6)); }
+	.cvl .cvl__gap { visibility: hidden; }
+	.cvl.is-rays .cvl__gap { visibility: visible; } /* it speaks of the rays, so it stands under their view only */
+	.cvl .cvl-outer { color: var(--op-img); font-weight: 700; }
+	.cvl .cvl-inner { color: var(--op-ray); font-weight: 700; }
+	.op .g7__svg .cvl-circle { fill: color-mix(in srgb, var(--c) 7%, transparent); stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 6 5; }
+	.op .g7__svg .cvl-circle.is-faint { opacity: 0.35; }
+	.op .g7__svg .cvl-side { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; }
+	.op .g7__svg .cvl-radius { fill: none; stroke: var(--c); stroke-width: 1.9; }
+	.op .g7__svg .cvl-r { font-size: 16px; }
+	@container (max-width: 34rem) {
+		.cvl .mk-calc { grid-template-columns: minmax(0, 1fr); }
+		.cvl .cvl__word { min-height: 2.4rem; }
+	}
+	@container (max-width: 19.5rem) {
+		.cvl .cvl__word { min-height: 3.7rem; text-align: center; }
+	}
+</style>
+
+<script>
+	import { N, glassOutline, lensThickness, surfaceX, traceGlass, type Glass } from './op';
+	import { along, axis, choice, dot, f1, head, it, num, path, plot, ray, slider, stage, txt, type P } from './ui';
+
+	const SIDE = 11.3; // см, half of the width of the drawing: both centers always fit
+	/** «в 18 раз», «в 9,4 раза», «в 22 раза». */
+	const times = (v: number) => {
+		if (v < 10) return `в ${num(Math.floor(v * 10) / 10, 1)} раза`;
+		const n = Math.floor(v);
+		const few = n % 10 >= 2 && n % 10 <= 4 && Math.floor(n / 10) % 10 !== 1;
+		return `в ${n} ${few ? 'раза' : 'раз'}`;
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-cvl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.op-draw');
+		const [i1, i2, iD] = ['r1', 'r2', 'size'].map((n) => slider(root, n, () => update()));
+		let rays = false;
+		let size: [number, number] = [0, 0];
+		const lensNow = (): Glass => {
+			const [R1, R2, half] = [+i1.value, +i2.value, +iD.value / 2];
+			return { nl: N.glass, ns: N.air, R1, R2, half, t: lensThickness(R1, R2, half, 0) };
+		};
+		/** Where a ray that comes at the height y crosses the axis. */
+		const cross = (g: Glass, y: number) => {
+			const { b, slope } = traceGlass(g, y);
+			return b[0] - b[1] / slope;
+		};
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const p = plot(-SIDE, SIDE, 0, W, H * 0.5);
+			const g = lensNow();
+			const centers: P[] = [[-g.t / 2 + g.R1, 0], [g.t / 2 - g.R2, 0]];
+			let s = '';
+			centers.forEach((c, i) => {
+				const R = i ? g.R2 : g.R1;
+				s += `<circle class="cvl-circle op-${i + 1} ${rays ? 'is-faint' : ''}" cx="${f1(p.X(c[0]))}" cy="${f1(p.Y(0))}" r="${f1(R * p.sx)}"/>`;
+			});
+			s += axis(p) + path(p, glassOutline(g), 'op-body', ' style="stroke:none"');
+			const edge = (side: 1 | 2) => path(p, Array.from({ length: 25 }, (_, i): P => { const y = g.half * (1 - i / 12); return [surfaceX(g, side, y), y]; }), `cvl-side op-${side}`);
+			s += edge(1) + edge(2);
+			if (rays) {
+				for (const k of [0, 0.4, -0.4, 0.8, -0.8]) {
+					const y = k * g.half;
+					const outer = Math.abs(k) > 0.5 ? 'op-img' : '';
+					if (!k) {
+						s += ray(p, [[p.x0, 0], [p.x1, 0]], [0.22]);
+						continue;
+					}
+					const { a, b, slope } = traceGlass(g, y);
+					s += ray(p, [[p.x0, y], a, b, along(b, slope, p.x1)], [0.45, 0, 0.3], outer);
+				}
+				s += dot(p, [cross(g, 0.4 * g.half), 0], 'op-lt', 4) + dot(p, [cross(g, 0.8 * g.half), 0], 'op-img', 4);
+			} else {
+				centers.forEach((c, i) => {
+					const y = (i ? -0.72 : 0.72) * g.half;
+					const to: P = [surfaceX(g, i ? 2 : 1, y), y];
+					const [dx, dy] = [p.X(to[0]) - p.X(c[0]), p.Y(to[1]) - p.Y(0)];
+					const L = Math.hypot(dx, dy);
+					const cls = `op-${i + 1}`;
+					s += path(p, [c, to], `cvl-radius ${cls}`) + `<path class="op-head ${cls}" d="${head(p.X(to[0]), p.Y(to[1]), dx / L, dy / L, 11, 4.5)}"/>`;
+					s += dot(p, c, cls, 4.2) + txt(p.X(c[0]), p.Y(0) + (i ? -11 : 23), it('C', String(i + 1)), `cvl-r ${cls}`);
+					// the name of the radius beside the middle of its free part
+					s += txt(p.X(c[0] * 0.55 + to[0] * 0.45), p.Y(y * 0.45) + (i ? 21 : -10), it('R', String(i + 1)), `cvl-r ${cls}`);
+				});
+				// the thickness: two lines down from the vertices, arrows from outside, for the lens may be only a few px thick
+				const [l, r] = [p.X(-g.t / 2), p.X(g.t / 2)];
+				const y = Math.min(H - 14, p.Y(-g.half) + 24);
+				s += `<path class="op-dash" d="M${f1(l)} ${f1(p.Y(0))}V${f1(y + 6)}M${f1(r)} ${f1(p.Y(0))}V${f1(y + 6)}"/>`;
+				s += `<path class="op-dim" d="M${f1(l - 24)} ${f1(y)}H${f1(l - 4)}M${f1(r + 24)} ${f1(y)}H${f1(r + 4)}M${f1(l)} ${f1(y)}H${f1(r)}"/><path class="op-head" d="${head(l, y, 1, 0, 8, 3.6)}${head(r, y, -1, 0, 8, 3.6)}"/>`;
+				s += txt(r + 34, y + 5, it('d'), 'cvl-r');
+			}
+			svg.innerHTML = s;
+		};
+		const update = () => {
+			const g = lensNow();
+			const ratio = Math.min(g.R1, g.R2) / g.t;
+			q('[data-o="r1"]').textContent = `${i1.value} см`;
+			q('[data-o="r2"]').textContent = `${i2.value} см`;
+			q('[data-o="size"]').textContent = `${num(+iD.value, 1)} см`;
+			q('[data-o="d"]').textContent = `${num(g.t, 2)} см`;
+			q('[data-o="ratio"]').textContent = times(ratio);
+			q('[data-o="gap"]').textContent = `${num(cross(g, 0.4 * g.half) - cross(g, 0.8 * g.half), 1)} см`;
+			const word = q('[data-o="word"]');
+			word.textContent = ratio >= 10 ? 'Линза тонкая' : 'Линзу уже нельзя считать тонкой';
+			word.classList.toggle('is-thin', ratio >= 10);
+			draw();
+		};
+		choice(root, 'view', (v) => {
+			rays = v === 'rays';
+			root.classList.toggle('is-rays', rays);
+			draw();
+		});
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 700);
+		update();
+	}
+</script>
