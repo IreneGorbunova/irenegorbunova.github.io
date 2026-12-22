@@ -1,0 +1,272 @@
+---
+/**
+ * Electrons one by one at two slits, after the experiment of R. Bach and others (New Journal of Physics 15, 033018, 2013): slits 62 нм wide, 272 нм
+ * between their centers, electrons of 600 эВ. In the model the screen stands 1 м behind the slits (there a lens enlarged the picture).
+ * Left, the scheme from above, not to scale: the gun, the plate, the screen. No path is drawn: an electron is a point at the gun and a flash on
+ * the screen, between them a faint wave spreads. Right, the screen, −1,2 … 1,2 мм, with every electron so far, its histogram (120 columns of 0,02 мм)
+ * and a ruler. The places are drawn at random with density() of atom.ts; the distance of the fringes is λL/d: 0,37; 0,18; 0,092 мм at 150, 600, 2400 В.
+ * The shift of the picture of one slit, half of 272 нм, cannot be seen. Any change of the slits or the voltage starts a new screen; it is full at 5000.
+ * 2 electrons a second, or 200 with «Быстрее ×100». The speed and the momentum of the electrons: electron() of atom.ts.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--stack spk atm atw fs2 fs2--wide not-content" style="--fs2-pic: 1.75fr" data-atm-wave>
+	<div class="g7__grid">
+		<div class="spk-pics">
+			<div class="atw__wrap">
+				<svg class="g7__svg spk-draw" style="--h: 268px; --hm: 392px; --ar: 1.25" role="img" aria-label="Электронная пушка, пластинка с двумя щелями и экран; рядом экран с точками от электронов и столбчатый график их числа"></svg>
+				<canvas data-screen></canvas>
+			</div>
+		</div>
+		<div class="g7__side">
+			<div class="atw__pick"><span class="g7__label">Открыты</span><span class="g7__seg" role="group" aria-label="Открытые щели" data-slits><button type="button" class="g7__btn" aria-pressed="true" data-v="both">обе щели</button><button type="button" class="g7__btn" aria-pressed="false" data-v="left">левая</button><button type="button" class="g7__btn" aria-pressed="false" data-v="right">правая</button></span></div>
+			<div class="atw__pick"><span class="g7__label">Напряжение, В</span><span class="g7__seg" role="group" aria-label="Напряжение, В" data-volts>{[150, 600, 2400].map((v) => <button type="button" class="g7__btn" aria-pressed={String(v === 600)} data-v={v}>{v}</button>)}</span></div>
+			<div class="g7__row spk-full">
+				<button type="button" class="g7__btn g7__btn--go atw__run" data-run>Пуск</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-fast>Быстрее ×100</button>
+				<button type="button" class="g7__btn" data-clear>Очистить</button>
+			</div>
+			<ul class="g7__read spk-full">
+				<li><span>Электронов</span><b data-o="n"></b></li>
+				<li><span>Скорость</span><b data-o="v"></b></li>
+				<li><span>Импульс</span><b data-o="p"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Электроны летят по одному: следующий вылетает, когда предыдущий уже оставил точку. Щели и расстояние между ними&nbsp;— как в опыте 2013&nbsp;года, ширина щелей на рисунке увеличена.</figcaption>
+</figure>
+
+<style is:global>
+	.atw .atw__wrap {
+		position: relative;
+	}
+	.atw .atw__wrap canvas {
+		position: absolute;
+		pointer-events: none;
+	}
+	.atw .g7__read {
+		--read: 11rem;
+	}
+	.atw .atw__pick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem 0.6rem;
+	}
+	.atw .atw__run {
+		min-width: 5.6rem;
+	}
+	.atw .atw__plate {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 5;
+	}
+	.atw .atw__shut {
+		stroke: var(--g7-red);
+		stroke-width: 5;
+	}
+	.atw .atw__crest {
+		fill: none;
+		stroke: var(--atm-e);
+		stroke-width: 1.5;
+	}
+	.atw .atw__hist {
+		fill: var(--atm-e);
+	}
+	.atw .atw__face {
+		fill: var(--atm-dark);
+		stroke: var(--sl-color-gray-3);
+	}
+</style>
+
+<script>
+	import { electron, landing } from './atom';
+	import { clamp, f1, fmt, fmtInt, loop, mk, press, scheme, uid } from './ui';
+
+	const HALF = 1.2; // мм
+	const COLS = 120;
+	const FULL = 5000;
+	const SLOW = 2; // electrons a second
+	const DOT = 'hsla(150, 95%, 72%, 0.85)';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-wave]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const canvas = q<HTMLCanvasElement>('[data-screen]');
+		const run = q<HTMLButtonElement>('[data-run]');
+		const fast = q<HTMLButtonElement>('[data-fast]');
+		let slits: 'both' | 'left' | 'right' = 'both';
+		let U = 600;
+		let on = false;
+		let quick = false;
+		let phase = 0; // the share of the flight of the electron on its way (slow), or the part of the next one (fast)
+		let hits: [number, number][] = []; // x мм, height on the screen 0 … 1
+		const counts = new Array<number>(COLS).fill(0);
+		let dots = (_from: number) => {};
+		let bars = () => {};
+		let flight = () => {};
+
+		const read = () => {
+			const e = electron(U);
+			q('[data-o="n"]').textContent = fmtInt(hits.length);
+			q('[data-o="v"]').textContent = `${fmtInt(Math.round(e.speed / 1e5) * 100)}\u00a0км/с`;
+			q('[data-o="p"]').textContent = `${fmt(e.p / 1e-23, 2)}·10⁻²³\u00a0кг·м/с`;
+			run.textContent = on ? 'Пауза' : 'Пуск';
+		};
+		const clear = () => {
+			hits = [];
+			counts.fill(0);
+			phase = 0;
+			dots(0);
+			bars();
+			flight();
+			read();
+		};
+		const land = () => {
+			const x = landing(electron(U).nm, slits === 'both', HALF, Math.random);
+			hits.push([x, Math.random()]);
+			counts[Math.min(COLS - 1, Math.floor(((x + HALF) / (2 * HALF)) * COLS))]++;
+		};
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			// ---- the scheme from above: the electrons fly up
+			const s = narrow ? { x: 8, w: W - 16, y: 4, h: 150 } : { x: 4, w: 186, y: 4, h: H - 8 };
+			const cx = s.x + s.w / 2 - (narrow ? 20 : 8);
+			const [yScreen, yPlate, yGun] = [s.y + 26, s.y + s.h * 0.56, s.y + s.h - (narrow ? 22 : 30)];
+			const wide = Math.min(78, s.w / 2 - 22);
+			const gap = 15; // half the distance of the slits on the scheme
+			const id = uid('atw');
+			const clip = (y0: number, y1: number, n: string) => {
+				mk(mk(svg, 'clipPath', { id: id + n }), 'rect', { x: f1(cx - wide), y: f1(y0), width: f1(2 * wide), height: f1(y1 - y0) });
+				return mk(svg, 'g', { 'clip-path': `url(#${id + n})` });
+			};
+			const below = clip(yPlate + 3, yGun - 8, 'a');
+			const above = clip(yScreen + 3, yPlate - 3, 'b');
+			mk(svg, 'path', { class: 'atw__plate', d: `M${f1(cx - wide)} ${f1(yPlate)}H${f1(cx - gap - 4)}M${f1(cx - gap + 4)} ${f1(yPlate)}H${f1(cx + gap - 4)}M${f1(cx + gap + 4)} ${f1(yPlate)}H${f1(cx + wide)}` });
+			const shut = mk(svg, 'path', { class: 'atw__shut' });
+			mk(svg, 'path', { d: `M${f1(cx - wide)} ${f1(yScreen)}H${f1(cx + wide)}`, stroke: 'hsl(150, 60%, 45%)', 'stroke-width': 5 });
+			mk(svg, 'path', { class: 'spk-metal', d: `M${f1(cx - 13)} ${f1(yGun + 20)}V${f1(yGun + 2)}L${f1(cx - 5)} ${f1(yGun - 6)}h10L${f1(cx + 13)} ${f1(yGun + 2)}V${f1(yGun + 20)}Z` });
+			const lx = cx + wide;
+			mk(svg, 'text', { class: 't-small', x: f1(lx), y: f1(yScreen - 9), 'text-anchor': 'end' }, 'экран');
+			mk(svg, 'text', { class: 't-small', x: f1(lx), y: f1(yPlate + 17), 'text-anchor': 'end' }, 'щели');
+			mk(svg, 'text', { class: 't-small', x: f1(cx + 20), y: f1(yGun + 14) }, 'пушка');
+			const e = mk(svg, 'circle', { class: 'atm-e', r: 4, cx: f1(cx), cy: f1(yGun - 10) });
+			const flash = mk(svg, 'circle', { r: 5, fill: 'hsl(150, 95%, 65%)', cy: f1(yScreen) });
+			const STEP = Math.max(13, (yPlate - yScreen) / 8.5); // px between crests: eight of them fill the way to the screen
+			const waves = (g: SVGGElement, n: number) => Array.from({ length: n }, () => mk(g, 'circle', { class: 'atw__crest' }));
+			const first = waves(below, 7);
+			const second = [waves(above, 8), waves(above, 8)];
+			flight = () => {
+				const open = slits === 'both' ? [0, 1] : slits === 'left' ? [0] : [1];
+				shut.setAttribute('d', slits === 'both' ? '' : `M${f1(cx + (slits === 'left' ? gap : -gap) - 6)} ${f1(yPlate)}h12`);
+				// the front of the wave runs from the gun through the slits to the screen; behind it four crests
+				const [r1, r2] = [yGun - 10 - yPlate, yPlate - yScreen];
+				const front = phase * (r1 + r2 + 4 * STEP);
+				const ring = (c: SVGCircleElement, x: number, y: number, r: number, age: number) => {
+					c.setAttribute('cx', f1(x));
+					c.setAttribute('cy', f1(y));
+					c.setAttribute('r', f1(Math.max(0, r)));
+					const o = quick || !on ? 0.3 : clamp(1 - age / (4.2 * STEP)) * 0.62;
+					c.setAttribute('opacity', (r > 0 && age >= 0 ? o : 0).toFixed(2));
+				};
+				const all = quick || !on; // a row of still crests when many electrons fly or none
+				first.forEach((c, i) => {
+					const r = all ? (i + 1) * STEP : front - i * STEP;
+					ring(c, cx, yGun - 10, r, all ? 0 : front - r);
+				});
+				second.forEach((row, k) =>
+					row.forEach((c, i) => {
+						const r = all ? (i + 1) * STEP : front - r1 - i * STEP;
+						ring(c, cx + (k ? gap : -gap), yPlate, open.includes(k) ? r : 0, all ? 0 : front - r1 - r);
+					}),
+				);
+				e.setAttribute('opacity', on && !quick ? (1 - clamp(phase / 0.12)).toFixed(2) : '1');
+				const last = hits[hits.length - 1];
+				const fresh = last && on ? (quick ? 0.9 : 1 - clamp(phase / 0.3)) : 0;
+				flash.setAttribute('opacity', fresh.toFixed(2));
+				if (last) flash.setAttribute('cx', f1(cx + (last[0] / HALF) * wide));
+			};
+
+			// ---- the screen, its histogram, the ruler
+			const p = narrow ? { x: 14, w: W - 28, y: 186, h: 96 } : { x: 214, w: W - 214 - 16, y: 26, h: Math.max(96, (H - 90) * 0.55) };
+			const X = (mm: number) => p.x + ((mm + HALF) / (2 * HALF)) * p.w;
+			mk(svg, 'text', { class: 't-small', x: p.x, y: f1(p.y - 8) }, 'Экран прямо перед нами');
+			mk(svg, 'rect', { class: 'atw__face', x: f1(p.x), y: f1(p.y), width: f1(p.w), height: f1(p.h) });
+			Object.assign(canvas.style, { left: `${(100 * p.x) / W}%`, top: `${(100 * p.y) / H}%`, width: `${(100 * p.w) / W}%`, height: `${(100 * p.h) / H}%` });
+			const Q = 3; // canvas pixels per unit
+			[canvas.width, canvas.height] = [Math.round(p.w * Q), Math.round(p.h * Q)];
+			const ctx = canvas.getContext('2d')!;
+			dots = (from) => {
+				if (!from) ctx.clearRect(0, 0, canvas.width, canvas.height);
+				ctx.fillStyle = DOT;
+				for (const [x, y] of hits.slice(from)) {
+					ctx.beginPath();
+					ctx.arc((X(x) - p.x) * Q, (3 + y * (p.h - 6)) * Q, 0.95 * Q, 0, 7);
+					ctx.fill();
+				}
+			};
+			dots(0);
+			const base = H - 26;
+			const top = p.y + p.h + 12;
+			const hist = mk(svg, 'path', { class: 'atw__hist' });
+			bars = () => {
+				const max = Math.max(12, ...counts);
+				hist.setAttribute('d', counts.map((c, i) => (c ? `M${f1(X(-HALF + (2 * HALF * i) / COLS))} ${base}v${f1((-c / max) * (base - top))}h${((p.w / COLS) * 0.96).toFixed(2)}V${base}Z` : '')).join(''));
+			};
+			bars();
+			let d = `M${f1(p.x)} ${base}H${f1(p.x + p.w)}`;
+			for (let i = -6; i <= 6; i++) {
+				d += `M${f1(X(i / 5))} ${base}v${i % 2 ? 4 : 7}`;
+				if (i % 2 === 0) mk(svg, 'text', { class: 't-num t-small', x: f1(X(i / 5) + (i === 6 ? -12 : i === -6 ? 6 : 0)), y: base + 20, 'text-anchor': 'middle' }, fmt(i / 5, i ? 1 : 0) + (i === 6 ? '\u00a0мм' : ''));
+			}
+			mk(svg, 'path', { class: 'spk-tick', d });
+			flight();
+		});
+
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			const was = hits.length;
+			phase += dt * SLOW * (quick ? 100 : 1);
+			while (phase >= 1 && hits.length < FULL) {
+				phase -= 1;
+				land();
+			}
+			if (hits.length >= FULL) {
+				on = false;
+				phase = 0;
+			}
+			if (hits.length !== was) {
+				dots(was);
+				bars();
+				read();
+			}
+			flight();
+			return on;
+		});
+		run.addEventListener('click', () => {
+			if (!on && hits.length >= FULL) clear();
+			on = !on;
+			read();
+			flight();
+			wake();
+		});
+		fast.addEventListener('click', () => {
+			quick = !quick;
+			phase = 0;
+			fast.setAttribute('aria-pressed', String(quick));
+			flight();
+		});
+		q('[data-clear]').addEventListener('click', clear);
+		for (const [name, set] of [['slits', (v: string) => (slits = v as typeof slits)], ['volts', (v: string) => (U = +v)]] as const)
+			q(`[data-${name}]`).addEventListener('click', (e) => {
+				const v = (e.target as Element).closest('button')?.dataset.v;
+				if (!v) return;
+				press(q(`[data-${name}]`), v);
+				set(v);
+				clear();
+			});
+		read();
+	}
+</script>

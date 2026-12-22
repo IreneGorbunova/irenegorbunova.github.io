@@ -1,0 +1,331 @@
+---
+/**
+ * The model that leads to the second postulate: photons of one chosen energy meet a hydrogen atom in the ground state.
+ * Left (above on a phone): a source, the atom, a counter of the photons that passed. Right: the levels to scale (levels.ts) and an arrow
+ * as long as the energy of the photon, which moves with the slider.
+ * The energy fits a level exactly (the slider sticks to such values, atom.ts): the atom takes the photon, stays excited for 1,2 с of the
+ * screen (really about 10⁻⁸ с) and returns, every lower level equally likely, one photon for each step in a random direction. From 13,6 эВ on the
+ * electron leaves with E − 13,6 эВ. Otherwise the photon passes through the place of the atom and nothing happens to either.
+ * A photon keeps the energy it started with when the slider moves. Speeds, times and sizes are not to scale.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--stack spk atm atb fs2 fs2--wide not-content" style="--fs2-pic: 1.55fr" data-atm-lab>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 238px; --hm: 392px; --ar: 1.32" role="img" aria-label="Источник посылает фотоны к атому водорода, за атомом счётчик; рядом уровни энергии атома и стрелка, равная энергии фотона"></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Энергия фотона</span><output data-o="ev"></output><input type="range" min="9.5" max="14.5" step="0.01" value="9.5" data-in="ev" /></label>
+			<div class="g7__row atb__btns">
+				<button type="button" class="g7__btn g7__btn--go" data-shoot>Пустить фотон</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-stream>Поток фотонов</button>
+			</div>
+			<p class="g7__msg spk-full" data-msg aria-live="polite"></p>
+			<div class="atb__out spk-full"><span class="atb__name">Излучил:</span><ol class="atb__list" data-list></ol></div>
+			<ul class="g7__read spk-full">
+				<li><span>Длина волны</span><b data-o="photon"></b></li>
+				<li class="is-warm"><span data-o="diff"></span></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Атом водорода и фотоны. Возвращение замедлено: на самом деле атом остаётся возбуждённым около 10⁻⁸&nbsp;с. Ползунок сам останавливается на энергии, которая точно подходит.</figcaption>
+</figure>
+
+<style is:global>
+	.atb {
+		--ig-range-c: var(--atm-en);
+		--msg: 1;
+		--msgm: 2;
+		--msgf: 3;
+	}
+	.atb .g7__read {
+		--read: 15rem;
+	}
+	.atb .atb__cell {
+		fill: color-mix(in oklab, var(--ig-vx) 5%, var(--g7-paper));
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.2;
+	}
+	.atb .atb__btns {
+		align-self: end;
+	}
+	.atb .atb__out {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.1rem 0.7rem;
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-2);
+	}
+	.atb .atb__list {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(8.6rem, 1fr));
+		grid-auto-rows: 1lh;
+		gap: 0 0.8rem;
+		height: 3lh;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-variant-numeric: tabular-nums;
+		color: var(--sl-color-white);
+	}
+	.atb .atb__list.is-short {
+		grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
+		column-gap: 0.4rem;
+	}
+	.atb .atb__list li {
+		margin: 0;
+		white-space: nowrap;
+	}
+	@container (max-width: 34rem) {
+		.atb .atb__out {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.atb .atb__list {
+			height: 5lh;
+		}
+	}
+	@container (max-width: 18.5rem) {
+		.atb .g7__read li {
+			min-height: calc(2lh + 0.8rem);
+		}
+		.atb .g7__msg {
+			min-height: calc(3lh + 0.9rem);
+		}
+		.atb .atb__list {
+			height: 8lh;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .atb .atb__list {
+			height: 6lh;
+		}
+	}
+</style>
+
+<script>
+	import { absorb, cascade, E1, level, stickEnergy, transition, wavelength, zone } from './atom';
+	import { atomIcon, electronDot, photon, type Photon } from './draw';
+	import { jump, ladder, type Ladder } from './levels';
+	import { f1, fmt, loop, mk, nmText, part, scheme, slider } from './ui';
+
+	const SPEED = 230; // px/с
+	const STAY = 1.2; // с before the first photon leaves
+	const STEP = 0.9; // с between the photons of one return
+	const GONE = 2; // с before a new atom takes the place of the ion
+	const EVERY = 1.6; // с between the photons of the stream
+	const WIDE = 6; // lines written in full
+	const MOST = 15; // lines that have room: all that the level 6 can give
+	const SMALL: Record<string, string> = { uv: 'ультрафиолет', visible: 'видимый свет', ir: 'инфракрасное' };
+	const sub = (n: number) => `<i>E</i><sub>${n}</sub>`;
+	const minus = (ev: number) => `(${fmt(ev, 2)})`;
+
+	type Stage =
+		| { is: 'ground' }
+		| { is: 'up'; way: number[]; k: number; left: number } // on the level way[k]
+		| { is: 'ion'; left: number; speed: number; r: number };
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-lab]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		const stream = q<HTMLButtonElement>('[data-stream]');
+		let ev = 9.5;
+		let state: Stage = { is: 'ground' };
+		let passed = 0;
+		let since = 0; // с since the last photon of the stream
+		/** The different lines sent since the energy of the photons changed, and the energy that lifted the atom now excited. */
+		let sent: { from: number; to: number }[] = [];
+		let lifted = 0;
+		/** The photon on its way to the atom: the share of the way from the source to the counter. */
+		let coming: { ev: number; x: number; ph: Photon | null; met: boolean } | null = null;
+		let leaving: { nm: number; ang: number; r: number; ph: Photon | null }[] = [];
+		/** The last transition, shown on the scheme until it fades. */
+		let shown: { from: number; to: number; left: number } | null = null;
+		let l: Ladder | null = null;
+		let draw = () => {};
+		/** The way of a photon in px: its share before the atom, its length, the distance at which a sent photon is out of sight. */
+		let reachPx = { half: 0.5, way: 240, out: 200 };
+
+		const say = (s: string) => (msg.innerHTML = s);
+		const target = () => absorb(ev);
+		const read = () => {
+			const nm = wavelength(ev);
+			const t = target();
+			q('[data-o="ev"]').textContent = `${fmt(ev, 2)}\u00a0эВ`;
+			q('[data-o="photon"]').textContent = `${nmText(nm)}, ${SMALL[zone(nm)]}`;
+			const o = q('[data-o="diff"]');
+			const n = t && 'n' in t ? t.n : 2; // without a fitting level the line is hidden and keeps its room
+			o.innerHTML = `${sub(n)} − ${sub(1)} = ${fmt(level(n), 2)} − ${minus(E1)} = ${fmt(level(n) - E1, 2)}\u00a0эВ`;
+			o.parentElement!.classList.toggle('is-off', !(t && 'n' in t));
+		};
+		// up to six lines with their energies, more of them short; the last place counts those that do not fit
+		const list = () => {
+			const full = sent.length <= WIDE;
+			const el = q('[data-list]');
+			el.classList.toggle('is-short', !full);
+			const text = sent.map(({ from, to }) => {
+				const t = transition(from, to);
+				return `${from} → ${to}: ${full ? `${fmt(t.ev, 2)}\u00a0эВ, ` : ''}${nmText(t.nm)}`;
+			});
+			if (text.length > MOST) text.splice(MOST - 1, text.length, `и ещё ${sent.length - MOST + 1}`);
+			el.innerHTML = text.map((s) => `<li>${s}</li>`).join('');
+		};
+
+		const emit = (from: number, to: number) => {
+			const t = transition(from, to);
+			leaving.push({ nm: t.nm, ang: Math.random() * 2 * Math.PI, r: 0, ph: null });
+			shown = { from, to, left: STEP };
+			if (lifted !== ev || sent.some((s) => s.from === from && s.to === to)) return;
+			sent.push({ from, to });
+			list();
+		};
+		const meet = (c: NonNullable<typeof coming>) => {
+			const t = absorb(c.ev);
+			if (!t || state.is !== 'ground') return;
+			c.ph?.remove();
+			coming = null;
+			lifted = c.ev;
+			if ('n' in t) {
+				state = { is: 'up', way: cascade(t.n, Math.random), k: 0, left: STAY };
+				shown = { from: 1, to: t.n, left: STAY };
+				say(`Атом поглотил фотон и перешёл на уровень ${t.n}.`);
+			} else {
+				state = { is: 'ion', left: GONE, speed: 60 + 90 * Math.sqrt(t.free), r: 0 };
+				say(`Электрон оторван, его кинетическая энергия ${fmt(t.free, 2)}\u00a0эВ.`);
+			}
+		};
+		const shoot = () => {
+			if (coming || state.is !== 'ground') return;
+			coming = { ev, x: 0, ph: null, met: false };
+			since = 0;
+			say('Фотон летит к атому.');
+		};
+		const busy = () => !!coming || leaving.length > 0 || state.is !== 'ground' || !!shown || stream.getAttribute('aria-pressed') === 'true';
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const cw = narrow ? W - 16 : W * 0.52;
+			const ch = narrow ? 128 : H - 20;
+			const cell = mk(svg, 'g');
+			const id = `atb-${Math.round(performance.now() * 1000)}`;
+			mk(mk(cell, 'clipPath', { id }), 'rect', { x: 8, y: 8, width: f1(cw - 8), height: f1(ch), rx: 8 });
+			mk(cell, 'rect', { class: 'atb__cell', x: 8, y: 8, width: f1(cw - 8), height: f1(ch), rx: 8 });
+			const [ax, ay] = [8 + (cw - 8) / 2, 8 + ch / 2 - (narrow ? 0 : 6)];
+			const R = narrow ? 34 : 42;
+			const x0 = 44;
+			const x1 = cw - 34;
+			const fly = mk(cell, 'g', { 'clip-path': `url(#${id})` });
+			const atom = atomIcon(fly, ax, ay, R);
+			const free = electronDot(fly, 6);
+			mk(cell, 'rect', { class: 'spk-box', x: 8, y: f1(ay - 18), width: 34, height: 36, rx: 4 });
+			mk(cell, 'path', { d: `M42 ${f1(ay - 6)}v12`, stroke: 'var(--g7-gold)', 'stroke-width': 3 });
+			mk(cell, 'text', { class: 't-small', x: 14, y: f1(ay - 26) }, 'источник');
+			mk(cell, 'rect', { class: 'spk-box', x: f1(x1), y: f1(ay - 18), width: 34, height: 36, rx: 4 });
+			const count = mk(cell, 'text', { class: 't-num t-b', x: f1(x1 + 17), y: f1(ay + 5), 'text-anchor': 'middle' });
+			mk(cell, 'text', { class: 't-small', x: f1(cw - 6), y: f1(ay - 26), 'text-anchor': 'end' }, 'пролетело');
+			const word = mk(cell, 'text', { x: f1(ax), y: f1(ay + R + 21), 'text-anchor': 'middle', class: 't-small t-halo' });
+			const b = narrow ? { x: 14, right: W - 12, top: 8 + ch + 72, bottom: H - 16 } : { x: cw + 24, right: W - 8, top: 74, bottom: H - 18 };
+			l = ladder(svg, { ...b, ns: [1, 2, 3, 4, 5, 6], gap: 13, dense: true });
+			const at = (l.x0 + l.x1) / 2;
+			const plan = jump(svg, 'is-plan');
+			const real = jump(svg);
+			const mark = mk(svg, 'circle', { class: 'atb__mark', r: 5, cx: f1(l.x0 + 20), fill: 'var(--atm-on)', stroke: 'var(--g7-paper)', 'stroke-width': 1.5 });
+			for (const p of leaving) p.ph = null;
+			if (coming) coming.ph = null;
+			draw = () => {
+				const s = state;
+				count.textContent = String(passed);
+				const n = s.is === 'up' ? s.way[s.k] : 1;
+				atom.set(n > 1 ? 1 : 0, s.is === 'ion');
+				word.textContent = s.is === 'ion' ? 'электрон улетел' : n > 1 ? 'возбуждённый атом' : 'атом водорода';
+				free.g.style.display = s.is === 'ion' ? '' : 'none';
+				if (s.is === 'ion') free.move(ax + s.r * Math.cos(-0.7), ay + s.r * Math.sin(-0.7));
+				mark.style.display = s.is === 'ion' ? 'none' : '';
+				mark.setAttribute('cy', f1(l!.Y(level(n))));
+				// the arrow of the chosen energy ends below E = 0 or above it
+				plan.set(at + 34, l!.Y(E1), l!.Y(E1 + ev));
+				if (shown) {
+					real.set(at, l!.Y(level(shown.from)), l!.Y(level(shown.to)));
+					real.g.setAttribute('opacity', part(shown.left, 0, 0.3).toFixed(2));
+				} else real.hide();
+				if (coming) {
+					coming.ph ??= photon(fly, wavelength(coming.ev));
+					const x = x0 + (x1 - x0) * coming.x;
+					coming.ph.move(x, ay);
+					coming.ph.fade(Math.min(part(x, x0, x0 + 16), part(x1, x, x + 14)));
+				}
+				for (const p of leaving) {
+					p.ph ??= photon(fly, p.nm);
+					p.ph.move(ax + p.r * Math.cos(p.ang), ay + p.r * Math.sin(p.ang), p.ang);
+					p.ph.fade(part(p.r, 4, 30));
+				}
+				reachPx = { half: (ax - x0) / (x1 - x0), way: x1 - x0, out: Math.hypot(cw, ch) / 2 + 30 };
+			};
+			draw();
+		});
+
+		const wake = loop(fig, (dt) => {
+			since += dt;
+			if (coming) {
+				coming.x += (SPEED * dt) / reachPx.way;
+				if (!coming.met && coming.x >= reachPx.half) {
+					coming.met = true;
+					meet(coming);
+				}
+				if (coming && coming.x >= 1) {
+					coming.ph?.remove();
+					coming = null;
+					passed = (passed + 1) % 1000;
+					say('Фотон пролетел мимо: уровня с такой энергией нет.');
+				}
+			}
+			if (state.is !== 'ground') state.left -= dt;
+			if (state.is === 'up' && state.left <= 0) {
+				const { way, k } = state;
+				emit(way[k], way[k + 1]);
+				if (k + 2 < way.length) state = { is: 'up', way, k: k + 1, left: STEP };
+				else {
+					state = { is: 'ground' };
+					say(way.length === 2 ? 'Атом вернулся в основное состояние и излучил один фотон.' : `Атом вернулся в основное состояние и излучил фотоны: ${way.length - 1}.`);
+				}
+			}
+			if (state.is === 'ion') {
+				state.r += state.speed * dt;
+				if (state.left <= 0) {
+					state = { is: 'ground' };
+					say('На место иона пришёл новый атом.');
+				}
+			}
+			for (const p of leaving) p.r += SPEED * 0.75 * dt;
+			leaving = leaving.filter((p) => p.r < reachPx.out || (p.ph?.remove(), false));
+			if (shown && (shown.left -= dt) <= 0) shown = null;
+			if (stream.getAttribute('aria-pressed') === 'true' && since >= EVERY) shoot();
+			draw();
+			return busy();
+		});
+		const iv = slider(fig, 'ev', () => {
+			const was = ev;
+			ev = stickEnergy(+iv.value);
+			if (ev !== was) {
+				sent = [];
+				list();
+			}
+			read();
+			draw();
+		});
+		q('[data-shoot]').addEventListener('click', () => {
+			shoot();
+			wake();
+		});
+		stream.addEventListener('click', () => {
+			const on = stream.getAttribute('aria-pressed') !== 'true';
+			stream.setAttribute('aria-pressed', String(on));
+			if (on) shoot();
+			wake();
+		});
+		say('Выберите энергию фотона и пустите его к атому.');
+		read();
+		draw();
+	}
+</script>

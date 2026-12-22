@@ -1,0 +1,145 @@
+---
+/**
+ * The interactive task of «Атом водорода»: the pupil finds the transition for a given wavelength. A tap on the scheme (levels.ts) marks the
+ * level the atom leaves, the next tap the level it goes to. Hydrogen, Eₙ = −13,6 эВ/n², or the ion He⁺, Eₙ = −54,4 эВ/n², n = 1 … 5.
+ * Answers: hydrogen 4052 нм 5 → 4 (0,31 эВ); He⁺ 164 нм 3 → 2 (7,56); 30,4 нм absorbed 1 → 2 (40,8); 469 нм 4 → 3 (2,64); 108,5 нм 5 → 2
+ * (11,42); 25,6 нм absorbed 1 → 3 (48,4). No other pair of levels up to 5 gives a photon within 1 % of these, and none of the wavelengths is
+ * one of the lines of the models of the chapter (He⁺ 4 → 2 would be: 122 нм, as hydrogen 2 → 1).
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 spk atm att fs2 fs2--wide not-content" style="--fs2-pic: 1.3fr" data-atm-task>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 330px; --hm: 290px; --ar: 1.25" role="group" aria-label="Уровни энергии: отметьте уровень, с которого атом перешёл, потом уровень, на который он перешёл"></svg>
+		<div class="g7__side">
+			<p class="att__q"><b data-no></b> <span data-ask></span></p>
+			<p class="att__way">Переход: <b data-o="way"></b></p>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другая линия</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Энергию фотона в электронвольтах удобно считать так: <i>E</i> = 1240/<i>λ</i>, где <i>λ</i>&nbsp;— в нанометрах. У иона гелия один электрон, но заряд ядра вдвое больше, чем у водорода, поэтому уровни лежат в 4 раза глубже.</figcaption>
+</figure>
+
+<style is:global>
+	.att {
+		--msg: 4;
+		--msgm: 4;
+		--msgf: 4;
+	}
+	.att .g7__side {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.att .att__q,
+	.att .att__way {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.att .att__q {
+		min-height: 3lh;
+	}
+	.att .att__way b {
+		color: var(--sl-color-white);
+	}
+</style>
+
+<script>
+	import { level, transition } from './atom';
+	import { jump, ladder, pickLevels, type Ladder } from './levels';
+	import { fmt, fmtTrim, mk, scheme } from './ui';
+
+	const CASES = [
+		{ Z: 1, from: 5, to: 4 },
+		{ Z: 2, from: 3, to: 2 },
+		{ Z: 2, from: 1, to: 2 },
+		{ Z: 2, from: 4, to: 3 },
+		{ Z: 2, from: 5, to: 2 },
+		{ Z: 2, from: 1, to: 3 },
+	];
+	const sub = (n: number) => `<i>E</i><sub>${n}</sub>`;
+	/** 40.8 → «40,8 эВ», 2.856 → «2,86 эВ». */
+	const energy = (ev: number) => `${fmt(ev, ev > 20 ? 1 : 2)}\u00a0эВ`;
+	/** The wavelength as the statement gives it, so that the pupil's division gives the same number. */
+	const shownNm = (nm: number) => (nm < 110 ? Math.round(nm * 10) / 10 : Math.round(nm));
+	const shown = (nm: number) => `${fmtTrim(shownNm(nm), 1)}\u00a0нм`;
+	const diff = (a: number, b: number) => `${sub(Math.max(a, b))} − ${sub(Math.min(a, b))}`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-task]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		let k = 0;
+		let picked: number[] = [];
+		let build = () => {};
+		let show = () => {};
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const mark = (n: number) => {
+			if (picked.length === 1 && picked[0] === n) picked = [];
+			else picked = picked.length === 1 ? [picked[0], n] : [n];
+			say(picked.length === 2 ? 'Нажмите «Проверить».' : picked.length ? 'Теперь отметьте уровень, на который атом перешёл.' : 'Отметьте уровень, с которого атом перешёл.');
+			show();
+		};
+		scheme(svg, (W, H) => {
+			build = () => {
+				svg.replaceChildren();
+				const { Z } = CASES[k];
+				mk(svg, 'text', { class: 't-title', x: W - 10, y: 19, 'text-anchor': 'end' }, Z === 1 ? 'Атом водорода' : 'Ион гелия He⁺');
+				const l: Ladder = ladder(svg, { x: 14, right: W - 10, top: 82, bottom: H - 22, ns: [1, 2, 3, 4, 5], Z, gap: 21 });
+				pickLevels(l, 16, W - 2, mark);
+				const arrow = jump(svg);
+				const dot = mk(svg, 'circle', { r: 5, cx: (l.x0 + l.x1) / 2 - 20, fill: 'var(--atm-en)' });
+				show = () => {
+					l.lines.forEach((row, n) => row.classList.toggle('is-on', picked.includes(n)));
+					dot.style.display = picked.length ? '' : 'none';
+					if (picked.length) dot.setAttribute('cy', l.Y(level(picked[0], Z)).toFixed(1));
+					if (picked.length === 2) arrow.set((l.x0 + l.x1) / 2, l.Y(level(picked[0], Z)), l.Y(level(picked[1], Z)));
+					else arrow.hide();
+					q('[data-o="way"]').textContent = picked.length === 2 ? `${picked[0]} → ${picked[1]}` : picked.length ? `${picked[0]} → …` : 'не выбран';
+				};
+				show();
+			};
+			build();
+		});
+		const ask = () => {
+			const c = CASES[k];
+			const t = transition(c.from, c.to, c.Z);
+			q('[data-no]').textContent = `Линия ${k + 1} из ${CASES.length}.`;
+			q('[data-ask]').innerHTML = `${c.Z === 1 ? 'Атом водорода' : 'Ион гелия He⁺'} ${t.up ? 'поглотил' : 'излучил'} фотон с длиной волны <i>λ</i>&nbsp;=&nbsp;${shown(t.nm)}. Найдите переход.`;
+			picked = [];
+			say('Отметьте уровень, с которого атом перешёл.');
+			build();
+		};
+		q('[data-check]').addEventListener('click', () => {
+			if (picked.length < 2) return say('Сначала отметьте два уровня: с которого атом перешёл и на который.');
+			const c = CASES[k];
+			const [a, b] = picked;
+			const t = transition(a, b, c.Z);
+			const right = transition(c.from, c.to, c.Z);
+			if (a === c.from && b === c.to) say(`Верно: ${diff(a, b)} = ${energy(t.ev)}, это фотон с <i>λ</i>&nbsp;=&nbsp;${shown(t.nm)}.`, 'is-right');
+			else if (a === c.to && b === c.from) say(`Уровни верные, но направление другое: ${right.up ? 'при поглощении' : 'при излучении'} энергия ${c.Z === 1 ? 'атома' : 'иона'} ${right.up ? 'растёт' : 'уменьшается'}.`, 'is-wrong');
+			else say(`У этого перехода энергия фотона ${energy(t.ev)}. А у нужного фотона <i>E</i> = 1240/<i>λ</i>.`, 'is-wrong');
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			ask();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const c = CASES[k];
+			const t = transition(c.from, c.to, c.Z);
+			picked = [c.from, c.to];
+			show();
+			say(`<i>E</i> = 1240&nbsp;эВ·нм/${shown(t.nm)} = ${energy(1240 / shownNm(t.nm))}. Подходит ${diff(c.from, c.to)} = ${fmt(level(Math.max(c.from, c.to), c.Z), 2)} − (${fmt(level(Math.min(c.from, c.to), c.Z), 2)}) = ${energy(t.ev)}. ${t.up ? 'Поглощение' : 'Излучение'}: переход ${c.from} → ${c.to}.`);
+		});
+		ask();
+	}
+</script>

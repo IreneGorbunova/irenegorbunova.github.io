@@ -1,0 +1,279 @@
+---
+/**
+ * The ruby laser in the steady state (laser() of atom.ts, a school model): a rod of 10 см between a mirror and a half-transparent mirror, a flash
+ * lamp round it (two rows of windings in section). The lamp at p % gives the pumping w = 2p/100, the share of excited atoms is x = w/(1 + w) and light
+ * changes G = 0,5·e^(8(2x − 1)) times on the way there and back. From G = 1 (x = 0,54, p = 59,5 %) the beam runs: x stays, its power grows.
+ * The power is given in parts of the largest one, at p = 100 %. 60 atoms of chromium stand for very many. Below the threshold single photons leave in random directions; those along the rod die out.
+ * Above it rows of photons in step run between the mirrors. The levels: green and violet light of the lamp → a wide band → at once the level that
+ * lives 3 мс → 694 нм. Atoms, photons and the beam are enlarged, the screen is 1 м away.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--stack spk atm atz fs2 fs2--wide not-content" style="--fs2-pic: 1.8fr" data-atm-laser>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 316px; --hm: 392px; --ar: 1.35" role="img" aria-label="Рубиновый стержень между двумя зеркалами, вокруг него лампа-вспышка, справа экран; ниже уровни энергии атома хрома и доля возбуждённых атомов"></svg>
+		<div class="g7__side">
+			<label class="g7__slider spk-full"><span>Яркость лампы</span><output data-o="p"></output><input type="range" min="0" max="100" step="1" value="20" data-in="p" /></label>
+			<ul class="g7__read spk-full">
+				<li class="is-warm"><span>Возбуждено атомов</span><b data-o="x"></b></li>
+				<li class="is-key"><span>Мощность пучка</span><b data-o="beam"></b></li>
+				<li class="spk-full"><span>За проход туда и обратно свет</span><b data-o="gain"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Свет лампы поднимает атомы на верхние уровни, оттуда они сразу переходят на долгоживущий. Атомы и фотоны увеличены, их гораздо больше. Показан установившийся режим, а первый рубиновый лазер светил короткими вспышками. Никогда не смотрите в лазерный пучок!</figcaption>
+</figure>
+
+<style is:global>
+	.atz .g7__read {
+		--read: 15rem;
+	}
+	/* the longest text about the round trip has two lines there */
+	@container (max-width: 34rem) {
+		.atz .g7__read .spk-full {
+			min-height: calc(2lh + 0.8rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .atz .g7__read .spk-full {
+			min-height: calc(2lh + 0.8rem);
+		}
+	}
+	.atz .atz__rod {
+		fill: hsla(350, 75%, 55%, 0.17);
+		stroke: hsl(350, 60%, 58%);
+		stroke-width: 1.4;
+	}
+	.atz .atz__atom {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.atz .atz__atom.is-on {
+		stroke: var(--atm-on);
+		stroke-width: 2.6;
+	}
+	.atz .atz__mirror {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+	.atz .atz__half {
+		fill: color-mix(in oklab, var(--g7-steel) 40%, transparent);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+		stroke-dasharray: 5 3;
+	}
+	.atz .atz__lamp {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 6;
+	}
+	.atz .atz__shine {
+		fill: none;
+		stroke: hsl(52, 100%, 82%);
+		stroke-width: 4.4;
+	}
+	:root[data-theme='light'] .atz .atz__shine {
+		stroke: hsl(48, 100%, 58%);
+	}
+	.atz .atz__band {
+		fill: var(--atm-en);
+		opacity: 0.45;
+	}
+	.atz .atz__slip {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+		stroke-dasharray: 2 4;
+		stroke-linecap: round;
+	}
+	.atz .atz__share {
+		fill: var(--atm-on);
+	}
+	.atz .atz__rest {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-3);
+	}
+</style>
+
+<script>
+	import { css, ink, ofWave, times } from '../interferenciya-sveta/light';
+	import { laser, RUBY } from './atom';
+	import { photon, type Photon } from './draw';
+	import { jump } from './levels';
+	import { clamp, f1, fmt, halo, head, loop, mk, scheme, slider } from './ui';
+
+	const [COLS, ROWS] = [12, 5];
+	const V = 150; // px/с
+	const RED = css(times(ofWave(RUBY), 4)); // the beam: the dark red of 694 нм made bright enough to be seen
+	/** 60 → «в 60 раз», 2 → «в 2 раза», 1.4 → «в 1,4 раза». */
+	const timesText = (k: number) => {
+		const s = k >= 9.95 ? String(Math.round(k)) : fmt(k, 1).replace(',0', '');
+		const few = s.includes(',') || (/[234]$/.test(s) && !/1[234]$/.test(s));
+		return `в\u00a0${s}\u00a0${few ? 'раза' : 'раз'}`;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-laser]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		let p = 20;
+		let build = () => {};
+		let step = (_dt: number) => {};
+		const read = () => {
+			const s = laser(p);
+			q('[data-o="p"]').textContent = `${p}\u00a0%`;
+			q('[data-o="x"]').textContent = `${Math.round(100 * s.x)}\u00a0%`;
+			q('[data-o="gain"]').textContent = s.on ? 'не ослабевает' : 1 / s.G < 1.05 ? 'почти не ослабевает' : 1 / s.G > 100 ? 'почти исчезает' : `ослабевает ${timesText(1 / s.G)}`;
+			q('[data-o="beam"]').textContent = s.on ? `${Math.max(1, Math.round(100 * s.power))}\u00a0%` : 'пучка нет';
+		};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const [x0, x1] = [narrow ? 34 : 56, narrow ? W - 74 : W - 172];
+			const y0 = 58;
+			const y1 = y0 + 78 + (narrow ? 0 : Math.max(0, H - 316) * 0.45); // in «Полный экран» the rod grows with the drawing
+			const [m0, m1] = [x0 - 14, x1 + 14]; // the mirrors
+			const yc = (y0 + y1) / 2;
+			// ---- the lamp
+			let coil = '';
+			for (let x = x0 + 9; x <= x1 - 5; x += 15) coil += `M${f1(x)} ${y0 - 16}l5 8M${f1(x)} ${y1 + 8}l5 8`;
+			mk(svg, 'path', { class: 'atz__lamp', d: coil, 'stroke-linecap': 'round' });
+			const glow = mk(svg, 'g');
+			for (const y of [y0 - 12, y1 + 12]) halo(glow, (x0 + x1) / 2, y, (x1 - x0) / 2 + 16, 'hsl(52, 100%, 78%)', 0.55, 20);
+			mk(glow, 'path', { class: 'atz__shine', d: coil, 'stroke-linecap': 'round' });
+			mk(svg, 'text', { class: 't-small', x: f1((x0 + x1) / 2 - (narrow ? 14 : 0)), y: y0 - 28, 'text-anchor': 'middle' }, 'лампа-вспышка');
+			// ---- the rod and the mirrors
+			mk(svg, 'rect', { class: 'atz__rod', x: x0, y: y0, width: f1(x1 - x0), height: y1 - y0, rx: 4 });
+			mk(svg, 'rect', { class: 'atz__mirror', x: f1(m0 - 7), y: y0 - 2, width: 7, height: y1 - y0 + 4 });
+			mk(svg, 'rect', { class: 'atz__half', x: f1(m1), y: y0 - 2, width: 6, height: y1 - y0 + 4 });
+			mk(svg, 'text', { class: 't-small', x: narrow ? 8 : f1(m0 - 7), y: narrow ? y1 + 34 : y0 - 28 }, 'зеркало');
+			if (narrow) for (const [i, w] of ['полупрозрачное', 'зеркало'].entries()) mk(svg, 'text', { class: 't-small', x: W - 8, y: y0 - 41 + 14 * i, 'text-anchor': 'end' }, w);
+			else mk(svg, 'text', { class: 't-small', x: f1(m1 + 8), y: y0 - 28 }, 'полупрозрачное зеркало');
+			mk(svg, 'text', { class: 't-small', x: f1((x0 + x1) / 2 + (narrow ? 16 : 0)), y: y1 + 34, 'text-anchor': 'middle' }, 'рубиновый стержень');
+			// ---- the screen and the beam
+			const xs = W - 14;
+			mk(svg, 'path', { d: `M${xs} ${yc - 32}V${yc + 32}`, stroke: 'var(--sl-color-gray-1)', 'stroke-width': 4 });
+			mk(svg, 'text', { class: 't-small', x: xs + 6, y: yc + 50, 'text-anchor': 'end' }, 'экран');
+			const beam = mk(svg, 'g');
+			mk(beam, 'path', { d: `M${f1(m1 + 6)} ${yc}H${xs - 2}`, stroke: RED, 'stroke-width': 5, opacity: 0.4 });
+			mk(beam, 'path', { d: `M${f1(m1 + 6)} ${yc}H${xs - 2}`, stroke: RED, 'stroke-width': 2.4 });
+			mk(beam, 'ellipse', { cx: xs - 2, cy: yc, rx: 3, ry: 5, fill: RED });
+			const inside = mk(svg, 'g');
+			// ---- the atoms, in an order in which they are excited one after another without a pattern
+			const cell = [(x1 - x0) / COLS, (y1 - y0) / ROWS];
+			const atoms = Array.from({ length: COLS * ROWS }, (_, i) => {
+				const [x, y] = [x0 + cell[0] * ((i % COLS) + 0.5), y0 + cell[1] * (Math.floor(i / COLS) + 0.5)];
+				return { x, y, on: false, el: mk(inside, 'circle', { class: 'atz__atom', cx: f1(x), cy: f1(y), r: narrow ? 3.6 : 4.3 }) };
+			});
+			const light = mk(svg, 'g');
+			const turn = (a: (typeof atoms)[number], on: boolean) => {
+				a.on = on;
+				a.el.classList.toggle('is-on', on);
+			};
+			const pick = (on: boolean) => {
+				const l = atoms.filter((a) => a.on === on);
+				return l[Math.floor(Math.random() * l.length)];
+			};
+
+			// ---- the levels of chromium
+			const lv = { x: 14, w: narrow ? W - 28 : 262, top: y1 + 56, bottom: narrow ? 306 : H - 14 };
+			const [e0, eh] = [lv.bottom, lv.bottom - lv.top];
+			const [ya, yb] = [lv.top + 4, lv.top + eh * 0.34]; // the band; the long-lived level
+			mk(svg, 'rect', { class: 'atz__band', x: lv.x, y: f1(ya), width: f1(lv.w * 0.42), height: 13 });
+			mk(svg, 'path', { class: 'atm-line', d: `M${lv.x} ${e0}H${f1(lv.x + lv.w)}M${f1(lv.x + lv.w * 0.46)} ${f1(yb)}H${f1(lv.x + lv.w)}` });
+			for (const [k, nm] of [[0.12, 550], [0.26, 410]] as const) {
+				const x = lv.x + lv.w * k;
+				mk(svg, 'path', { d: `M${f1(x)} ${e0}V${f1(ya + 24)}`, stroke: ink(nm), 'stroke-width': 2.4 });
+				mk(svg, 'path', { d: head(x, ya + 15, 0, -1, 10), fill: ink(nm) });
+			}
+			mk(svg, 'path', { class: 'atz__slip', d: `M${f1(lv.x + lv.w * 0.4)} ${f1(ya + 15)}L${f1(lv.x + lv.w * 0.5)} ${f1(yb - 4)}` });
+			const down = jump(svg);
+			down.set(lv.x + lv.w * 0.6, yb, e0);
+			mk(svg, 'text', { class: 't-small', x: f1(lv.x + lv.w), y: f1(yb - 7), 'text-anchor': 'end' }, 'живёт 3\u00a0мс');
+			mk(svg, 'text', { class: 't-num', x: f1(lv.x + lv.w * 0.6 + 10), y: f1((yb + e0) / 2 + 5), style: `fill:${ink(RUBY)}` }, '694\u00a0нм');
+			mk(svg, 'text', { class: 't-small t-halo', x: f1(lv.x + lv.w * 0.19), y: f1((ya + 15 + e0) / 2 + 8), 'text-anchor': 'middle' }, 'свет лампы');
+			// ---- the share of excited atoms
+			const bar = narrow ? { x: 14, w: W - 28, y: H - 34 } : { x: 312, w: W - 312 - 16, y: y1 + 90 };
+			mk(svg, 'text', { x: bar.x, y: bar.y - 9 }, 'Доля возбуждённых атомов');
+			mk(svg, 'rect', { class: 'atz__rest', x: bar.x, y: bar.y, width: f1(bar.w), height: 14 });
+			const share = mk(svg, 'rect', { class: 'atz__share', x: bar.x, y: bar.y, height: 14 });
+			mk(svg, 'path', { d: `M${f1(bar.x + bar.w / 2)} ${bar.y - 4}v22`, stroke: 'var(--sl-color-white)', 'stroke-width': 1.6 });
+			mk(svg, 'text', { class: 't-small', x: f1(bar.x + bar.w / 2), y: bar.y + 30, 'text-anchor': 'middle' }, 'половина');
+
+			// ---- the light in the rod
+			let free: { ph: Photon; x: number; y: number; a: number; age: number; axial: boolean }[] = [];
+			const gap = narrow ? 62 : 74;
+			const n = Math.ceil((m1 - m0) / gap) + 1;
+			const rows = Array.from({ length: ROWS - 1 }, (_, r) => Array.from({ length: n }, () => photon(light, RUBY, false, 40, 4.4)).map((ph, i) => ({ ph, i, r })));
+			let run = 0; // px that the rows have gone
+			let due = 0;
+			const waves = () => {
+				const s = laser(p);
+				const span = n * gap;
+				for (const row of rows)
+					for (const { ph, i, r } of row) {
+						const u = (i * gap + run) % span;
+						const x = r % 2 ? m1 - u : m0 + u; // rows go right and left in turn, all crests in step
+						ph.move(x, y0 + cell[1] * (r + 1), r % 2 ? Math.PI : 0);
+						ph.fade(s.on ? Math.min(clamp((x - m0) / 22), clamp((m1 - x) / 22)) * (0.35 + 0.65 * Math.sqrt(s.power)) : 0);
+					}
+			};
+			build = () => {
+				const s = laser(p);
+				glow.setAttribute('opacity', (p / 100).toFixed(2));
+				let extra = Math.round(s.x * atoms.length) - atoms.filter((a) => a.on).length;
+				for (; extra > 0; extra--) turn(pick(false), true);
+				for (; extra < 0; extra++) turn(pick(true), false);
+				beam.setAttribute('opacity', s.on ? (0.3 + 0.7 * s.power).toFixed(2) : '0');
+				share.setAttribute('width', f1(bar.w * s.x));
+				waves();
+			};
+			step = (dt) => {
+				const s = laser(p);
+				run += V * dt;
+				due += dt * (s.on ? 2 : 12 * s.x);
+				while (due >= 1) {
+					due -= 1;
+					const a = pick(true);
+					if (!a) break;
+					turn(a, false);
+					turn(pick(false), true); // the lamp lifts another one
+					const axial = !s.on && Math.random() < 0.25;
+					free.push({ ph: photon(light, RUBY, false, 30, 4.4), x: a.x, y: a.y, a: axial ? (Math.random() < 0.5 ? 0 : Math.PI) : Math.random() * 2 * Math.PI, age: 0, axial });
+				}
+				for (const f of free) {
+					f.age += dt;
+					f.x += V * dt * Math.cos(f.a);
+					f.y += V * dt * Math.sin(f.a);
+					if (f.axial && (f.x < m0 + 14 || f.x > m1 - 14)) {
+						f.a = f.x < m0 + 14 ? 0 : Math.PI;
+						f.x = clamp((f.x - m0 - 14) / (m1 - m0 - 28)) * (m1 - m0 - 28) + m0 + 14;
+					}
+					f.ph.move(f.x, f.y, f.a);
+					const out = Math.max(y0 - 4 - f.y, f.y - y1 - 4, m0 + 12 - f.x, f.x - m1 + 12);
+					f.ph.fade(Math.min(clamp(f.age / 0.1), f.axial ? 1 - f.age / 1.6 : clamp(1 - out / 26)));
+					if (f.axial ? f.age > 1.6 : out > 26) {
+						f.ph.remove();
+						f.age = -1;
+					}
+				}
+				free = free.filter((f) => f.age >= 0);
+				waves();
+			};
+			build();
+			for (let t = 0; t < 0.8; t += 0.05) step(0.05);
+		});
+		const iv = slider(fig, 'p', () => {
+			p = +iv.value;
+			read();
+			build();
+		});
+		loop(fig, (dt) => {
+			step(dt);
+			return true;
+		});
+		read();
+	}
+</script>

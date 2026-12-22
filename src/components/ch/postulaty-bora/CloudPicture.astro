@@ -1,0 +1,73 @@
+---
+/**
+ * Electron clouds of hydrogen: 1500 places of the electron in the states 1s, 2s and 2p (axis upright), drawn at random by |ψ|² (place() of atom.ts)
+ * and projected on the page. Every window shows 1,6 × 1,6 нм; the nucleus is enlarged. The points come one by one for 4 с, then stay for 8 с.
+ * In space half of the points of n = 1 lie within 0,071 нм of the nucleus.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--pic spk atm not-content" data-atm-cloud>
+	<svg class="g7__svg spk-draw" style="--h: 226px; --hm: 376px" role="img" aria-label="Электронные облака атома водорода в одном масштабе: маленький плотный шар при n = 1, большой шар с пустым слоем при n = 2 и облако в форме гантели при n = 2"></svg>
+	<figcaption class="g7__caption">Каждая точка&nbsp;— место, где электрон мог бы оказаться при одном измерении. У состояния <i>n</i> = 1 чаще всего это расстояние 0,053&nbsp;нм от ядра&nbsp;— радиус первой орбиты Бора.</figcaption>
+</figure>
+
+<style is:global>
+	.atm .atc__dots {
+		fill: none;
+		stroke: var(--atm-e);
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		opacity: 0.8;
+	}
+</style>
+
+<script>
+	import { place, type State } from './atom';
+	import { cycle, f1, mk, rng, scheme } from './ui';
+	const N = 1500;
+	const PART = 50; // points that appear together
+	const BUILD = 4; // с
+	const SIZE = 1.6; // нм
+	const CLOUDS: { state: State; name: string }[] = [
+		{ state: '1s', name: ' = 1' },
+		{ state: '2s', name: ' = 2, шар' },
+		{ state: '2p', name: ' = 2, гантель' },
+	];
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-cloud]')) {
+		const svg = fig.querySelector('svg')!;
+		const rnd = rng(5);
+		const points = CLOUDS.map((c) => Array.from({ length: N }, () => place(c.state, rnd)));
+		let last = BUILD;
+		let paint = () => {};
+		scheme(svg, (W, _H, narrow) => {
+			svg.replaceChildren();
+			const w = Math.min(200, narrow ? (W - 12) / 2 : (W - 24) / 3); // the side of a window
+			const parts = CLOUDS.map((c, i) => {
+				const cx = narrow ? (i === 2 ? W / 2 : W / 2 + (i ? 1 : -1) * (w / 2 + 3)) : W / 2 + (i - 1) * (w + 8);
+				const cy = w / 2 + (narrow && i === 2 ? w + 26 : 2);
+				const k = w / SIZE;
+				mk(svg, 'rect', { class: 'atm-panel', x: f1(cx - w / 2), y: f1(cy - w / 2), width: f1(w), height: f1(w), rx: 8 });
+				const paths = Array.from({ length: N / PART }, (_, j) => {
+					const d = points[i].slice(j * PART, (j + 1) * PART).filter(([x, y]) => Math.max(Math.abs(x), Math.abs(y)) < SIZE / 2 - 0.02);
+					return mk(svg, 'path', { class: 'atc__dots', d: d.map(([x, y]) => `M${f1(cx + k * x)} ${f1(cy - k * y)}h.01`).join('') });
+				});
+				mk(svg, 'circle', { class: 'atm-nucleus', cx: f1(cx), cy: f1(cy), r: 2.4 });
+				const t = mk(svg, 'text', { x: f1(cx), y: f1(cy + w / 2 + 17), 'text-anchor': 'middle' });
+				mk(t, 'tspan', { class: 't-i' }, 'n');
+				mk(t, 'tspan', {}, c.name);
+				const bar = 0.5 * k;
+				mk(svg, 'path', { class: 'spk-wire', d: `M${f1(cx + w / 2 - 9 - bar)} ${f1(cy + w / 2 - 9)}h${f1(bar)}m0 -4v8m${f1(-bar)} -8v8` });
+				if (!i) mk(svg, 'text', { class: 't-small t-halo', x: f1(cx + w / 2 - 9 - bar / 2), y: f1(cy + w / 2 - 16), 'text-anchor': 'middle' }, '0,5\u00a0нм');
+				return paths;
+			});
+			paint = () => parts.forEach((ps) => ps.forEach((p, j) => (p.style.display = last >= (BUILD * j) / ps.length ? '' : 'none')));
+			paint();
+		});
+		cycle(fig, BUILD + 8, (t) => {
+			last = t;
+			paint();
+		});
+	}
+</script>

@@ -1,0 +1,125 @@
+---
+/**
+ * «Трудности планетарной модели»: two atoms of hydrogen and their spectra 380–760 нм, one under the other on a phone.
+ * Left, the laws of electrodynamics: r = r₀·∛(1 − t/τ), r₀ = 0,35 нм, τ = 4,5·10⁻⁹ с (atom.ts). The fall lasts 5 с of the screen and has
+ * 12 turns (a real one would have about three and a half million), the angular speed ~ r^(−3/2) is held at 6 times the first one. The wave
+ * that runs away repeats the motion of the electron, so its crests come closer. The wavelength of the light runs from 775 нм down and paints
+ * the strip from its red end to the violet one (380 нм at 0,22 нм, after 76 % of the time), then goes on beyond it. A pause of 2 с.
+ * Right, the real atom, 0,053 нм, in a larger scale: nothing changes, the visible lines of hydrogen (spectra.ts).
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--pic spk atm not-content" data-atm-fall>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg spk-draw" style="--h: 246px" role="img" aria-label="По законам электродинамики электрон, излучая, по спирали падает на ядро, а спектр получается непрерывным" data-fall></svg>
+		<svg class="g7__svg spk-draw" style="--h: 246px" role="img" aria-label="На самом деле атом не меняется, а спектр водорода состоит из отдельных линий" data-real></svg>
+	</div>
+	<figcaption class="g7__caption">Если бы электрон был маленькой планетой, с расстояния 0,35&nbsp;нм он упал бы на ядро за 4,5·10⁻⁹&nbsp;с, а спектр атома был бы непрерывным. Падение замедлено, число оборотов уменьшено, масштаб рисунков разный.</figcaption>
+</figure>
+
+<style is:global>
+	.atm .atf-wave {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.6;
+	}
+	.atm .atf-trail {
+		fill: none;
+		stroke: var(--atm-e);
+		stroke-width: 1.1;
+		opacity: 0.45;
+	}
+	.atm .atf-ball {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+		stroke-dasharray: 4 4;
+	}
+</style>
+
+<script>
+	import { gas } from '../izluchenie-i-spektry/spectra';
+	import { axis, ruler, strip } from '../izluchenie-i-spektry/strip';
+	import { FALL_FROM, fallRadius, fallTime, fallTurns, orbitLight } from './atom';
+	import { electronDot } from './draw';
+	import { cycle, f1, fmt, mk, poly, scheme, uid } from './ui';
+
+	const RUN = 5; // с of the screen
+	const WAIT = 2;
+	const TURNS = 12;
+	const R0 = 58; // px
+	const LIGHT = 74; // px/с, the speed of the drawn wave
+	const angle = (t: number) => 2 * Math.PI * fallTurns(Math.min(1, Math.max(0, t / RUN)), TURNS);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-fall]')) {
+		let paint = (_t: number) => {};
+		let last = 0;
+		const base = (svg: SVGSVGElement, W: number, title: string) => {
+			svg.replaceChildren();
+			mk(svg, 'text', { class: 't-title', x: f1(W / 2), y: 20, 'text-anchor': 'middle' }, title);
+			return { x: 14, y: 178, w: W - 28, h: 36 };
+		};
+		const left = fig.querySelector<SVGSVGElement>('[data-fall]')!;
+		scheme(left, (W) => {
+			const b = base(left, W, 'По законам электродинамики');
+			const [cx, cy] = [80, 94];
+			strip(left, { all: () => 1 }, b);
+			// the light that has not been sent yet is covered; a pointer stands at the wavelength of this moment
+			const veil = mk(left, 'rect', { x: b.x, y: b.y, height: b.h, fill: '#000' });
+			const now = mk(left, 'path', { d: `M0 ${b.y - 1}l-4.5 -7h9Z`, fill: 'var(--sl-color-white)' });
+			ruler(left, b, b.y + b.h + 1, 50, 100);
+			const trail = mk(left, 'path', { class: 'atf-trail' });
+			const wave = mk(left, 'path', { class: 'atf-wave' });
+			mk(left, 'circle', { class: 'atm-nucleus', cx, cy, r: 5 });
+			const e = electronDot(left, 5);
+			const time = mk(left, 'text', { class: 't-num t-halo', x: f1(W - 14), y: 167, 'text-anchor': 'end' });
+			const color = mk(left, 'text', { class: 't-num t-halo', x: 14, y: 167 });
+			mk(left, 'text', { class: 't-small', x: f1(W - 14), y: 50, 'text-anchor': 'end' }, 'излучение');
+			mk(left, 'text', { class: 't-small', x: f1(W - 14), y: 140, 'text-anchor': 'end' }).innerHTML = `в начале <tspan class="t-i">r</tspan> = ${fmt(FALL_FROM, 2)}\u00a0нм`;
+			const at = (t: number): [number, number] => {
+				const r = (R0 * fallRadius(Math.min(1, t / RUN), FALL_FROM)) / FALL_FROM;
+				return [cx + r * Math.cos(angle(t)), cy - r * Math.sin(angle(t))];
+			};
+			const from = cx + R0 + 10;
+			paint = (t) => {
+				const u = Math.min(1, t / RUN);
+				e.move(...at(t));
+				const n = Math.max(1, Math.ceil(u * 420));
+				trail.setAttribute('d', poly(Array.from({ length: n + 1 }, (_, i) => at((u * RUN * i) / n))));
+				// what the electron did (x − from)/LIGHT earlier is now at x
+				const pts: [number, number][] = [];
+				for (let x = from; x <= W - 10; x += 1) {
+					const s = t - (x - from) / LIGHT;
+					const env = Math.min(1, (x - from) / 14, (W - 10 - x) / 14);
+					pts.push([x, cy - (s > 0 && s < RUN ? 13 * env * Math.sin(angle(s)) : 0)]);
+				}
+				wave.setAttribute('d', poly(pts));
+				const nm = orbitLight(fallRadius(u, FALL_FROM));
+				const x = Math.min(b.x + b.w, Math.max(b.x, axis(b)(nm)));
+				veil.setAttribute('width', f1(x - b.x));
+				now.setAttribute('transform', `translate(${f1(x)} 0)`);
+				now.setAttribute('opacity', nm > 380 && nm < 760 ? '1' : '0');
+				color.innerHTML = `<tspan class="t-i">λ</tspan> ${nm < 380 ? '&lt; 380' : `= ${Math.round(nm)}`}\u00a0нм`;
+				time.textContent = `прошло ${fmt((u * fallTime(FALL_FROM)) / 1e-9, 1)}·10⁻⁹\u00a0с`;
+			};
+			paint(last);
+		});
+		const right = fig.querySelector<SVGSVGElement>('[data-real]')!;
+		scheme(right, (W) => {
+			const b = base(right, W, 'На самом деле');
+			const [cx, cy] = [W / 2, 94];
+			const id = uid('ball');
+			const g = mk(right, 'radialGradient', { id });
+			for (const [at, o] of [[0, 0.55], [0.6, 0.32], [1, 0.1]]) mk(g, 'stop', { offset: at, 'stop-color': 'var(--sl-color-gray-2)', 'stop-opacity': o });
+			mk(right, 'circle', { class: 'atf-ball', cx: f1(cx), cy, r: R0, fill: `url(#${id})` });
+			mk(right, 'circle', { class: 'atm-nucleus', cx: f1(cx), cy, r: 5 });
+			mk(right, 'path', { class: 'atm-tie', d: `M${f1(cx)} ${cy - 8}V${cy - R0}` });
+			mk(right, 'text', { class: 't-num t-halo', x: f1(cx + 6), y: cy - 28 }, '0,053\u00a0нм');
+			mk(right, 'text', { x: f1(W - 14), y: 170, 'text-anchor': 'end' }, 'размер не меняется');
+			strip(right, gas('H'), b);
+			ruler(right, b, b.y + b.h + 1, 50, 100);
+		});
+		cycle(fig, RUN + WAIT, (t) => paint((last = t)));
+	}
+</script>

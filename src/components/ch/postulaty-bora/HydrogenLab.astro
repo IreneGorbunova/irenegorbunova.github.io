@@ -1,0 +1,267 @@
+---
+/**
+ * The atom of hydrogen, emission only: the levels n = 1 … 7 (levels.ts), the atom with its orbits rₙ = 0,053 нм·n² to scale (n = 1 … 5
+ * whole, 6 and 7 run out of the frame, the nucleus enlarged) and the spectrum of the transitions made so far, 90 … 2000 нм on a logarithmic
+ * axis whose ticks are each twice the one before. λ = hc/(E_k − Eₙ), atom.ts.
+ * A transition is at once: the point of the electron fades on one circle and appears on the other, where it stays until the next press:
+ * nothing lifts it back. The photon flies from the atom to its place
+ * in the spectrum. Visible lines have their own color (one exposure for all), the others are gray. «Вся серия» plays the lines n ≤ 7 of
+ * the chosen lower level, 0,35 с each.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--stack spk atm ath fs2 fs2--wide not-content" style="--fs2-pic: 1.75fr" data-atm-h>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 326px; --hm: 548px; --ar: 1.36" role="group" aria-label="Уровни энергии атома водорода, его орбиты в масштабе и спектр излучения от 90 до 2000 нанометров"></svg>
+		<div class="g7__side">
+			<div class="ath__pick"><span class="g7__label">С уровня</span><span class="g7__seg" role="group" aria-label="С уровня" data-from>{[2, 3, 4, 5, 6, 7].map((n) => <button type="button" class="g7__btn" aria-pressed={String(n === 3)} data-v={n}>{n}</button>)}</span></div>
+			<div class="ath__pick"><span class="g7__label">На уровень</span><span class="g7__seg" role="group" aria-label="На уровень" data-to>{[1, 2, 3].map((n) => <button type="button" class="g7__btn" aria-pressed={String(n === 2)} data-v={n}>{n}</button>)}</span></div>
+			<div class="g7__row spk-full">
+				<button type="button" class="g7__btn g7__btn--go" data-emit>Излучить</button>
+				<button type="button" class="g7__btn" data-all>Вся серия</button>
+				<button type="button" class="g7__btn" data-wipe>Стереть спектр</button>
+			</div>
+			<ul class="g7__read spk-full">
+				<li class="is-warm"><span data-o="de"></span></li>
+				<li class="is-l"><span data-o="nm"></span></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Орбиты показаны в масштабе, ядро увеличено. Шкала длин волн неравномерная: каждое следующее деление в одно и то же число раз больше предыдущего. Переход происходит сразу, пути между орбитами у электрона нет.</figcaption>
+</figure>
+
+<style is:global>
+	.ath .g7__read {
+		--read: 16rem;
+	}
+	.ath .ath__pick {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem 0.6rem;
+	}
+	.ath .ath__pick .g7__btn {
+		min-width: 2.2rem;
+		padding-inline: 0.5rem;
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .ath .g7__read li {
+			min-height: calc(2lh + 0.6rem);
+		}
+	}
+	.ath .ath__uv {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.6;
+	}
+	.ath .ath__zone {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+		stroke-dasharray: 3 3;
+	}
+	.ath .ath__flash {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 5;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { css, ofWave, spectrumStops, times, VIS } from '../interferenciya-sveta/light';
+	import { level, orbit, transition, zone } from './atom';
+	import { electronDot, photon, type Photon } from './draw';
+	import { jump, ladder, pickLevels, type Ladder } from './levels';
+	import { ease, f1, fmt, loop, mk, nmText, part, press, scheme, uid } from './ui';
+
+	const TOP = 7;
+	const [A, B] = [90, 2000]; // нм, the ends of the axis
+	const TICKS = [100, 200, 400, 800, 1600];
+	const EXPOSURE = 1.6; // of the lines, the same for all
+	const SERIES: Record<number, string> = { 1: 'Лаймана', 2: 'Бальмера', 3: 'Пашена' };
+	const RUN = 1.1; // с of the screen for one transition
+	const QUICK = 0.35; // с for one line of a series
+	const ANGLE = [0, 0.5, 0.35, 0.2, 0.62, -0.42, -0.3, -0.22]; // where the point of the electron stands on each circle
+	const word = { uv: 'ультрафиолет', visible: 'видимый свет', ir: 'инфракрасное' };
+	const sub = (n: number) => `<i>E</i><sub>${n}</sub>`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-h]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		let [from, to] = [3, 2];
+		const seen = new Set<string>(); // the lines in the spectrum, «from-to»
+		const named = new Set<number>(); // the series with their names
+		let queue: [number, number][] = [];
+		/** The transition on the screen: `t` с since its start, `T` its length. */
+		let now: { a: number; b: number; t: number; T: number; ph: Photon | null } | null = null;
+		let landed = false; // the last transition is over, the electron is on its lower orbit
+		let l: Ladder | null = null;
+		let spectrum = () => {};
+		let paint = () => {};
+
+		const read = () => {
+			const t = transition(from, to);
+			press(q('[data-from]'), String(from));
+			press(q('[data-to]'), String(to));
+			for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-to] button')) b.disabled = +b.dataset.v! >= from;
+			q('[data-o="de"]').innerHTML = `${sub(from)} − ${sub(to)} = ${fmt(level(from), 2)} − (${fmt(level(to), 2)}) = <b>${fmt(t.ev, 2)}\u00a0эВ</b>`;
+			q('[data-o="nm"]').innerHTML = `<i>λ</i> = <i>hc</i>/(${sub(from)} − ${sub(to)}) = <b>${nmText(t.nm)}, ${word[zone(t.nm)]}</b>`;
+		};
+		const choose = (a: number, b: number) => {
+			from = a;
+			to = b < a ? b : a - 1;
+			queue = [];
+			now?.ph?.remove();
+			now = null;
+			landed = false;
+			read();
+			paint();
+		};
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const sh = narrow ? 104 : 96; // the room of the spectrum
+			const mid = narrow ? 232 : H - sh;
+			l = ladder(svg, { x: 12, right: narrow ? W - 8 : W * 0.5 - 12, top: 74, bottom: mid - 16, ns: [1, 2, 3, 4, 5, 6, 7], gap: 12.5 });
+			pickLevels(l, 14, narrow ? W : W * 0.5 - 4, (n) => (n < from && n <= 3 ? choose(from, n) : n > 1 && choose(n, Math.min(to, n - 1))));
+			const arrow = jump(svg);
+			const ax = (l.x0 + l.x1) / 2;
+
+			// the atom: n = 5 fits the panel, the center is moved to the left, so that a part of the circles 6 and 7 is seen
+			const p = narrow ? { x: 8, y: mid + 4, w: W - 16, h: H - sh - mid - 10 } : { x: W * 0.5 + 4, y: 8, w: W * 0.5 - 12, h: mid - 14 };
+			const R5 = Math.min(p.h, p.w) / 2 - 5;
+			const k = R5 / orbit(5); // px per нм
+			const [cx, cy] = [p.x + R5 + 7, p.y + p.h / 2];
+			const id = uid('ath');
+			mk(mk(svg, 'clipPath', { id }), 'rect', { x: f1(p.x), y: f1(p.y), width: f1(p.w), height: f1(p.h), rx: 8 });
+			const inside = mk(svg, 'g', { 'clip-path': `url(#${id})` });
+			const orbits = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n ? mk(inside, 'circle', { class: 'atm-orbit', cx: f1(cx), cy: f1(cy), r: f1(k * orbit(n)) }) : null));
+			mk(svg, 'rect', { class: 'atm-panel', x: f1(p.x), y: f1(p.y), width: f1(p.w), height: f1(p.h), rx: 8 });
+			mk(inside, 'circle', { class: 'atm-nucleus', cx: f1(cx), cy: f1(cy), r: 2.6 });
+			const spot = (n: number): [number, number] => [cx + k * orbit(n) * Math.cos(ANGLE[n]), cy + k * orbit(n) * Math.sin(ANGLE[n])];
+			for (const n of [2, 3, 4, 5, 6, 7]) {
+				const a = -Math.PI / 4 - (n > 5 ? -0.32 : 0);
+				mk(inside, 'text', { class: 't-small t-halo', x: f1(cx + k * orbit(n) * Math.cos(a)), y: f1(cy + k * orbit(n) * Math.sin(a) + 4), 'text-anchor': 'middle' }, String(n));
+			}
+			const bar = 0.5 * k;
+			mk(svg, 'path', { class: 'spk-wire', d: `M${f1(p.x + p.w - 10 - bar)} ${f1(p.y + p.h - 11)}h${f1(bar)}m0 -4v8m${f1(-bar)} -8v8` });
+			mk(svg, 'text', { class: 't-small t-halo', x: f1(p.x + p.w - 10 - bar / 2), y: f1(p.y + p.h - 18), 'text-anchor': 'middle' }, '0,5\u00a0нм');
+			const [e0, e1] = [electronDot(inside, 4.6), electronDot(inside, 4.6)];
+
+			// the spectrum
+			const s = { x: 14, y: H - sh + 24, w: W - 28, h: 32 };
+			const X = (nm: number) => s.x + (s.w * Math.log(nm / A)) / Math.log(B / A);
+			mk(svg, 'rect', { class: 'spk-black', x: s.x, y: f1(s.y), width: f1(s.w), height: s.h });
+			const gid = uid('vis');
+			const grad = mk(svg, 'linearGradient', { id: gid });
+			for (const c of spectrumStops()) mk(grad, 'stop', { offset: ((X(c.nm) - X(VIS[0])) / (X(VIS[1]) - X(VIS[0]))).toFixed(4), 'stop-color': c.color });
+			mk(svg, 'rect', { x: f1(X(VIS[0])), y: f1(s.y - 5), width: f1(X(VIS[1]) - X(VIS[0])), height: 4, fill: `url(#${gid})` });
+			for (const nm of VIS) mk(svg, 'path', { class: 'ath__zone', d: `M${f1(X(nm))} ${f1(s.y - 18)}V${f1(s.y + s.h)}` });
+			const names: [number, number, string][] = [[A, VIS[0], 'ультрафиолет'], [VIS[0], VIS[1], narrow ? 'видимый' : 'видимый свет'], [VIS[1], B, W < 310 ? 'ИК' : 'инфракрасное']];
+			for (const [a, b, t] of names) mk(svg, 'text', { class: 't-small', x: f1((X(a) + X(b)) / 2), y: f1(s.y - 9), 'text-anchor': 'middle' }, t);
+			let d = '';
+			for (const v of TICKS) {
+				d += `M${f1(X(v))} ${f1(s.y + s.h + 1)}v5`;
+				mk(svg, 'text', { class: 't-num t-small', x: f1(X(v)), y: f1(s.y + s.h + 18), 'text-anchor': 'middle' }, v === 1600 ? '1600\u00a0нм' : String(v));
+			}
+			mk(svg, 'path', { class: 'spk-tick', d });
+			const lines = mk(svg, 'g');
+			mk(svg, 'rect', { class: 'spk-frame', x: s.x - 0.5, y: f1(s.y - 0.5), width: f1(s.w + 1), height: s.h + 1 });
+			const flash = mk(svg, 'path', { class: 'ath__flash' });
+			spectrum = () => {
+				lines.replaceChildren();
+				for (const key of seen) {
+					const nm = transition(...(key.split('-').map(Number) as [number, number])).nm;
+					const visible = zone(nm) === 'visible';
+					mk(lines, 'path', { d: `M${X(nm).toFixed(2)} ${f1(s.y)}v${s.h}`, ...(visible ? { stroke: css(times(ofWave(nm), EXPOSURE)), 'stroke-width': 2 } : { class: 'ath__uv' }) });
+				}
+				for (const n of named) {
+					const [a, b] = [transition(TOP, n).nm, transition(n + 1, n).nm];
+					const t = mk(lines, 'text', { class: 't-small t-b', y: f1(s.y + s.h + 34) }, narrow ? SERIES[n] : `серия ${SERIES[n]}`);
+					const half = t.getComputedTextLength() / 2;
+					t.setAttribute('x', f1(Math.min(s.x + s.w - 2 * half, Math.max(s.x, (X(a) + X(b)) / 2 - half))));
+				}
+			};
+			spectrum();
+			const fly = mk(svg, 'g');
+			if (now) now.ph = null;
+			paint = () => {
+				const [a, b] = now ? [now.a, now.b] : [from, to];
+				const u = now ? now.t / now.T : 0;
+				const jumped = now ? ease(part(u, 0.02, 0.2)) : landed ? 1 : 0;
+				l!.lines.forEach((row, n) => row.classList.toggle('is-on', n === a || n === b));
+				orbits.forEach((o, n) => o?.classList.toggle('is-on', n === a || n === b));
+				arrow.set(ax, l!.Y(level(a)), l!.Y(level(b)));
+				arrow.g.setAttribute('opacity', now ? '1' : '0.45');
+				e0.move(...spot(a));
+				e1.move(...spot(b));
+				e0.g.setAttribute('opacity', (1 - jumped).toFixed(2));
+				e1.g.setAttribute('opacity', jumped.toFixed(2));
+				flash.setAttribute('opacity', '0');
+				if (!now) return;
+				const nm = transition(a, b).nm;
+				now.ph ??= photon(fly, nm);
+				const [x0, y0] = spot(b);
+				const [x1, y1] = [X(nm), s.y + s.h / 2];
+				const v = part(u, 0.08, 0.86);
+				now.ph.move(x0 + (x1 - x0) * v, y0 + (y1 - y0) * v, Math.atan2(y1 - y0, x1 - x0));
+				now.ph.fade(Math.min(part(v, 0, 0.08), part(1, v, v + 0.05) * (v < 1 ? 1 : 0)));
+				flash.setAttribute('d', `M${f1(x1)} ${f1(s.y)}v${s.h}`);
+				flash.setAttribute('opacity', (u > 0.86 ? 0.8 * (1 - part(u, 0.86, 1)) : 0).toFixed(2));
+			};
+			paint();
+		});
+
+		const start = (T: number) => {
+			const next = queue.shift();
+			if (!next) return;
+			[from, to] = next;
+			now = { a: from, b: to, t: 0, T, ph: null };
+			read();
+		};
+		const wake = loop(fig, (dt) => {
+			if (!now) return false;
+			now.t += dt;
+			if (now.t >= 0.86 * now.T && !seen.has(`${now.a}-${now.b}`)) {
+				seen.add(`${now.a}-${now.b}`);
+				spectrum();
+			}
+			if (now.t >= now.T) {
+				const T = now.T;
+				now.ph?.remove();
+				now = null;
+				landed = true;
+				start(T);
+			}
+			paint();
+			return !!now;
+		});
+		const run = (list: [number, number][], T: number) => {
+			now?.ph?.remove();
+			now = null;
+			queue = list;
+			start(T);
+			paint();
+			wake();
+		};
+		for (const g of ['from', 'to'] as const)
+			q(`[data-${g}]`).addEventListener('click', (e) => {
+				const v = (e.target as Element).closest('button')?.dataset.v;
+				if (v) choose(g === 'from' ? +v : from, g === 'to' ? +v : to);
+			});
+		q('[data-emit]').addEventListener('click', () => run([[from, to]], RUN));
+		q('[data-all]').addEventListener('click', () => {
+			named.add(to);
+			spectrum();
+			run(Array.from({ length: TOP - to }, (_, i) => [to + 1 + i, to]), QUICK);
+		});
+		q('[data-wipe]').addEventListener('click', () => {
+			seen.clear();
+			named.clear();
+			queue = [];
+			spectrum();
+		});
+		read();
+	}
+</script>

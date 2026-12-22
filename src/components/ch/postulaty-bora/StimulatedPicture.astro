@@ -1,0 +1,86 @@
+---
+/**
+ * One excited atom and its levels E₁ and E₂, two kinds of emission: `kind` spontaneous (the moment and the direction are random, new in every loop) or
+ * stimulated (a photon passes by, the atom goes down, two photons fly on with their crests in step). Loops of 5 с; the red of the ruby laser, 694 нм.
+ */
+import AtStyles from './AtStyles.astro';
+interface Props {
+	kind: 'spontaneous' | 'stimulated';
+}
+const { kind } = Astro.props;
+const [label, caption] = {
+	spontaneous: ['Возбуждённый атом сам переходит с верхнего уровня на нижний, фотон улетает в случайном направлении', 'Момент и направление каждый раз случайные.'],
+	stimulated: ['Фотон пролетает мимо возбуждённого атома, атом переходит на нижний уровень, и дальше летят два одинаковых фотона', 'Из одного фотона стало два, и волны их совпадают гребень в гребень.'],
+}[kind];
+---
+
+<AtStyles />
+<figure class="g7 g7--pic spk atm not-content" data-atm-emit={kind}>
+	<svg class="g7__svg spk-draw" style="--h: 150px" role="img" aria-label={label}></svg>
+	<figcaption class="g7__caption">{caption}</figcaption>
+</figure>
+
+<script>
+	import { RUBY } from './atom';
+	import { atomIcon, photon } from './draw';
+	import { jump } from './levels';
+	import { cycle, ease, f1, mk, part, scheme } from './ui';
+	const T = 5; // с
+	const V = 150; // px/с
+	const MEET = 1.9; // с, the photon passes the atom
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-emit]')) {
+		const alone = fig.dataset.atmEmit === 'spontaneous';
+		const svg = fig.querySelector('svg')!;
+		let last = 0;
+		let when = 1.6; // с, the moment of a spontaneous transition
+		let ang = -0.6;
+		let paint = () => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const right = narrow ? 104 : 178; // the end of the levels
+			const [y2, y1] = [42, H - 30];
+			for (const [n, y] of [[2, y2], [1, y1]]) {
+				const t = mk(svg, 'text', { x: 12, y: y + 4 });
+				t.innerHTML = `<tspan class="t-i">E</tspan><tspan dy="4" font-size="9.5">${n}</tspan>`;
+				mk(svg, 'path', { class: 'atm-line', d: `M36 ${y}H${right}` });
+			}
+			const arrow = jump(svg);
+			const mark = mk(svg, 'circle', { r: 5.5, cx: 52, fill: 'var(--atm-on)' });
+			mk(svg, 'path', { class: 'ln-dash', d: `M${right + 16} 12V${H - 12}` });
+			const [ax, ay] = [right + 16 + (W - right - 16) * (alone ? 0.5 : 0.42), H / 2];
+			const atom = atomIcon(svg, ax, ay, 24);
+			const one = photon(svg, RUBY, false, 44, 7);
+			const two = photon(svg, RUBY, false, 44, 7);
+			paint = () => {
+				const at = alone ? when : MEET;
+				const u = ease(part(last, at, at + 0.15)); // the jump itself is at once
+				const back = part(last, T - 0.35, T - 0.05); // the next loop: an excited atom again
+				atom.set(Math.max(1 - u, back));
+				mark.setAttribute('cy', f1(u > 0.5 && back < 0.5 ? y1 : y2));
+				if (last >= at) arrow.set((right + 52) / 2, y2, y1);
+				else arrow.hide();
+				arrow.g.setAttribute('opacity', (1 - part(last, at + 1.4, at + 2)).toFixed(2));
+				const s = V * (last - at);
+				if (alone) {
+					one.move(ax + s * Math.cos(ang), ay + s * Math.sin(ang), ang);
+					one.fade(last < at ? 0 : part(s, 0, 26));
+					two.fade(0);
+				} else {
+					one.move(ax + s, ay - 9);
+					two.move(ax + s, ay + 9);
+					one.fade(part(ax + s, right + 34, right + 56));
+					two.fade(part(s, 0, 20));
+				}
+			};
+			paint();
+		});
+		cycle(fig, T, (t) => {
+			if (t < last) {
+				when = 0.8 + 2 * Math.random();
+				ang = 2 * Math.PI * Math.random();
+			}
+			last = t;
+			paint();
+		});
+	}
+</script>

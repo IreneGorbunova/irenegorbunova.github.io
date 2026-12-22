@@ -1,0 +1,79 @@
+---
+/**
+ * De Broglie's picture of the stationary states: the wave of the electron along a circle, drawn as a shift along the radius.
+ * Left 2πr = 3λ: every lap falls on the one before, the wave stands, r = R + a·cos 3φ·cos ωt. Right 2πr = 3,4λ: the laps start with the phases
+ * 0; 0,4; 0,8; 0,2; 0,6 of a turn, so the sum of five laps is exactly zero and the wave melts into the circle. The laps run for 4 с, the result
+ * is shown for 4 с. The height of the wave is conditional.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--pic spk atm ato not-content" data-atm-orbit>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg spk-draw" style="--h: 216px; --hm: 200px" role="img" aria-label="На длине орбиты укладываются ровно три волны: после каждого оборота волна совпадает сама с собой" data-k="3"></svg>
+		<svg class="g7__svg spk-draw" style="--h: 216px; --hm: 200px" role="img" aria-label="На длине орбиты укладывается 3,4 волны: обороты не совпадают, и их сумма равна нулю" data-k="3.4"></svg>
+	</div>
+	<figcaption class="g7__caption">Волна электрона вдоль орбиты. На орбите, где укладывается целое число волн, она поддерживает сама себя, на других&nbsp;— гасит.</figcaption>
+</figure>
+
+<style is:global>
+	.g7--pic.ato .g7__grid.is-two {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.atm .ato__lap {
+		fill: none;
+		stroke: var(--atm-e);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+</style>
+
+<script>
+	import { cycle, ease, f1, mk, part, poly, scheme } from './ui';
+	const LAPS = 5;
+	const RUN = 4; // с
+	const T = 8;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-orbit]')) {
+		const paints = new Map<string, (t: number) => void>();
+		let last = 0;
+		for (const svg of fig.querySelectorAll<SVGSVGElement>('.spk-draw')) {
+			const k = Number(svg.dataset.k);
+			const whole = Number.isInteger(k);
+			scheme(svg, (W, H) => {
+				svg.replaceChildren();
+				const [cx, cy] = [W / 2, 26 + (H - 26 - 30) / 2];
+				const R = Math.min(W / 2 - 20, (H - 60) / 2 - 12);
+				const A = R * 0.17;
+				mk(svg, 'text', { class: 't-title', x: f1(cx), y: 19, 'text-anchor': 'middle' }, whole ? 'Три волны ровно' : '3,4 волны');
+				mk(svg, 'circle', { class: 'ln-dash', cx: f1(cx), cy: f1(cy), r: f1(R) });
+				mk(svg, 'circle', { class: 'atm-nucleus', cx: f1(cx), cy: f1(cy), r: 5 });
+				const laps = Array.from({ length: LAPS }, () => mk(svg, 'path', { class: 'ato__lap' }));
+				const t = mk(svg, 'text', { class: 't-num', x: f1(cx), y: f1(H - 9), 'text-anchor': 'middle' });
+				t.innerHTML = `2π<tspan class="t-i">r</tspan> = ${String(k).replace('.', ',')}<tspan class="t-i">λ</tspan>`;
+				/** The place at the angle phi (turns, counterclockwise from the right) of the lap m with the amplitude a. */
+				const at = (m: number, phi: number, a: number): [number, number] => {
+					const r = R + a * Math.cos(2 * Math.PI * k * (phi + m));
+					return [cx + r * Math.cos(2 * Math.PI * phi), cy - r * Math.sin(2 * Math.PI * phi)];
+				};
+				const paint = (now: number) => {
+					const done = Math.min(LAPS, (LAPS * now) / RUN);
+					const after = now - RUN;
+					const a = after < 0 ? A : whole ? A * Math.cos((2 * Math.PI * after) / 2) : A * (1 - ease(part(after, 0.4, 2)));
+					laps.forEach((p, m) => {
+						const n = Math.round(120 * Math.min(1, Math.max(0, done - m)));
+						p.setAttribute('d', n ? poly(Array.from({ length: n + 1 }, (_, i) => at(m, i / 120, a))) : '');
+						// an older lap is paler
+						p.setAttribute('opacity', (after < 0 ? Math.max(0.25, 1 - 0.3 * Math.max(0, Math.ceil(done) - 1 - m)) : whole ? 1 : 0.55 * (1 - 0.6 * ease(part(after, 0.4, 2)))).toFixed(2));
+					});
+				};
+				paints.set(svg.dataset.k!, paint);
+				paint(last);
+			});
+		}
+		cycle(fig, T, (t) => {
+			last = t;
+			for (const p of paints.values()) p(t);
+		});
+	}
+</script>

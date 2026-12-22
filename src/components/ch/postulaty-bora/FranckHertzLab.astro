@@ -1,0 +1,403 @@
+---
+/**
+ * The experiment of Franck and Hertz (1914): a tube with mercury vapor (cathode К, grid С, anode А at −1,5 В against the grid), a meter and
+ * the graph of the anode current I(U), 0 … 15 В, I in parts of its largest value. The current is the school model anodeCurrent of atom.ts:
+ * maxima at 5,0; 9,8 and 14,7 В, minima at 6,0 and 10,9 В; it is not a fit to measured data.
+ * An electron gains U·x эВ on the share x of the way to the grid and loses 4,9 эВ to an atom each time it can: the zones of the collisions stand at
+ * x = 4,9/U, 9,8/U, 14,7/U. Between them it bounces off the atoms (they are 370 000 times heavier) and loses nothing. Its drawn speed is ~ √(E_k + 0,3 эВ).
+ * Behind the grid the share of the electrons that reach the anode is anodeShare(U); the others turn back. Few electrons, slowed, not to scale.
+ */
+import AtStyles from './AtStyles.astro';
+---
+
+<AtStyles />
+<figure class="g7 g7--stack spk atm atq fs2 fs2--wide not-content" style="--fs2-pic: 1.75fr" data-atm-fh>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 332px; --hm: 332px; --ar: 1.3" role="group" aria-label="Трубка с парами ртути: катод, сетка, анод, измеритель тока; под ней график зависимости силы тока анода от напряжения"></svg>
+		<div class="g7__side">
+			<label class="g7__slider r-u"><span>Напряжение <i>U</i></span><output data-o="u"></output><input type="range" min="0" max="15" step="0.1" value="2" data-in="u" /></label>
+			<div class="g7__row atq__btns">
+				<button type="button" class="g7__btn g7__btn--go atq__run" data-run>Повышать напряжение</button>
+				<button type="button" class="g7__btn" data-wipe>Стереть график</button>
+			</div>
+			<ul class="g7__read spk-full">
+				<li class="is-warm"><span>Электрон у сетки</span><b data-o="k"></b></li>
+				<li class="is-key"><span>Анода достигают</span><b data-o="many"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Электронов на рисунке мало, а их движение замедлено. Пары ртути светятся ультрафиолетом, глаз его не видит.</figcaption>
+</figure>
+
+<style is:global>
+	.atq .g7__read {
+		--read: 15rem;
+	}
+	/* the calculation takes a second line there */
+	@container (max-width: 19rem) {
+		.atq .g7__read .is-warm {
+			min-height: calc(2lh + 0.8rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .atq .g7__read .is-warm {
+			min-height: calc(2lh + 0.8rem);
+		}
+	}
+	.atq .atq__btns {
+		align-self: end;
+	}
+	.atq .atq__run {
+		min-width: 13.2rem;
+	}
+	.atq .atq__atom {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 45%, var(--g7-paper));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.9;
+	}
+	.atq .atq__zone {
+		fill: var(--atm-on);
+		opacity: 0.16;
+	}
+	.atq .atq__grid {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2.2;
+		stroke-dasharray: 5 4;
+	}
+	.atq .atq__plate {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.atq .atq__hot {
+		fill: none;
+		stroke: hsl(20, 95%, 58%);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.atq .atq__curve {
+		fill: none;
+		stroke: var(--atm-e);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.atq .atq__dim {
+		fill: none;
+		stroke: var(--spk-u);
+		stroke-width: 1.4;
+	}
+	.atq .atq__dimhead {
+		fill: var(--spk-u);
+	}
+	.atq .atq__face {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.8;
+	}
+	.atq .atq__needle {
+		stroke: var(--g7-red);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.atq .atq__ruler {
+		cursor: ew-resize;
+		outline: none;
+		touch-action: pan-y;
+	}
+	.atq .atq__rule {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.3;
+		stroke-dasharray: 4 3;
+	}
+	.atq .atq__grip {
+		fill: var(--sl-color-white);
+		stroke: var(--g7-paper);
+	}
+	.atq .atq__ruler:focus-visible .atq__grip {
+		stroke: var(--sl-color-accent);
+		stroke-width: 3;
+	}
+</style>
+
+<script>
+	import { anodeCurrent, anodeShare, BACK, HG, hits } from './atom';
+	import { electronDot, photon, type Photon } from './draw';
+	import { clamp, f1, fmt, head, limit, loop, mk, poly, rng, scheme, slider, svgPoint } from './ui';
+
+	const MAX = 15; // В
+	const SWEEP = 12; // с of the screen for the full run
+	const EVERY = 0.42; // с between two electrons
+	const GLOW = 0.55; // с an atom stays excited
+	const N = MAX * 10; // points of the curve, every 0,1 В
+
+	interface Atom { x: number; y: number; hot: number; el: SVGCircleElement }
+	/** An electron: its way as corners (x px, y px, `hit` the atom it gives 4,9 эВ to), its place and energy. */
+	interface Electron { way: { x: number; y: number; hit?: Atom }[]; i: number; x: number; y: number; lost: number; reach: boolean; back: boolean; g: ReturnType<typeof electronDot> }
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-atm-fh]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const run = q<HTMLButtonElement>('[data-run]');
+		let U = 2;
+		let rule = 7.5; // В, the measuring line
+		let sweeping = false;
+		const seen = new Array<boolean>(N + 1).fill(false);
+		seen[20] = true;
+		let paint = () => {};
+		let step = (_dt: number) => {};
+
+		const read = () => {
+			const k = hits(U);
+			const at = U - HG * k;
+			const share = anodeShare(U);
+			q('[data-o="u"]').textContent = `${fmt(U, 1)}\u00a0В`;
+			q('[data-o="k"]').textContent = k ? `${fmt(U, 1)} − ${k > 1 ? `${k}·` : ''}4,9 = ${fmt(at, 1)}\u00a0эВ` : `${fmt(U, 1)}\u00a0эВ`;
+			q('[data-o="many"]').textContent = share < 0.02 ? 'никто' : share < 0.35 ? 'немногие' : share < 0.75 ? 'часть' : k && at < BACK ? 'многие' : 'почти все';
+		};
+		const setU = (v: number) => {
+			const [a, b] = [Math.round(U * 10), Math.round(v * 10)];
+			for (let i = Math.min(a, b); i <= Math.max(a, b); i++) seen[i] = true;
+			U = v;
+			read();
+			paint();
+		};
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			// ---- the tube
+			const r = narrow ? 25 : 34;
+			const [xk, xc, xa] = [34, W - (narrow ? 122 : 178), W - (narrow ? 84 : 128)];
+			const [yt, yb] = [12, 100];
+			const L = xc - xk;
+			mk(svg, 'rect', { class: 'spk-glass', x: 8, y: yt, width: f1(xa + 18 - 8), height: yb - yt, rx: 20, 'fill-opacity': 0.35 });
+			const zones = [1, 2, 3].map(() => mk(svg, 'rect', { class: 'atq__zone', y: yt + 5, width: 26, height: yb - yt - 10, rx: 8 }));
+			const rnd = rng(11);
+			const atoms: Atom[] = [];
+			const cols = Math.round(L / 13);
+			for (let i = 0; i < cols; i++) {
+				const [x, y] = [xk + 16 + ((L - 26) * (i + 0.5)) / cols, yt + 14 + (((i * 0.382) % 1) * 0.9 + 0.1 * rnd()) * (yb - yt - 28)];
+				atoms.push({ x, y, hot: 0, el: mk(svg, 'circle', { class: 'atq__atom', cx: f1(x), cy: f1(y), r: 4.4 }) });
+			}
+			const rings = mk(svg, 'g');
+			mk(svg, 'path', { class: 'atq__hot', d: `M${xk - 6} ${yt + 18}l8 6l-8 6l8 6l-8 6l8 6l-8 6l8 6l-8 6` });
+			mk(svg, 'path', { class: 'atq__grid', d: `M${f1(xc)} ${yt + 7}V${yb - 7}` });
+			mk(svg, 'path', { class: 'atq__plate', d: `M${f1(xa)} ${yt + 14}V${yb - 14}` });
+			for (const [x, s] of [[xk - 2, 'К'], [xc, 'С'], [xa, 'А']] as const) mk(svg, 'text', { class: 't-b', x: f1(x), y: yb + 16, 'text-anchor': 'middle' }, s);
+			// the accelerating voltage between К and С; the line leaves room for its value
+			const [d1, d2, dm, dy] = [xk + 10, xc - 10, (xk + xc) / 2, yb + 12];
+			mk(svg, 'path', { class: 'atq__dim', d: `M${f1(d1 + 5)} ${dy}H${f1(dm - 40)}M${f1(dm + 40)} ${dy}H${f1(d2 - 5)}` });
+			mk(svg, 'path', { class: 'atq__dimhead', d: head(d1, dy, -1, 0, 7) + head(d2, dy, 1, 0, 7) });
+			const volts = mk(svg, 'text', { class: 't-u t-num', x: f1(dm), y: yb + 16, 'text-anchor': 'middle' });
+			mk(svg, 'text', { class: 't-u t-small', x: f1((xc + xa) / 2), y: yb + 32, 'text-anchor': 'middle' }, '1,5\u00a0В');
+			// ---- the meter
+			const [mx, my] = [W - r - 8, 48];
+			mk(svg, 'path', { class: 'spk-wire', d: `M${f1(xa)} ${my}H${f1(mx - r)}M${f1(mx)} ${my + r}V${yb + 6}m-8 0h16m-13 4h10m-7 4h4` });
+			mk(svg, 'circle', { class: 'atq__face', cx: f1(mx), cy: my, r });
+			mk(svg, 'path', { class: 'spk-tick', d: `M${f1(mx - r * 0.62)} ${f1(my + r * 0.12)}A${f1(r * 0.66)} ${f1(r * 0.66)} 0 0 1 ${f1(mx + r * 0.62)} ${f1(my + r * 0.12)}` });
+			const needle = mk(svg, 'path', { class: 'atq__needle' });
+			mk(svg, 'text', { class: 't-i', x: f1(mx), y: f1(my + r * 0.76), 'text-anchor': 'middle' }, 'I');
+			// ---- the graph
+			const g = { x: 30, y: yb + 62, w: W - 30 - 34, h: H - yb - 62 - 26 };
+			const X = (u: number) => g.x + (g.w * u) / MAX;
+			const Y = (i: number) => g.y + g.h * (1 - i / 1.06);
+			let grid = '';
+			let ticks = '';
+			for (let u = 0; u <= MAX; u++) {
+				ticks += `M${f1(X(u))} ${f1(g.y + g.h)}v${u % 5 ? 4 : 7}`;
+				if (u % 5 === 0) {
+					if (u) grid += `M${f1(X(u))} ${f1(g.y)}v${f1(g.h)}`;
+					mk(svg, 'text', { class: 't-num t-small', x: f1(X(u)), y: f1(g.y + g.h + 20), 'text-anchor': 'middle' }, String(u));
+				}
+			}
+			mk(svg, 'path', { class: 'atm-panel', d: grid });
+			mk(svg, 'path', { class: 'spk-tick', d: `${ticks}M${g.x} ${f1(g.y - 12)}V${f1(g.y + g.h)}H${f1(g.x + g.w + 14)}` });
+			mk(svg, 'path', { d: head(g.x, g.y - 18, 0, -1, 8) + head(g.x + g.w + 20, g.y + g.h, 1, 0, 8), fill: 'var(--sl-color-gray-2)' });
+			mk(svg, 'text', { class: 't-i', x: g.x - 14, y: f1(g.y - 6), 'text-anchor': 'middle' }, 'I');
+			const un = mk(svg, 'text', { x: f1(W - 4), y: f1(g.y + g.h - 8), 'text-anchor': 'end' });
+			mk(un, 'tspan', { class: 't-i' }, 'U');
+			mk(un, 'tspan', {}, ', В');
+			const curve = mk(svg, 'path', { class: 'atq__curve' });
+			const dot = mk(svg, 'circle', { r: 5, fill: 'var(--spk-u)', stroke: 'var(--g7-paper)', 'stroke-width': 1.5 });
+			// the measuring line
+			const area = mk(svg, 'rect', { class: 'atq__ruler', x: g.x, y: f1(g.y - 14), width: f1(g.w), height: f1(g.h + 14), fill: 'transparent' });
+			const hand = mk(svg, 'g', { class: 'atq__ruler', tabindex: 0, role: 'slider', 'aria-label': 'Измерительная черта на графике: двигайте мышью, пальцем или стрелками', 'aria-valuemin': 0, 'aria-valuemax': MAX });
+			mk(hand, 'path', { class: 'atq__rule', d: `M0 ${f1(g.y - 4)}V${f1(g.y + g.h)}` });
+			mk(hand, 'rect', { x: -16, y: f1(g.y - 24), width: 32, height: f1(g.h + 26), fill: 'transparent' });
+			mk(hand, 'path', { class: 'atq__grip', d: `M0 ${f1(g.y + 1)}l-6 -9h12Z` });
+			const label = mk(hand, 'text', { class: 't-num t-halo t-b', y: f1(g.y - 13) });
+			const setRule = (v: number) => {
+				rule = Math.round(limit(v, 0, MAX) * 10) / 10;
+				hand.setAttribute('transform', `translate(${f1(X(rule))} 0)`);
+				hand.setAttribute('aria-valuenow', String(rule));
+				label.innerHTML = `<tspan class="t-i">U</tspan> = ${fmt(rule, 1)}\u00a0В`;
+				const right = rule > MAX - 2.4;
+				label.setAttribute('text-anchor', right ? 'end' : rule < 1.2 ? 'start' : 'middle');
+				label.setAttribute('x', right ? '14' : rule < 1.2 ? '-6' : '0');
+			};
+			for (const e of [area, hand]) {
+				let on = false;
+				const go = (ev: PointerEvent) => setRule(((svgPoint(svg, ev).x - g.x) / g.w) * MAX);
+				e.addEventListener('pointerdown', (ev) => {
+					on = true;
+					e.setPointerCapture(ev.pointerId);
+					go(ev);
+				});
+				e.addEventListener('pointermove', (ev) => on && go(ev));
+				for (const t of ['pointerup', 'pointercancel'] as const) e.addEventListener(t, () => (on = false));
+			}
+			hand.addEventListener('keydown', (e) => {
+				const d = { ArrowLeft: -0.1, ArrowDown: -0.1, ArrowRight: 0.1, ArrowUp: 0.1 }[e.key];
+				if (!d) return;
+				e.preventDefault();
+				setRule(rule + d * (e.shiftKey ? 10 : 1));
+			});
+			setRule(rule);
+
+			paint = () => {
+				volts.innerHTML = `<tspan class="t-i">U</tspan> = ${fmt(U, 1)}\u00a0В`;
+				zones.forEach((z, i) => {
+					const x = (HG * (i + 1)) / U;
+					z.style.display = hits(U) > i ? '' : 'none';
+					if (hits(U) > i) z.setAttribute('x', f1(Math.min(xk + L * x, xc - 6) - 13));
+				});
+				const i = anodeCurrent(U);
+				const a = Math.PI * (0.83 - 0.66 * i);
+				needle.setAttribute('d', `M${f1(mx)} ${f1(my + r * 0.3)}L${f1(mx + r * 0.86 * Math.cos(a))} ${f1(my + r * 0.3 - r * 0.86 * Math.sin(a))}`);
+				let d = '';
+				for (let j = 0; j <= N; j++) if (seen[j]) d += `${j && seen[j - 1] ? 'L' : 'M'}${f1(X(j / 10))} ${f1(Y(anodeCurrent(j / 10)))}`;
+				curve.setAttribute('d', d);
+				dot.setAttribute('cx', f1(X(U)));
+				dot.setAttribute('cy', f1(Y(i)));
+			};
+
+			// ---- the electrons
+			let list: Electron[] = [];
+			let light: { ph: Photon; x: number; y: number; a: number; r: number }[] = [];
+			const beams = mk(svg, 'g');
+			let since = EVERY;
+			const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
+			const start = () => {
+				const reach = Math.random() < anodeShare(U);
+				let n = hits(U);
+				if (reach && n && U - HG * n < BACK) n--; // it slipped through the grid without its last collision
+				const way: Electron['way'] = [{ x: xk + 4, y: between(yt + 20, yb - 20) }];
+				const near = (x: number) => atoms.filter((a) => Math.abs(a.x - x) < 13).sort(() => Math.random() - 0.5)[0] ?? atoms.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+				const marks = Array.from({ length: n }, (_, i) => near(xk + (L * HG * (i + 1)) / U));
+				// elastic collisions between the others: only the direction changes
+				for (let x = xk + 30; x < xc - 12; x += between(24, 52)) {
+					const a = near(x);
+					if (marks.every((m) => Math.abs(m.x - a.x) > 10)) way.push({ x: a.x, y: a.y + (a.y > (yt + yb) / 2 ? -5 : 5) });
+				}
+				for (const m of marks) way.push({ x: m.x, y: m.y, hit: m });
+				way.sort((a, b) => a.x - b.x);
+				way.push({ x: xc, y: between(yt + 24, yb - 24) });
+				way.push({ x: reach ? xa - 3 : xc + (xa - xc) * between(0.4, 0.75), y: between(yt + 24, yb - 24) });
+				list.push({ way, i: 0, x: way[0].x, y: way[0].y, lost: 0, reach, back: false, g: electronDot(beams, 3.4) });
+			};
+			step = (dt) => {
+				since += dt;
+				if (since >= EVERY && U >= 0.3) {
+					since = 0;
+					start();
+				}
+				for (const e of list) {
+					const share = clamp((e.x - xk) / L);
+					const E = Math.max(0, U * share - HG * e.lost - (e.x > xc ? (BACK * (e.x - xc)) / (xa - xc) : 0));
+					let go = 74 * Math.sqrt(E + 0.3) * dt;
+					while (go > 0) {
+						const to = e.back ? { x: xc - 2, y: e.y } : e.way[e.i + 1];
+						const d = Math.hypot(to.x - e.x, to.y - e.y);
+						if (d > go) {
+							e.x += ((to.x - e.x) / d) * go;
+							e.y += ((to.y - e.y) / d) * go;
+							break;
+						}
+						go -= d;
+						[e.x, e.y] = [to.x, to.y];
+						const hit = !e.back && e.way[e.i + 1].hit;
+						if (hit) {
+							e.lost++;
+							hit.hot = GLOW;
+							go = 0;
+						}
+						if (e.back || (e.i + 2 >= e.way.length && e.reach)) {
+							e.i = -1;
+							break;
+						}
+						e.i++;
+						if (e.i + 1 >= e.way.length) e.back = true;
+					}
+					if (e.i < 0) e.g.g.remove();
+					else e.g.move(e.x, e.y);
+				}
+				list = list.filter((e) => e.i >= 0);
+				rings.replaceChildren();
+				for (const a of atoms) {
+					if (a.hot <= 0) continue;
+					a.hot -= dt;
+					mk(rings, 'circle', { class: 'atm-ring', cx: f1(a.x), cy: f1(a.y), r: 6.4 });
+					if (a.hot > 0) continue;
+					light.push({ ph: photon(beams, 253, true, 24, 4), x: a.x, y: a.y, a: Math.random() * 2 * Math.PI, r: 6 });
+				}
+				for (const p of light) {
+					p.r += 120 * dt;
+					const [x, y] = [p.x + p.r * Math.cos(p.a), p.y + p.r * Math.sin(p.a)];
+					p.ph.move(x, y, p.a);
+					// it leaves through the glass and fades before it covers a label
+					const out = Math.max(yt + 14 - y, y - yb + 14, 20 - x, x - xa);
+					p.ph.fade(Math.min(1, p.r / 14) * clamp(1 - out / 10));
+					if (out > 10) {
+						p.ph.remove();
+						p.r = -1;
+					}
+				}
+				light = light.filter((p) => p.r > 0);
+			};
+			for (let t = 0; t < 4; t += 0.05) step(0.05); // the first frame is a tube at work
+			paint();
+		});
+
+		const iv = slider(fig, 'u', () => {
+			stop();
+			setU(+iv.value);
+		});
+		const stop = () => {
+			sweeping = false;
+			run.textContent = 'Повышать напряжение';
+		};
+		let exact = 0; // the voltage of the run between two steps of the slider
+		const wake = loop(fig, (dt) => {
+			if (sweeping) {
+				exact = Math.min(MAX, exact + (MAX / SWEEP) * dt);
+				const v = Math.round(exact * 10) / 10;
+				if (v !== U) {
+					iv.value = String(v);
+					setU(v);
+				}
+				if (exact >= MAX) stop();
+			}
+			step(dt);
+			return true;
+		});
+		run.addEventListener('click', () => {
+			if (sweeping) return stop();
+			if (U >= MAX) {
+				iv.value = '0';
+				U = 0;
+				read();
+			}
+			exact = U;
+			sweeping = true;
+			run.textContent = 'Пауза';
+			wake();
+		});
+		q('[data-wipe]').addEventListener('click', () => {
+			seen.fill(false);
+			seen[Math.round(U * 10)] = true;
+			paint();
+		});
+		read();
+	}
+</script>
