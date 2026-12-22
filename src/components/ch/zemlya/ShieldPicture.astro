@@ -1,0 +1,88 @@
+---
+/**
+ * The magnetosphere to one scale with the Earth (magnet.ts): the boundary 10 radii of the Earth away on the side of the Sun and 15 over the poles, the tail runs out
+ * of the frame. The solar wind flows round it; no particle of the drawing crosses the boundary. The wind is slowed enormously: really it passes 10 radii in 2,5 мин.
+ */
+import EaStyles from './EaStyles.astro';
+---
+
+<EaStyles />
+<figure class="g7 g7--pic spk ea not-content" style="--h: 304px; --hm: 290px" data-ea-shield>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" role="img" aria-label="Магнитосфера сбоку: со стороны Солнца линии магнитного поля сжаты и граница проходит в 10 радиусах от центра Земли, с ночной стороны вытянут длинный хвост. Частицы солнечного ветра обтекают магнитосферу"></svg>
+	</div>
+	<figcaption class="g7__caption">Земля и магнитосфера показаны в одном масштабе. Хвост тянется дальше орбиты Луны.</figcaption>
+</figure>
+
+<style is:global>
+	.ea .shi-in {
+		fill: color-mix(in oklab, var(--ea-earth) 11%, var(--g7-paper));
+		stroke: var(--ea-earth);
+		stroke-width: 1.8;
+	}
+	.ea .shi-line {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.3;
+	}
+	.ea .shi-wind {
+		fill: var(--ea-sun);
+	}
+</style>
+
+<script>
+	import { arrow, f1, label, line, loop, mk, poly, rng, scheme } from './draw';
+	import { boundary, closedLine, NOSE, openLine, windY } from './magnet';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ea-shield]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.spk-draw')!;
+		let step = (_dt: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const r = narrow ? 9 : 9.8;
+			const [cx, cy] = [(narrow ? 12.6 : 16) * r, H / 2];
+			const P = ([x, y]: [number, number]): [number, number] => [cx + r * x, cy - r * y];
+			const right = (W - cx) / r + 1;
+			line(svg, `${poly(boundary(158).map(P))}`, 'shi-in');
+			const from = -cx / r - 1;
+			const rand = rng(7);
+			const wind = Array.from({ length: narrow ? 90 : 150 }, () => ({ b: (rand() < 0.5 ? -1 : 1) * (0.7 + 17 * rand()), x: from + (right - from) * rand(), e: mk(svg, 'circle', { class: 'shi-wind', r: 1.7 }) }));
+			for (const L of [2.2, 3.5, 5.5, 8.5, 14]) for (const side of [-1, 1] as const) line(svg, poly(closedLine(L, side).map(P)), 'shi-line');
+			for (const f of [0.3, 0.55, 0.8]) for (const pole of [1, -1] as const) line(svg, poly(openLine(f, pole, right).map(P)), 'shi-line');
+			mk(svg, 'circle', { class: 'ea-disc', cx: f1(cx), cy: f1(cy), r });
+			mk(svg, 'path', { class: 'ea-night', d: `M${f1(cx)} ${f1(cy - r)}A${r} ${r} 0 0 1 ${f1(cx)} ${f1(cy + r)}Z` });
+			label(svg, 'Земля', cx + 14, cy + 30, 't-strong t-halo', 'middle');
+			label(svg, 'магнитосфера', narrow ? W - 8 : cx + 24 * r, cy - 8.6 * r, 't-strong t-halo', narrow ? 'end' : 'middle');
+			label(svg, 'солнечный ветер', 8, 18, 't-sun t-b t-halo', 'start');
+			arrow(svg, 'var(--ea-sun)', 9, 4.5)(8, 29, 58, 29);
+			// 10 radii of the Earth
+			const y = H - 14;
+			line(svg, `M${f1(cx)} ${f1(cy + r)}V${f1(y + 4)}M${f1(cx - NOSE * r)} ${f1(cy)}V${f1(y + 4)}`, 'ea-line ea-dash');
+			const d = arrow(svg, undefined, 7, 3.5);
+			d(cx - 40, y, cx - NOSE * r, y);
+			arrow(svg, undefined, 7, 3.5)(cx - 50, y, cx, y);
+			label(svg, '10 радиусов Земли', cx - (NOSE * r) / 2, y - 8, 't-halo');
+			step = (dt) => {
+				for (const p of wind) {
+					// one speed along the path
+					const slope = (windY(p.b, p.x + 0.05) - windY(p.b, p.x)) / 0.05;
+					p.x += (dt * 7) / Math.hypot(1, slope);
+					const y1 = windY(p.b, p.x);
+					if (p.x > right || Math.abs(y1) * r > H / 2 + 60) {
+						p.x = from;
+						p.b = (rand() < 0.5 ? -1 : 1) * (0.7 + 17 * rand());
+					}
+					const [x, yy] = P([p.x, windY(p.b, p.x)]);
+					p.e.setAttribute('cx', f1(x));
+					p.e.setAttribute('cy', f1(yy));
+				}
+			};
+			// the flow settles before the first picture: a particle crosses the frame in 6–9 с
+			for (let i = 0; i < 600; i++) step(0.04);
+		});
+		loop(fig, (dt) => {
+			step(dt);
+			return true;
+		});
+	}
+</script>

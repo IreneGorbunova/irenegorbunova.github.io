@@ -1,0 +1,76 @@
+---
+/**
+ * One beam of width a on level ground at the heights h = 60° and 20° of the Sun: the lit patch is a / sin h long, 1,15a and 2,92a, and gets sin h = 0,87 and
+ * 0,34 of the power per square meter that a surface across the rays gets; its brightness follows sin h. Both panels have one scale.
+ */
+import EaStyles from './EaStyles.astro';
+const PANELS = [
+	{ h: 60, len: '1,15', alt: 'Пучок лучей шириной a падает на землю под углом 60°: освещённое пятно длиной 1,15a, яркое' },
+	{ h: 20, len: '2,9', alt: 'Такой же пучок падает под углом 20°: пятно длиной 2,9a, тусклое' },
+];
+---
+
+<EaStyles />
+<figure class="g7 g7--pic spk ea not-content" style="--h: 196px; --hm: 190px" data-ea-beam>
+	<div class="g7__grid is-two">
+		{PANELS.map((p) => <svg class="g7__svg spk-draw" data-height={p.h} data-len={p.len} role="img" aria-label={p.alt}></svg>)}
+	</div>
+	<figcaption class="g7__caption">Пучки одинаковые, а площадь пятна разная. Чем ниже Солнце, тем меньше энергии приходится на каждый квадратный метр.</figcaption>
+</figure>
+
+<style is:global>
+	.ea .beam-fill {
+		fill: color-mix(in srgb, var(--ea-sun) 16%, transparent);
+	}
+	.ea .beam-ground {
+		fill: color-mix(in oklab, var(--ea-land) 45%, var(--g7-paper));
+	}
+	.ea .beam-spot {
+		fill: var(--ea-sun);
+	}
+</style>
+
+<script>
+	import { arrow, f1, label, line, mk, RAD, scheme, wedge } from './draw';
+
+	const A = 40; // px
+	const RAYS = 5;
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-ea-beam] .spk-draw')) {
+		const h = +svg.dataset.height!;
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const [c, s] = [Math.cos(h * RAD), Math.sin(h * RAD)];
+			const G = H - 46;
+			const len = A / s;
+			const x1 = h > 40 ? W / 2 : W - len - 26;
+			const L = h > 40 ? 146 : Math.min(200, (x1 - 8) / c);
+			// a point of the beam: `along` from the ground up the ray that meets the ground at x
+			const Q = (x: number, along: number) => [x - along * c, G - along * s];
+			const xy = (q: number[]) => `${f1(q[0])} ${f1(q[1])}`;
+			mk(svg, 'rect', { class: 'beam-ground', x: 0, y: f1(G), width: f1(W), height: f1(H - G) });
+			const top = (x: number) => L - (x - x1) * -c; // the front of the beam is square to the rays
+			line(svg, `M${xy(Q(x1, L))}L${xy(Q(x1, 0))}L${xy(Q(x1 + len, 0))}L${xy(Q(x1 + len, top(x1 + len)))}Z`, 'beam-fill');
+			mk(svg, 'rect', { class: 'beam-spot', x: f1(x1), y: f1(G), width: f1(len), height: 9, opacity: s.toFixed(2) });
+			for (let i = 0; i < RAYS; i++) {
+				const x = x1 + (len * i) / (RAYS - 1);
+				const [tail, tip] = [Q(x, top(x)), Q(x, 0)];
+				arrow(svg, 'var(--ea-sun)', 8, 3.5)(tail[0], tail[1], tip[0], tip[1]);
+			}
+			line(svg, `M0 ${f1(G)}H${f1(W)}`, 'ea-hor');
+			// the width of the beam, across the rays
+			const m = L * 0.72;
+			const [e1, e2] = [Q(x1, m), Q(x1 + len, top(x1 + len) - (L - m))];
+			line(svg, `M${xy(e1)}L${xy(e2)}`, 'ea-line');
+			for (const e of [e1, e2]) line(svg, `M${f1(e[0] - 5 * c)} ${f1(e[1] - 5 * s)}l${f1(10 * c)} ${f1(10 * s)}`, 'ea-line');
+			label(svg, 'a', e2[0] + 12 * s, e2[1] - 12 * c + 2, 't-i t-strong t-halo', 'start');
+			// the angle and the length of the spot
+			const R = h > 40 ? 32 : 60;
+			line(svg, wedge(x1, G, R, 180 - h, 180), 'ea-w-h');
+			const mid = (180 - h / 2) * RAD;
+			label(svg, `${h}°`, x1 + (R + 6) * Math.cos(mid), G - (R + 6) * Math.sin(mid) + 5, 't-h t-b t-halo', 'end');
+			const y = G + 17;
+			line(svg, `M${f1(x1)} ${f1(y - 4)}v8M${f1(x1 + len)} ${f1(y - 4)}v8M${f1(x1)} ${f1(y)}H${f1(x1 + len)}`, 'ea-line');
+			label(svg, '', x1 + len / 2, y + 19, 't-strong').innerHTML = `${svg.dataset.len}<tspan class="t-i">a</tspan>`;
+		});
+	}
+</script>

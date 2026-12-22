@@ -1,0 +1,201 @@
+---
+/**
+ * Energy of the light and of the infrared radiation, mean values for the whole Earth, Вт/м²; the widths of the arrows are proportional: from the Sun 340 (1361/4),
+ * reflected by clouds and ground 100, radiated by the surface 390 (σT⁴ at 288 K), gone to space 240. The arrow that turns back is the difference 390 − 240 = 150 (all
+ * the radiation of the air toward the ground is larger, about 340: it also returns what evaporation and warm air bring up). On the right molecules
+ * CO₂ and H₂O take up quanta of infrared light and send them out in a random direction, slowed and enormously enlarged.
+ */
+import EaStyles from './EaStyles.astro';
+---
+
+<EaStyles />
+<figure class="g7 g7--pic spk ea not-content" style="--h: 312px; --hm: 330px" data-ea-greenhouse>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" role="img" aria-label="Стрелки между Землёй, воздухом и космосом. От Солнца приходит 340, отражается 100. Поверхность излучает 390, в космос уходит 240, часть возвращается к поверхности. Молекулы CO₂ и H₂O поглощают инфракрасное излучение и испускают его во все стороны"></svg>
+	</div>
+	<figcaption class="g7__caption">Средние значения для всей Земли в ваттах на квадратный метр. Поверхность излучает 390, но в космос уходит только 240.</figcaption>
+</figure>
+
+<style is:global>
+	.ea .grn-air {
+		fill: color-mix(in oklab, var(--ea-earth) 17%, var(--g7-paper));
+	}
+	.ea .grn-ground {
+		fill: color-mix(in oklab, var(--ea-land) 65%, var(--g7-paper));
+	}
+	.ea .grn-sun {
+		fill: color-mix(in oklab, var(--ea-sun) 88%, var(--g7-paper));
+	}
+	.ea .grn-ir {
+		fill: color-mix(in oklab, var(--ea-ir) 80%, var(--g7-paper));
+	}
+	.ea .grn-cloud {
+		fill: color-mix(in oklab, var(--sl-color-gray-2) 55%, var(--g7-paper));
+	}
+	.ea .grn-c {
+		fill: var(--sl-color-gray-3);
+	}
+	.ea .grn-o {
+		fill: hsl(355, 62%, 55%);
+	}
+	.ea .grn-h {
+		fill: hsl(210, 25%, 88%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.6;
+	}
+	.ea .g7__svg .t-num340 {
+		fill: hsl(231, 42%, 10%);
+	}
+	.ea .grn-q {
+		fill: none;
+		stroke: var(--ea-ir);
+		stroke-width: 1.9;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { packet } from '../fotoeffekt/draw';
+	import { f1, label, line, loop, mk, rng, scheme } from './draw';
+
+	/** An arrow whose body is w wide, along a broken line of two or three points; its head is as long as wide·0,7. */
+	const broad = (pts: [number, number][], w: number) => {
+		const n = pts.length;
+		const [a, b] = [pts[n - 2], pts[n - 1]];
+		const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		const [u, v] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+		const h = Math.max(9, w * 0.62);
+		const neck: [number, number] = [b[0] - u * h, b[1] - v * h];
+		const line = [...pts.slice(0, -1), neck];
+		const side = (s: number) =>
+			line.map((p, i) => {
+				const d = (q: [number, number], r: [number, number]) => {
+					const l = Math.hypot(r[0] - q[0], r[1] - q[1]);
+					return [(r[0] - q[0]) / l, (r[1] - q[1]) / l];
+				};
+				const e = i ? d(line[i - 1], p) : d(p, line[1]);
+				const o = i < line.length - 1 ? d(p, line[i + 1]) : e;
+				const m = [-(e[1] + o[1]), e[0] + o[0]];
+				const k = (s * w) / (m[0] * -e[1] + m[1] * e[0]) / 1;
+				return `${f1(p[0] + (m[0] * k) / 2)} ${f1(p[1] + (m[1] * k) / 2)}`;
+			});
+		const wing = w / 2 + Math.max(4, w * 0.22);
+		return `M${side(1).join('L')}L${f1(neck[0] - v * wing)} ${f1(neck[1] + u * wing)}L${f1(b[0])} ${f1(b[1])}L${f1(neck[0] + v * wing)} ${f1(neck[1] - u * wing)}L${side(-1).reverse().join('L')}Z`;
+	};
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ea-greenhouse]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.spk-draw')!;
+		let step = (_dt: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const K = narrow ? 0.068 : 0.086; // px per Вт/м²
+			const [air, ground] = [narrow ? 92 : 74, H - 40]; // the top of the air, the ground
+			mk(svg, 'rect', { class: 'grn-air', x: 0, y: air, width: f1(W), height: f1(ground - air) });
+			mk(svg, 'rect', { class: 'grn-ground', x: 0, y: f1(ground), width: f1(W), height: 40 });
+			const X = (p: number) => W * p;
+			const sunX = X(narrow ? 0.14 : 0.15);
+			const mid = (air + ground) / 2;
+			// 340 come, 100 turn back at the cloud, 240 go on along the left edge
+			line(svg, `M${f1(sunX - 170 * K)} 26h${f1(340 * K)}V${f1(mid + 14)}h${f1(-340 * K)}Z`, 'grn-sun');
+			line(svg, broad([[sunX - 50 * K, mid + 10], [sunX - 50 * K, ground - 1]], 240 * K), 'grn-sun');
+			const cloud = mk(svg, 'g', { transform: `translate(${f1(sunX + (narrow ? 16 : 26))} ${f1(mid + 8)})` });
+			line(svg, broad([[sunX + 170 * K - 2, mid], [sunX + (narrow ? 50 : 92), narrow ? 55 : 30]], 100 * K), 'grn-sun');
+			line(cloud, 'M-34 12a10 10 0 0 1 4-19a15 15 0 0 1 28-5a12 12 0 0 1 19 9a8 8 0 0 1 0 15z', 'grn-cloud');
+			svg.append(cloud);
+			// the infrared radiation: 390 up, 150 of it turn back, 240 go out
+			const ir = X(narrow ? 0.47 : 0.5);
+			const [wu, wo, wb] = [390 * K, 240 * K, 150 * K];
+			const split = air + (narrow ? 44 : 42);
+			const left = ir - wu / 2;
+			line(svg, `M${f1(left)} ${f1(ground)}V${f1(split)}H${f1(left + wu)}V${f1(ground)}Z`, 'grn-ir');
+			line(svg, broad([[left + wo / 2, split + 1], [left + wo / 2, narrow ? 40 : 24]], wo), 'grn-ir');
+			const bx = left + wu + (narrow ? 13 : 20) + wb / 2;
+			const r0 = left + wo;
+			const top = split - 20;
+			line(svg, `M${f1(r0)} ${f1(split + 1)}C${f1(r0)} ${f1(top - 14)} ${f1(bx + wb / 2)} ${f1(top - 14)} ${f1(bx + wb / 2)} ${f1(split + 14)}V${f1(ground - 15)}h5L${f1(bx)} ${f1(ground - 1)}L${f1(bx - wb / 2 - 5)} ${f1(ground - 15)}h5V${f1(split + 14)}C${f1(bx - wb / 2)} ${f1(top + 10)} ${f1(left + wu)} ${f1(top + 10)} ${f1(left + wu)} ${f1(split + 1)}Z`, 'grn-ir');
+
+			const t = (s: string, x: number, y: number, cls: string, a: 'start' | 'middle' | 'end' = 'middle') => label(svg, s, x, y, cls, a);
+			if (narrow) {
+				t('свет Солнца', 6, 13, 't-sun t-b', 'start');
+				t('340', sunX, mid - 40, 't-num340 t-b');
+				t('отражается', sunX + 28, 33, 't-sun t-b', 'start');
+				t('100', sunX + 58, 48, 't-sun t-b', 'start');
+				t('в космос уходит', W - 6, 14, 't-h t-b', 'end');
+				t('240', left + wo + 9, 38, 't-h t-b', 'start');
+			} else {
+				t('свет Солнца 340', 10, 17, 't-sun t-b', 'start');
+				t('отражается', sunX + 100, 34, 't-sun t-b', 'start');
+				t('100', sunX + 100, 50, 't-sun t-b', 'start');
+				t('в космос уходит 240', left + wo + 12, 32, 't-h t-b', 'start');
+			}
+			t('поверхность излучает 390', narrow ? ir + 16 : ir, H - 14, 't-strong');
+			t('часть', bx + wb / 2 + 8, mid + 20, 't-h t-b', 'start');
+			t('возвращается', bx + wb / 2 + 8, mid + 36, 't-h t-b', 'start');
+			t('космос', W - 8, air - 8, 't-small', 'end');
+			t('воздух', W - 8, air + 17, 't-small', 'end');
+
+			// the molecules
+			const x0 = narrow ? bx + wb / 2 + 10 : bx + wb / 2 + 100;
+			const rand = rng(11);
+			const spots: [number, number, string][] = narrow
+				? [[W - 60, air + 36, 'CO₂'], [W - 32, mid - 18, 'H₂O'], [W - 20, ground - 36, 'CO₂']]
+				: [[x0 + 20, air + 44, 'CO₂'], [x0 + 104, air + 78, 'H₂O'], [x0 + 30, ground - 84, 'H₂O'], [x0 + 104, ground - 52, 'CO₂']];
+			const mols = spots.map(([x, y, kind]) => {
+				const g = mk(svg, 'g');
+				const m = mk(g, 'g');
+				if (kind === 'CO₂') {
+					for (const s of [-1, 1]) mk(m, 'circle', { class: 'grn-o', cx: 9 * s, cy: 0, r: 5.5 });
+					mk(m, 'circle', { class: 'grn-c', r: 5.5 });
+				} else {
+					for (const s of [-1, 1]) mk(m, 'circle', { class: 'grn-h', cx: 6 * s, cy: 5, r: 3.8 });
+					mk(m, 'circle', { class: 'grn-o', r: 6 });
+				}
+				mk(g, 'text', { x: 0, y: -12, 'text-anchor': 'middle', class: 't-small' }, kind);
+				g.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				return { x, y, m, hot: 0 };
+			});
+			const quanta = mols.map((m, i) => ({ m, e: mk(svg, 'path', { class: 'grn-q', d: packet(0, 0, 0, 26, 8, 4) }), wait: 0.7 * i, up: true, x: m.x, y: ground, a: -Math.PI / 2 }));
+			const hide = (q: (typeof quanta)[number]) => (q.e.style.display = 'none');
+			quanta.forEach(hide);
+			step = (dt) => {
+				for (const q of quanta) {
+					if (q.m.hot > 0) {
+						// the molecule holds the energy for a moment and trembles
+						q.m.hot -= dt;
+						q.m.m.setAttribute('transform', `rotate(${f1(14 * Math.sin(q.m.hot * 34))})`);
+						if (q.m.hot <= 0) {
+							q.m.m.removeAttribute('transform');
+							[q.up, q.x, q.y, q.a] = [false, q.m.x, q.m.y, 2 * Math.PI * rand()];
+						}
+						continue;
+					}
+					if (q.wait > 0) {
+						q.wait -= dt;
+						continue;
+					}
+					q.x += 62 * dt * Math.cos(q.a);
+					q.y += 62 * dt * Math.sin(q.a);
+					const gone = Math.hypot(q.x - q.m.x, q.y - q.m.y);
+					if (q.up && q.y <= q.m.y + 12) {
+						q.m.hot = 0.6;
+						hide(q);
+						continue;
+					}
+					const out = q.y > ground - 6 || q.y < 8 || q.x > W + 14 || (!q.up && gone > 78);
+					if (!q.up && out) {
+						hide(q);
+						[q.up, q.x, q.y, q.a, q.wait] = [true, q.m.x, ground - 8, -Math.PI / 2, 0.5 + rand()];
+						continue;
+					}
+					q.e.style.display = '';
+					q.e.setAttribute('opacity', (q.up ? 1 : Math.max(0, 1 - gone / 80)).toFixed(2));
+					q.e.setAttribute('transform', `translate(${f1(q.x)} ${f1(q.y)}) rotate(${f1((q.a * 180) / Math.PI)})`);
+				}
+			};
+			step(0);
+		});
+		loop(fig, (dt) => {
+			step(dt);
+			return true;
+		});
+	}
+</script>

@@ -1,8 +1,11 @@
 /**
- * Seismic rays in a spherically layered Earth. The velocities are a simplified IASP91 model (straight lines between
- * the nodes below); the Earth is cut into 10 km shells of constant speed. In a shell a ray is straight, so
- * r·sin i = b is constant along it; at a boundary Snell's law for a sphere keeps r·sin i / υ = p. A ray that cannot
- * enter the next shell (sin i > 1) turns back; an S ray stops at the liquid core (υ_S = 0).
+ * Seismic rays in a spherically layered Earth. The velocities are a simplified IASP91 model (straight lines between the nodes below), cut into shells of 10 km;
+ * inside a shell υ = a·r^b through its values at the top and at the bottom, so the speed has no steps but those of the model itself. The law of refraction for
+ * a sphere keeps r·sin i / υ = p along a ray. With u = r/υ (which falls with the depth) the part of a ray between two radii of one shell is
+ *   Δθ = [arccos(p/u)] / (1 − b),  Δt = [√(u² − p²)] / (1 − b).
+ * A ray turns where u = p; at a jump it goes on only if p < u behind it; an S-ray stops at the liquid core (υ_S = 0).
+ * The direct P-waves end at 97,5°, the S-waves at 98,3°, the P-waves through the outer core begin at 144,7° (the full IASP91: 98,3°; 99,2°; 144,6°), those that the inner
+ * core turns back or lets through at 110,2°.
  */
 
 export const R_EARTH = 6371;
@@ -30,11 +33,13 @@ const NODES: [number, number, number][] = [
 	[6371, 11.26, 3.67],
 ];
 
+type Pair = [number, number];
 export interface Shell {
 	top: number;
 	bot: number;
-	vp: number;
-	vs: number;
+	/** speeds at the top and at the bottom, км/с */
+	vp: Pair;
+	vs: Pair;
 }
 
 /** The shells from the surface down. `solidInner = false` makes the inner core liquid (the outer core continued). */
@@ -44,18 +49,14 @@ export const buildShells = (solidInner = true, dz = 10): Shell[] => {
 		const [d0, p0, s0] = NODES[k];
 		const [d1, p1, s1] = NODES[k + 1];
 		if (d1 === d0) continue;
+		const liquid = !solidInner && d0 >= 5154;
+		const vp = (d: number) => (liquid ? 8.01 + ((10.26 - 8.01) * (d - 2889)) / (5154 - 2889) : p0 + ((p1 - p0) * (d - d0)) / (d1 - d0));
+		const vs = (d: number) => (liquid ? 0 : s0 + ((s1 - s0) * (d - d0)) / (d1 - d0));
 		const n = Math.max(1, Math.round((d1 - d0) / dz));
 		for (let j = 0; j < n; j++) {
 			const a = d0 + ((d1 - d0) * j) / n;
 			const b = d0 + ((d1 - d0) * (j + 1)) / n;
-			const f = ((a + b) / 2 - d0) / (d1 - d0);
-			let vp = p0 + (p1 - p0) * f;
-			let vs = s0 + (s1 - s0) * f;
-			if (!solidInner && d0 >= 5154) {
-				vp = 8.01 + ((10.26 - 8.01) * ((a + b) / 2 - 2889)) / (5154 - 2889);
-				vs = 0;
-			}
-			shells.push({ top: R_EARTH - a, bot: R_EARTH - b, vp, vs });
+			shells.push({ top: R_EARTH - a, bot: R_EARTH - b, vp: [vp(a), vp(b)], vs: [vs(a), vs(b)] });
 		}
 	}
 	return shells;
@@ -70,7 +71,7 @@ export interface Ray {
 	dist: number | null;
 	/** Total travel time, s. */
 	time: number;
-	/** Did the ray pass through the inner core? */
+	/** Did the ray reach the inner core (it goes through or is turned back at its boundary)? */
 	inner: boolean;
 	/** An S ray stopped at the liquid core. */
 	stopped: boolean;
@@ -78,57 +79,46 @@ export interface Ray {
 
 /** Traces a ray leaving the surface at `i0` degrees from the vertical. */
 export const trace = (i0: number, wave: 'P' | 'S', shells: Shell[]): Ray => {
-	const v = (s: Shell) => (wave === 'P' ? s.vp : s.vs);
-	const p = (R_EARTH * Math.sin((i0 * Math.PI) / 180)) / v(shells[0]);
+	const speed = (s: Shell) => (wave === 'P' ? s.vp : s.vs);
+	const p = (R_EARTH * Math.sin((i0 * Math.PI) / 180)) / speed(shells[0])[0];
 	const pts: [number, number][] = [[R_EARTH, 0]];
 	const times = [0];
-	let theta = 0;
-	let t = 0;
-	let k = 0;
-	let down = true;
+	let [theta, t] = [0, 0];
 	let inner = false;
 	const done = (dist: number | null, stopped = false): Ray => ({ pts, times, dist, time: t, inner, stopped });
-	for (let guard = 0; guard < 100000; guard++) {
-		const s = shells[k];
-		const vel = v(s);
-		if (vel <= 0) return done(null, true);
-		const b = p * vel;
+	/** Goes on to the radius r with the angle and the time given. */
+	const go = (r: number, dTheta: number, dt: number) => {
+		theta += dTheta;
+		t += dt;
+		pts.push([r, theta]);
+		times.push(t);
+	};
+	// down, remembering the angle and the time of every shell; the way up is its mirror
+	const legs: [number, number, number][] = [];
+	for (const s of shells) {
+		const [v0, v1] = speed(s);
+		if (v0 <= 0) return done(null, true);
+		const u0 = s.top / v0;
+		if (p >= u0) break; // total reflection at a jump
 		if (s.bot < R_ICB + 1e-6) inner = true;
-		if (down) {
-			if (b >= s.bot) {
-				// the ray turns inside this shell
-				theta += 2 * Math.acos(Math.min(1, b / s.top));
-				t += (2 * Math.sqrt(Math.max(0, s.top * s.top - b * b))) / vel;
-				pts.push([s.top, theta]);
-				times.push(t);
-				down = false;
-				k -= 1;
-				if (k < 0) return done((theta * 180) / Math.PI);
-				continue;
-			}
-			theta += Math.acos(b / s.top) - Math.acos(b / s.bot);
-			t += (Math.sqrt(s.top * s.top - b * b) - Math.sqrt(s.bot * s.bot - b * b)) / vel;
-			pts.push([s.bot, theta]);
-			times.push(t);
-			k += 1;
-			if (k >= shells.length) return done(null);
-			const nv = v(shells[k]);
-			if (nv <= 0) return done(null, true);
-			if (p * nv > s.bot) {
-				// total reflection at the boundary
-				down = false;
-				k -= 1;
-			}
-		} else {
-			theta += Math.acos(b / s.top) - Math.acos(b / s.bot);
-			t += (Math.sqrt(s.top * s.top - b * b) - Math.sqrt(s.bot * s.bot - b * b)) / vel;
-			pts.push([s.top, theta]);
-			times.push(t);
-			k -= 1;
-			if (k < 0) return done((theta * 180) / Math.PI);
+		// the innermost shell ends in the center, where the power law has no value: its speed is taken constant
+		const b = s.bot > 0 ? Math.log(v0 / v1) / Math.log(s.top / s.bot) : 0;
+		const u1 = s.bot / v1;
+		const angle = (u: number) => Math.acos(Math.min(1, p / u)) / (1 - b);
+		const time = (u: number) => Math.sqrt(Math.max(0, u * u - p * p)) / (1 - b);
+		if (p >= u1) {
+			// the ray turns inside this shell, at u = p
+			const turn = s.top * (p / u0) ** (1 / (1 - b));
+			go(turn, angle(u0), time(u0));
+			go(s.top, angle(u0), time(u0));
+			break;
 		}
+		const leg: [number, number, number] = [s.top, angle(u0) - angle(u1), time(u0) - time(u1)];
+		legs.push(leg);
+		go(s.bot, leg[1], leg[2]);
 	}
-	return done(null);
+	for (const [r, a, dt] of legs.reverse()) go(r, a, dt);
+	return done((theta * 180) / Math.PI);
 };
 
 /**

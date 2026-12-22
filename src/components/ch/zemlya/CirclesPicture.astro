@@ -1,0 +1,76 @@
+---
+/**
+ * 21 June seen from the side (section.ts with δ = 23,44°): the parallels of the tropics (23,4°), the polar circles (66,6°) and the equator as chords, their
+ * night part dashed. Two points turn with the Earth, one turn in 10 с: at 75° N always in the light, at 56° N 17,3 ч of 24. The ray that meets the northern
+ * tropic falls along the vertical there.
+ */
+import EaStyles from './EaStyles.astro';
+---
+
+<EaStyles />
+<figure class="g7 g7--pic g7--narrow spk ea not-content" style="--h: 316px; --hm: 306px" data-ea-circles>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" role="img" aria-label="Земля 21 июня, лучи Солнца идут слева. Ось наклонена северным концом к Солнцу. Весь Северный полярный круг освещён, весь Южный полярный круг в тени. Луч падает отвесно на Северный тропик"></svg>
+	</div>
+	<figcaption class="g7__caption">21&nbsp;июня. За Северным полярным кругом Солнце не заходит, а на Северном тропике в полдень стоит в зените. Красные точки — на 75° и 56°&nbsp;с.&nbsp;ш.</figcaption>
+</figure>
+
+<script>
+	import { f1, label, line, loop, mk, parallelPath, raysTo, RAD, scheme } from './draw';
+	import { northDir, onParallel } from './section';
+
+	const DEC = 23.44;
+	const TURN = 10; // с
+	const NAMES: [number, string, string][] = [
+		[66.56, 'Северный полярный круг', '66,6°'],
+		[23.44, 'Северный тропик', '23,4°'],
+		[0, 'экватор', '0°'],
+		[-23.44, 'Южный тропик', '23,4°'],
+		[-66.56, 'Южный полярный круг', '66,6°'],
+	];
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ea-circles]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.spk-draw')!;
+		let t = 0;
+		let paint = () => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const r = narrow ? 78 : 118;
+			const [cx, cy] = [narrow ? r + 26 : r + 72, H / 2 + 6];
+			raysTo(svg, 6, cx, cy, r, 9);
+			mk(svg, 'circle', { class: 'ea-earth', cx: f1(cx), cy: f1(cy), r });
+			mk(svg, 'path', { class: 'ea-night', d: `M${f1(cx)} ${f1(cy - r)}A${r} ${r} 0 0 1 ${f1(cx)} ${f1(cy + r)}Z` });
+			const n = northDir(DEC) * RAD;
+			line(svg, `M${f1(cx + (r + 24) * Math.cos(n))} ${f1(cy - (r + 24) * Math.sin(n))}L${f1(cx - (r + 14) * Math.cos(n))} ${f1(cy + (r + 14) * Math.sin(n))}`, 'ea-axis');
+			for (const [lat, name, deg] of NAMES) {
+				const q = parallelPath(cx, cy, r, lat, DEC);
+				line(svg, q.lit, lat ? 'ea-par' : 'ea-eq');
+				line(svg, q.dark, `${lat ? 'ea-par' : 'ea-eq'} ea-dash`);
+				const [x, y] = [cx + r * q.night[0], cy - r * q.night[1]];
+				const lx = narrow ? cx + r + 9 : cx + r + 26;
+				line(svg, `M${f1(x + 3)} ${f1(y)}L${f1(lx - 4)} ${f1(y)}`, 'ea-thin');
+				// on a phone the side of the drawing says which one it is
+				const e = label(svg, narrow ? name.replace(/^\S+ (?=полярный|тропик)/, '') : name, lx, y + 4.5, lat ? 't-strong' : 't-b t-phi', 'start');
+				mk(e, 'tspan', { style: 'font-weight:400' }, `, ${deg}`);
+			}
+			line(svg, `M6 ${f1(cy)}H${f1(cx - r)}`, 'ea-ray ea-ray--main');
+			line(svg, `M${f1(cx - r)} ${f1(cy)}l-11 -5v10z`, 'ea-rayhead');
+			label(svg, 'лучи Солнца', 6, H - 10, 't-sun', 'start');
+			label(svg, 'ось', cx + (r + 24) * Math.cos(n) - 6, cy - (r + 24) * Math.sin(n) + 2, 't-axis', 'end');
+			const dots = [75, 56].map((lat) => ({ lat, e: mk(svg, 'circle', { class: 'ea-dot', r: 5 }) }));
+			paint = () => {
+				for (const d of dots) {
+					const q = onParallel(d.lat, DEC, (360 * t) / TURN);
+					d.e.setAttribute('cx', f1(cx + r * q.x));
+					d.e.setAttribute('cy', f1(cy - r * q.y));
+					d.e.setAttribute('opacity', q.front >= 0 ? '1' : '0.4');
+				}
+			};
+			paint();
+		});
+		loop(fig, (dt) => {
+			t += dt;
+			paint();
+			return true;
+		});
+	}
+</script>

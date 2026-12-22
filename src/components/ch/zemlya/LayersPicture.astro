@@ -1,0 +1,114 @@
+---
+/**
+ * The layers of the Earth to scale. Depths of the boundaries 2889 and 5154 км (seismic.ts, IASP91), in school numbers 2900 and 5150 км; densities, г/см³: PREM
+ * (Dziewonski, Anderson, 1981): the mantle 3,4–5,6, the outer core 9,9–12,2, the inner core 12,8–13,1; the crust 2,7–3. The crust (5–70 км, 0,1–1,5 px here) is
+ * drawn as a line. On a wide page thin lines lead from each layer to its row, on a phone the rows stand under the drawing with colored marks.
+ */
+import EaStyles from './EaStyles.astro';
+const ROWS = [
+	['crust', 'Кора', '5–70 км', 'твёрдая', '2,7–3'],
+	['mantle', 'Мантия', 'до 2900 км', 'твёрдая', '3,4–5,6'],
+	['outer', 'Внешнее ядро', 'до 5150 км', 'жидкое', '9,9–12,2'],
+	['inner', 'Внутреннее ядро', 'до 6371 км', 'твёрдое', '12,8–13,1'],
+];
+---
+
+<EaStyles />
+<figure class="g7 g7--pic spk ea ealy not-content" style="--h: 296px; --hm: 210px" data-ea-layers>
+	<div class="ealy__grid">
+		<svg class="g7__svg spk-draw" role="img" aria-label="Половина Земли в разрезе: тонкая кора, мантия до глубины 2900 км, внешнее ядро до 5150 км и внутреннее ядро до центра, 6371 км"></svg>
+		<ul class="ealy__rows">
+			{ROWS.map(([id, name, depth, state, rho]) => (
+				<li style={`--c: var(--ea-${id})`}>
+					<b>{name}</b>
+					<span>{depth}, {state}, {rho}&nbsp;г/см³</span>
+				</li>
+			))}
+		</ul>
+	</div>
+	<figcaption class="g7__caption">Толщина слоёв показана в масштабе. Кора в этом масштабе не толще линии.</figcaption>
+</figure>
+
+<style is:global>
+	.ealy .ealy__grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+	}
+	.ealy .g7__svg {
+		border-radius: 0.6rem 0 0 0.6rem;
+	}
+	.ealy .ealy__rows {
+		display: grid;
+		grid-template-rows: repeat(4, 1fr);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		background: var(--g7-paper);
+		border-radius: 0 0.6rem 0.6rem 0;
+	}
+	.ealy .ealy__rows li {
+		display: grid;
+		align-content: center;
+		gap: 0.1rem;
+		margin: 0;
+		padding: 0 0.5rem 0 0.7rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.35;
+		color: var(--sl-color-gray-1);
+	}
+	.ealy .ealy__rows b {
+		color: var(--sl-color-white);
+	}
+	.ealy .ealy__rows b::before {
+		content: '';
+		display: inline-block;
+		width: 0.8rem;
+		height: 0.8rem;
+		margin-right: 0.5rem;
+		border-radius: 0.2rem;
+		background: var(--c);
+		vertical-align: -0.05em;
+	}
+	@container (max-width: 34rem) {
+		.ealy .ealy__grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.ealy .g7__svg {
+			border-radius: 0.6rem 0.6rem 0 0;
+		}
+		.ealy .ealy__rows {
+			grid-template-rows: none;
+			gap: 0.45rem;
+			padding: 0 0 0.6rem;
+			border-radius: 0 0 0.6rem 0.6rem;
+		}
+	}
+</style>
+
+<script>
+	import { f1, line, mk, RAD, scheme } from './draw';
+	import { R_CMB, R_EARTH, R_ICB } from './seismic';
+
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-ea-layers] .spk-draw')) {
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const wide = getComputedStyle(svg.parentElement!).gridTemplateColumns.includes(' ');
+			// a quarter of the section with the center in the lower corner, on a phone the upper half
+			const R = wide ? Math.min(H - 26, W - 40) : Math.min(W / 2 - 14, H - 30);
+			const [cx, cy] = wide ? [W - 26, H - 12] : [W / 2, H - 14];
+			const right = wide ? [cx, cy - R] : [cx + R, cy];
+			const sector = (r: number) => (wide ? `M${f1(cx)} ${f1(cy)}H${f1(cx - r)}A${f1(r)} ${f1(r)} 0 0 1 ${f1(cx)} ${f1(cy - r)}Z` : `M${f1(cx - r)} ${f1(cy)}A${f1(r)} ${f1(r)} 0 0 1 ${f1(cx + r)} ${f1(cy)}Z`);
+			const radii = { mantle: R, outer: (R * R_CMB) / R_EARTH, inner: (R * R_ICB) / R_EARTH };
+			for (const [id, r] of Object.entries(radii)) line(svg, sector(r), '').style.fill = `var(--ea-${id})`;
+			line(svg, `M${f1(cx - R)} ${f1(cy)}A${f1(R)} ${f1(R)} 0 0 1 ${f1(right[0])} ${f1(right[1])}`, '').setAttribute('style', 'fill:none;stroke:var(--ea-crust);stroke-width:2.6');
+			if (!wide) return;
+			// from a point of each layer to the middle of its row
+			[R, (R + radii.outer) / 2, (radii.outer + radii.inner) / 2, radii.inner / 2].forEach((r, i) => {
+				const a = [97, 100, 106, 120][i] * RAD;
+				const [x, y] = [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+				line(svg, `M${f1(x)} ${f1(y)}L${f1(cx + 12)} ${f1((H * (i + 0.5)) / 4)}H${f1(W)}`, 'ea-line');
+				mk(svg, 'circle', { cx: f1(x), cy: f1(y), r: 3, fill: 'var(--sl-color-white)' });
+			});
+		});
+	}
+</script>

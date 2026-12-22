@@ -52,3 +52,14 @@ export const dayLength = (lat: number, dec: number) => {
 	if (c >= 1) return 0;
 	return (2 * Math.acos(c)) / DEG / 15;
 };
+
+/** Angle between the vertical and the noon Sun, degrees: positive when the Sun stands in the south (φ = δ + z). */
+export const zenithAngle = (lat: number, dec: number) => lat - dec;
+/** Length of the noon shadow of a gnomon of height H on level ground, H·|tg(φ − δ)|; Infinity when the Sun does not rise. */
+export const noonShadow = (H: number, lat: number, dec: number) => (noonHeight(lat, dec) <= 0 ? Infinity : H * Math.abs(Math.tan(zenithAngle(lat, dec) * DEG)));
+/** Power on 1 м² across the rays at the distance r (AU), without the atmosphere, Вт. */
+export const acrossRays = (r: number) => I0_MEAN / (r * r);
+/** Power on 1 м² of level ground at noon, without the atmosphere, Вт. */
+export const onGround = (lat: number, s: SunAt) => acrossRays(s.r) * Math.max(0, Math.sin(noonHeight(lat, s.dec) * DEG));
+/** Day of 2026 (0 = 1 January) from the month 1 … 12 and the date. */
+export const dayOf = (month: number, date: number) => Math.round((Date.UTC(2026, month - 1, date) - Date.UTC(2026, 0, 1)) / 864e5);
