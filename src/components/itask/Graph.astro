@@ -1,0 +1,172 @@
+---
+/**
+ * A graph drawn from data, a <g> inside the <svg> of a case (g7__svg): axes with arrows, a grid, numbers, straight lines, and
+ * marks that lead the pupil on or show the answer (their `when` is Itask.astro's data-when).
+ *   <Graph box={[0, 0, 340, 270]} x={{ max: 5, step: 1, letter: 't', unit: 'ч' }} y={{ max: 14, step: 2, letter: 's', unit: 'км' }}
+ *          lines={[{ pts: [[0, 0], [2, 8], [3, 8], [5, 14]], color: 'blue' }]}
+ *          marks={[{ when: '0.hint', kind: 'drop', at: [2, 8] }]} />
+ * `every`: numbers at every n-th grid line (default 1). A line's `label` stands at `labelAt` (in the units of the axes).
+ * Marks: drop – dashed from a point to both axes; line – a thick piece of a line; area – the rectangle under a line of υ(t);
+ * rise – a vertical bracket between two values; span – a horizontal one; text – a caption at a point (`plain`: without the halo,
+ * inside an area).
+ */
+type Pt = [number, number];
+type Color = 'blue' | 'red' | 'gold' | 'green' | 'violet';
+interface Axis {
+	max: number;
+	step: number;
+	letter: string;
+	unit: string;
+	every?: number;
+}
+type Mark = { when?: string; color?: Color } & (
+	| { kind: 'drop'; at: Pt }
+	| { kind: 'line'; pts: Pt[] }
+	| { kind: 'area'; from: Pt; to: Pt; text?: string }
+	| { kind: 'rise'; at: number; from: number; to: number; text: string }
+	| { kind: 'span'; at: number; from: number; to: number; text: string }
+	| { kind: 'text'; at: Pt; text: string; anchor?: 'start' | 'middle' | 'end'; plain?: boolean }
+);
+interface Props {
+	box: [number, number, number, number];
+	x: Axis;
+	y: Axis;
+	lines: { pts: Pt[]; color: Color; label?: string; labelAt?: Pt; anchor?: 'start' | 'middle' | 'end'; dash?: Pt[][] }[];
+	marks?: Mark[];
+	/** room for the numbers of the vertical axis */
+	left?: number;
+}
+const { box, x, y, lines, marks = [], left = 38 } = Astro.props;
+const [bx, by, bw, bh] = box;
+const x0 = bx + left;
+const x1 = bx + bw - 18;
+const y0 = by + bh - 36;
+const y1 = by + 36;
+const f = (v: number) => v.toFixed(1);
+const X = (v: number) => x0 + ((x1 - x0) * v) / x.max;
+const Y = (v: number) => y0 - ((y0 - y1) * v) / y.max;
+const P = ([a, b]: Pt) => `${f(X(a))} ${f(Y(b))}`;
+const path = (pts: Pt[]) => `M${pts.map(P).join('L')}`;
+const steps = (a: Axis) => Array.from({ length: Math.round(a.max / a.step) }, (_, i) => (i + 1) * a.step);
+const num = (v: number) => String(Math.round(v * 1000) / 1000).replace('.', ',');
+const numbered = (a: Axis) => steps(a).filter((_, i) => (i + 1) % (a.every ?? 1) === 0);
+---
+
+<g class="it-graph">
+	<path class="it-graph__grid" d={steps(x).map((v) => `M${f(X(v))} ${f(y0)}V${f(y1)}`).join('') + steps(y).map((v) => `M${f(x0)} ${f(Y(v))}H${f(x1)}`).join('')}></path>
+	{marks.filter((m) => m.kind === 'area').map((m) => m.kind === 'area' && (
+		<g data-when={m.when} class={`it-graph--${m.color ?? 'gold'}`}>
+			<path class="it-graph__area" d={`M${P(m.from)}L${P([m.from[0], m.to[1]])}L${P(m.to)}L${P([m.to[0], m.from[1]])}Z`} />
+			{m.text && <text class="t-strong t-num" x={f((X(m.from[0]) + X(m.to[0])) / 2)} y={f((Y(m.from[1]) + Y(m.to[1])) / 2 + 5)} text-anchor="middle">{m.text}</text>}
+		</g>
+	))}
+	<path class="ink" d={`M${f(x0)} ${f(y1 - 14)}V${f(y0)}H${f(x1 + 10)}`}></path>
+	<path class="head--ink" d={`M${f(x1 + 15)} ${f(y0)}l-8 -4v8zM${f(x0)} ${f(y1 - 19)}l-4 8h8z`}></path>
+	{numbered(x).map((v) => <text class="t-num it-graph__n" x={f(X(v))} y={f(y0 + 16)} text-anchor="middle">{num(v)}</text>)}
+	{numbered(y).map((v) => <text class="t-num it-graph__n" x={f(x0 - 6)} y={f(Y(v) + 4.5)} text-anchor="end">{num(v)}</text>)}
+	<text class="t-num it-graph__n" x={f(x0 - 6)} y={f(y0 + 13)} text-anchor="end">0</text>
+	<text class="it-graph__name" x={f(x0 + 10)} y={f(y1 - 12)}><tspan class="t-i">{y.letter}</tspan>, {y.unit}</text>
+	<text class="it-graph__name" x={f(x1 + 14)} y={f(y0 + 32)} text-anchor="end"><tspan class="t-i">{x.letter}</tspan>, {x.unit}</text>
+	{marks.map((m) => m.kind === 'drop' && (
+		<path data-when={m.when} class="it-graph__drop" d={`M${f(x0)} ${f(Y(m.at[1]))}H${f(X(m.at[0]))}V${f(y0)}`} />
+	))}
+	{lines.map((l) => (
+		<g class={`it-graph--${l.color}`}>
+			{l.dash?.map((d) => <path class="it-graph__jump" d={path(d)} />)}
+			<path class="it-graph__line" d={path(l.pts)} />
+			{l.label && l.labelAt && <text class="it-graph__label t-halo" x={f(X(l.labelAt[0]))} y={f(Y(l.labelAt[1]))} text-anchor={l.anchor ?? 'start'}>{l.label}</text>}
+		</g>
+	))}
+	{marks.map((m) => {
+		const cls = `it-graph--${m.color ?? 'gold'}`;
+		if (m.kind === 'drop') return <circle data-when={m.when} class={`it-graph__at ${cls}`} cx={f(X(m.at[0]))} cy={f(Y(m.at[1]))} r="5" />;
+		if (m.kind === 'line') return <path data-when={m.when} class={`it-graph__thick ${cls}`} d={path(m.pts)} />;
+		if (m.kind === 'text') return <text data-when={m.when} class:list={['it-graph__label t-strong t-num', !m.plain && 't-halo', cls]} x={f(X(m.at[0]))} y={f(Y(m.at[1]))} text-anchor={m.anchor ?? 'middle'}>{m.text}</text>;
+		if (m.kind === 'rise') return (
+			<g data-when={m.when} class={cls}>
+				<path class="it-graph__bracket" d={`M${f(X(m.at))} ${f(Y(m.from))}V${f(Y(m.to))}m-5 0h10M${f(X(m.at) - 5)} ${f(Y(m.from))}h10`} />
+				<text class="it-graph__label t-strong t-num t-halo" x={f(X(m.at) + 8)} y={f((Y(m.from) + Y(m.to)) / 2 + 5)}>{m.text}</text>
+			</g>
+		);
+		if (m.kind === 'span') return (
+			<g data-when={m.when} class={cls}>
+				<path class="it-graph__bracket" d={`M${f(X(m.from))} ${f(Y(m.at))}H${f(X(m.to))}m0 -5v10M${f(X(m.from))} ${f(Y(m.at) - 5)}v10`} />
+				<text class="it-graph__label t-strong t-num t-halo" x={f((X(m.from) + X(m.to)) / 2)} y={f(Y(m.at) - 9)} text-anchor="middle">{m.text}</text>
+			</g>
+		);
+	})}
+</g>
+
+<style is:global>
+	.it-graph--blue {
+		--it-line: var(--g7-blue);
+	}
+	.it-graph--red {
+		--it-line: var(--g7-red);
+	}
+	.it-graph--gold {
+		--it-line: var(--g7-gold);
+	}
+	.it-graph--green {
+		--it-line: var(--g7-green);
+	}
+	.it-graph--violet {
+		--it-line: var(--g7-violet);
+	}
+	.it-graph__grid {
+		fill: none;
+		stroke: var(--g7-faint);
+		stroke-width: 1;
+	}
+	.it-graph__line,
+	.it-graph__thick {
+		fill: none;
+		stroke: var(--it-line);
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.it-graph__thick {
+		stroke-width: 6;
+	}
+	.it-graph__jump {
+		fill: none;
+		stroke: var(--it-line);
+		stroke-width: 1.4;
+		stroke-dasharray: 3 4;
+	}
+	.it-graph__drop {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.6;
+		stroke-dasharray: 5 4;
+	}
+	.it-graph__at {
+		fill: var(--it-line);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.it-graph__area {
+		fill: color-mix(in srgb, var(--it-line) 26%, transparent);
+	}
+	.it-graph__bracket {
+		fill: none;
+		stroke: var(--it-line);
+		stroke-width: 2;
+	}
+	.it .g7__svg .it-graph__label {
+		font-size: 13px;
+		font-weight: 600;
+		fill: var(--it-line);
+	}
+	.it .g7__svg .it-graph__name {
+		font-size: 13px;
+		fill: var(--sl-color-gray-1);
+	}
+	.it .g7__svg .it-graph__name .t-i {
+		font-size: 17px;
+	}
+	.it .g7__svg .it-graph__n {
+		font-size: 12px;
+	}
+</style>

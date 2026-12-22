@@ -1,0 +1,512 @@
+---
+/**
+ * The frame of an interactive task inside a chapter: numbered dots for the cases, a picture, a question with its answer
+ * field, a message. A task is a short .astro file: the data of its cases (spec.ts) and one drawing per case:
+ *
+ *   <Itask id="g7-sila" label="Покажите силу" cases={cases} caption="…">    (caption: one for all cases, or a list with one per case)
+ *     <svg class="g7__svg" viewBox="0 0 340 270" role="img" aria-label="…"> … </svg>    one <svg> per case, in order
+ *     …                                                                                  (all with the same viewBox)
+ *   </Itask>
+ *
+ * Drawings: Graph.astro (a graph from data), ArrowPick.astro inside an <svg> (points for a question of the kind «arrow»), or
+ * any own svg. The svg of the case on show has the class `is-on` and the attributes data-q (the question, from 0) and
+ * data-state («ask», after a wrong answer «hint», after the right one or the solution «done»), so a moving picture reads them.
+ * An element of the drawing with data-when="0" shows during question 0 only, "0.hint" from its first wrong answer on,
+ * "0.done" after it is answered.
+ *
+ * Behavior (run.ts): cases in a fixed order, a dot opens any of them; a wrong answer gets a hint, after two wrong ones
+ * «Показать решение»; a right one says why. A case is solved when all its questions are answered without the
+ * solution; the solved cases are kept in localStorage (ig:itask:<id>), nothing else is.
+ * All questions, answer fields and messages are in the page from the start, each kind stacked in one grid cell, so the frame has the height of the
+ * largest of them and never jumps. The chosen right answer gets the class `is-right` (the chapter's «вопрос» star).
+ */
+import G7Styles from '../ch/g7/G7Styles.astro';
+import { CHANGES, messages, rule, type Case } from './spec';
+
+interface Props {
+	id: string;
+	/** the name for screen readers */
+	label: string;
+	cases: Case[];
+	caption?: string | string[];
+}
+const { id, label, cases, caption } = Astro.props;
+const panels = cases.flatMap((c, ci) => c.questions.map((q, qi) => ({ q, ci, qi, of: c.questions.length })));
+// «8 см/мин» stays on one line
+const tidy = (html: string) => html.replace(/([\d,]+&nbsp;)?[а-я]+\/[а-я]+/g, '<span class="nw">$&</span>');
+const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g, ' ').length > 13);
+---
+
+<G7Styles />
+<figure class="g7 it fs2 fs2--wide not-content" data-itask={id} data-count={cases.length} aria-label={label}>
+	<div class="g7__grid">
+		<div class="it__top" role="group" aria-label="Задания">
+			<span class="it__label" aria-hidden="true">Задание</span>
+			{cases.map((_, i) => <button type="button" class="it__dot" data-dot={i} aria-label={`Задание ${i + 1}`} aria-current={i === 0 ? 'step' : undefined}><span>{i + 1}</span></button>)}
+		</div>
+		<div class="it__asks">
+			{
+				panels.map(({ q, qi, of }, i) => (
+					<p class:list={['it__q', i === 0 && 'is-on']} data-ask tabindex="-1" inert={i > 0}>
+						{of > 1 && <b class="it__no">{`Вопрос ${qi + 1} из ${of}.`}</b>} <Fragment set:html={tidy(q.ask)} />
+					</p>
+				))
+			}
+		</div>
+		<div class="it__pics" data-pics><slot /></div>
+		<div class="g7__side it__panels">
+			{
+				panels.map(({ q, ci, qi }, i) => (
+					<div class:list={['it__panel', i === 0 && 'is-on']} data-c={ci} data-q={qi} data-rule={JSON.stringify(rule(q.answer))} inert={i > 0}>
+						{q.answer.kind === 'number' && (
+							<form class="it__form" data-form novalidate>
+								<label class="it__field">
+									<span class="sr-only">{`Ответ, ${q.answer.unit}`}</span>
+									<input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" size="6" data-input />
+									<span aria-hidden="true" set:html={q.answer.unit} />
+								</label>
+								<button type="submit" class="g7__btn g7__btn--go" data-check>Проверить</button>
+							</form>
+						)}
+						{q.answer.kind === 'choice' && (
+							<div class:list={['it__opts', long(q.answer.options.map((o) => o.text)) && 'it__opts--long']} role="group" aria-label="Варианты ответа">
+								{q.answer.options.map((o, k) => <button type="button" class="g7__btn it__opt" data-opt={k}><span set:html={o.text} /></button>)}
+							</div>
+						)}
+						{q.answer.kind === 'change' && (
+							<div class="it__opts it__opts--change" role="group" aria-label="Варианты ответа">
+								{CHANGES.map((c, k) => (
+									<button type="button" class="g7__btn it__opt" data-opt={k}>
+										<svg viewBox="0 0 24 24" aria-hidden="true"><path d={{ up: 'M12 20V5M6 11l6-6 6 6', down: 'M12 4v15M6 13l6 6 6-6', same: 'M5 9h14M5 15h14' }[c.change]} /></svg>
+										<span>{c.text}</span>
+									</button>
+								))}
+							</div>
+						)}
+						{q.answer.kind === 'arrow' && (
+							<form class="it__form it__form--arrow" data-form novalidate>
+								<p class="it__set"><span>Точка: <b data-set-at>не выбрана</b></span><span>Направление: <b data-set-dir>не выбрано</b></span></p>
+								<button type="submit" class="g7__btn g7__btn--go" data-check>Проверить</button>
+							</form>
+						)}
+						<div class="it__fb">
+							<div class="it__say">
+								<div class="g7__msg it__msg" aria-live="polite" data-msg></div>
+								<div class="g7__row it__row" data-row>
+									<button type="button" class="g7__btn" data-solve hidden>Показать решение</button>
+									<span class="it__end" data-end hidden>{`Решено ${cases.length} из ${cases.length}`}</span>
+									<button type="button" class="g7__btn g7__btn--go" data-next hidden>Следующее задание</button>
+								</div>
+							</div>
+							{messages(q).map((m) => (
+								<div class="it__spare" aria-hidden="true" data-pagefind-ignore>
+									<div class:list={['g7__msg it__msg', `is-${m.tone}`]} data-m={m.key} data-tone={m.tone}>
+										{m.tone === 'no' && <span class="it__mark it__mark--no">Подумайте ещё.</span>}
+										{m.tone === 'right' && <span class="it__mark it__mark--ok">Верно.</span>}
+										{m.tone === 'solution' && <span class="it__mark">Решение.</span>} <Fragment set:html={tidy(m.html)} />
+									</div>
+								</div>
+							))}
+						</div>
+					</div>
+				))
+			}
+		</div>
+	</div>
+	{typeof caption === 'string' && <figcaption class="g7__caption it__caption" set:html={caption} />}
+	{Array.isArray(caption) && (
+		<figcaption class="g7__caption it__caption it__caps">
+			{caption.map((c, i) => <span class:list={i === 0 && 'is-on'} data-cap={i} set:html={c} />)}
+		</figcaption>
+	)}
+</figure>
+
+<style is:global>
+	.it {
+		--it-tap: 2.5rem;
+	}
+	/* the dots, the question, then the picture with the answer beside it (on a phone below it) */
+	.it .g7__grid {
+		grid-template-areas: 'top top' 'ask ask' 'pic side';
+		gap: 0.8rem 1.25rem;
+	}
+	.it__asks {
+		grid-area: ask;
+		display: grid;
+	}
+	.it__asks > .it__q {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+	.it__asks > .it__q.is-on {
+		visibility: visible;
+	}
+	/* a caption of its own for each case, stacked like the questions */
+	.it__caps {
+		display: grid;
+	}
+	.it__caps > span {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+	.it__caps > span.is-on {
+		visibility: visible;
+	}
+	.it__top {
+		grid-area: top;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.it__label {
+		margin-right: 0.15rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.it__dot {
+		display: grid;
+		place-items: center;
+		width: 1.95rem;
+		height: 1.95rem;
+		margin: 0;
+		padding: 0;
+		border: 1.5px solid var(--sl-color-gray-4);
+		border-radius: 50%;
+		background: transparent;
+		color: var(--sl-color-gray-1);
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 700;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+	}
+	.it__dot:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.it__dot.is-solved {
+		border-color: var(--g7-green);
+		background: color-mix(in oklab, var(--g7-green) 28%, transparent);
+		color: var(--sl-color-white);
+	}
+	.it__dot.is-solved span {
+		font-size: 0;
+	}
+	.it__dot.is-solved span::before {
+		content: '✓';
+		font-size: 1rem;
+	}
+	.it__dot[aria-current] {
+		box-shadow:
+			0 0 0 2px var(--ig-surface),
+			0 0 0 4px var(--sl-color-accent);
+	}
+	.it__pics {
+		grid-area: pic;
+		display: grid;
+		align-self: start;
+		border-radius: 0.6rem;
+		background: var(--g7-paper);
+	}
+	/* the drawings lie in one place, one of them shows */
+	.it__pics > svg {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+	.it__pics > svg.is-on,
+	.it:not(.is-ready) .it__pics > svg:first-of-type {
+		visibility: visible;
+	}
+	.it [data-when] {
+		display: none;
+	}
+	.it [data-when].is-shown,
+	.it:not(.is-ready) .it__pics > svg:first-of-type [data-when='0'] {
+		display: inline;
+		animation: it-in 0.35s;
+	}
+	.it .it__pics text {
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	.it.it .g7__svg .t-small {
+		font-size: 12px;
+	}
+	.it__panels.g7__side {
+		grid-area: side;
+	}
+	.it__panel {
+		grid-area: 1 / 1;
+		display: grid;
+		gap: 0.7rem;
+		align-content: start;
+		visibility: hidden;
+	}
+	.it__panel.is-on {
+		visibility: visible;
+	}
+	.is-ready .it__q.is-on,
+	.is-ready .it__panel.is-on {
+		animation: it-in 0.35s;
+	}
+	@keyframes it-in {
+		from {
+			opacity: 0;
+		}
+	}
+	.it__q {
+		margin: 0;
+		font-size: var(--sl-text-base);
+		line-height: 1.45;
+		color: var(--sl-color-white);
+	}
+	.it__q:focus {
+		outline: none;
+	}
+	.it__no {
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+	}
+	.it__form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.55rem;
+		margin: 0;
+	}
+	.it .g7__btn {
+		min-height: var(--it-tap);
+	}
+	.it__field {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		color: var(--sl-color-gray-1);
+		white-space: nowrap;
+	}
+	.it__field input {
+		width: 4.6rem;
+		min-height: var(--it-tap);
+		padding: 0.3rem 0.6rem;
+		border: 1.5px solid var(--sl-color-gray-3);
+		border-radius: 0.6rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-white);
+		font: inherit;
+		font-size: 1.05rem;
+		font-weight: 700;
+	}
+	.it__field input:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 1px;
+	}
+	.it__field input.is-right {
+		border-color: var(--g7-green);
+		background: color-mix(in oklab, var(--g7-green) 20%, transparent);
+	}
+	.it__field input.is-wrong {
+		border-color: var(--g7-red);
+	}
+	.it__opts {
+		display: grid;
+		gap: 0.45rem;
+	}
+	.it__opt {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		text-align: start;
+	}
+	.it__opts--change .it__opt span {
+		flex: 1;
+	}
+	/* on a phone short answers stand in a row, a sign above its word */
+	@container (min-width: 19rem) and (max-width: 36rem) {
+		.it__opts:not(.it__opts--long) {
+			grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr));
+		}
+		.it__opts:not(.it__opts--long) .it__opt {
+			justify-content: center;
+			padding-inline: 0.3rem;
+			text-align: center;
+		}
+		.it__opts--change .it__opt {
+			flex-direction: column;
+			gap: 0.1rem;
+		}
+		.it__opts:not(.it__opts--long) .it__opt::after {
+			display: none;
+		}
+	}
+	.it__opts--change svg {
+		width: 1.5rem;
+		height: 1.5rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.it .it__opt.is-right,
+	.it .it__opt.is-right:hover {
+		border-color: var(--g7-green);
+		background: color-mix(in oklab, var(--g7-green) 30%, transparent);
+	}
+	.it .it__opt.is-wrong,
+	.it .it__opt.is-wrong:hover {
+		border-color: var(--g7-red);
+		background: color-mix(in oklab, var(--g7-red) 16%, transparent);
+		color: var(--sl-color-gray-2);
+	}
+	.it__opt.is-right::after {
+		content: '✓';
+	}
+	.it__opt.is-wrong::after {
+		content: '✗';
+	}
+	.it__opt[aria-disabled='true'] {
+		cursor: default;
+	}
+	.it__opt[aria-disabled='true']:not(.is-right, .is-wrong) {
+		opacity: 0.5;
+	}
+	.it__set {
+		display: grid;
+		gap: 0.1rem;
+		flex: 1 1 11rem;
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.it__set b {
+		color: var(--sl-color-white);
+	}
+	.it .is-locked [data-check] {
+		visibility: hidden;
+	}
+	/* beside the picture «Проверить» stands under the choice; once it goes, the message moves up and the spare copies keep the height */
+	@container (min-width: 36.01rem) {
+		.it__form--arrow {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.it__form--arrow .it__set {
+			flex: none;
+		}
+		.it .is-locked .it__form--arrow [data-check] {
+			display: none;
+		}
+		.is-locked > .it__form--arrow + .it__fb .it__spare {
+			padding-bottom: calc(2 * var(--it-tap) + 0.6rem + 0.55rem);
+		}
+	}
+	/* the message and its buttons lie over invisible copies of every message of the question: the height is the longest one's */
+	.it__fb {
+		display: grid;
+	}
+	.it__fb > * {
+		grid-area: 1 / 1;
+		align-self: start;
+	}
+	.it__spare {
+		visibility: hidden;
+		padding-bottom: calc(var(--it-tap) + 0.6rem);
+		pointer-events: none;
+	}
+	.it__say {
+		display: grid;
+		gap: 0.6rem;
+	}
+	.it__row {
+		min-height: var(--it-tap);
+	}
+	.it__row [hidden] {
+		display: none;
+	}
+	.it .it__msg {
+		min-height: 0;
+		padding: 0.55rem 0.75rem;
+		background: var(--sl-color-gray-6);
+		line-height: 1.5;
+	}
+	.it .it__msg:empty {
+		visibility: hidden;
+	}
+	.it .it__msg.is-right {
+		background: color-mix(in oklab, var(--g7-green) 16%, var(--sl-color-gray-6));
+	}
+	.it .it__msg.is-no {
+		background: color-mix(in oklab, var(--ig-v) 14%, var(--sl-color-gray-6));
+	}
+	.it .it__msg.is-solution {
+		background: color-mix(in oklab, var(--ig-vx) 14%, var(--sl-color-gray-6));
+	}
+	.it__mark {
+		font-weight: 700;
+		color: var(--sl-color-white);
+	}
+	.it__mark--ok,
+	.it__mark--no {
+		padding: 0.05rem 0.4rem;
+		border-radius: 0.35rem;
+	}
+	.it__mark--ok {
+		background: var(--sl-color-green-low);
+		color: var(--sl-color-green);
+	}
+	.it__mark--no {
+		background: var(--sl-color-red-low);
+		color: var(--sl-color-red);
+	}
+	:root[data-theme='light'] .it__mark--ok {
+		color: var(--sl-color-green-high);
+	}
+	:root[data-theme='light'] .it__mark--no {
+		color: var(--sl-color-red-high);
+	}
+	.it__end {
+		font-weight: 700;
+		color: var(--g7-green);
+	}
+	@container (max-width: 36rem) {
+		.it .g7__grid {
+			grid-template-areas: 'top' 'ask' 'pic' 'side';
+		}
+	}
+	@container (max-width: 19rem) {
+		.it__top {
+			gap: 0.5rem;
+		}
+		.it__label {
+			display: none;
+		}
+	}
+	/* «Полный экран»: the picture takes the left of the screen, everything else stands on the right */
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.it {
+			grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+			grid-template-rows: auto auto auto 1fr;
+		}
+		.igf-view__holder > .it.fs2--wide > .g7__grid > .it__top {
+			grid-area: 1 / 2;
+		}
+		.igf-view__holder > .it.fs2--wide > .g7__grid > .it__asks {
+			grid-area: 2 / 2;
+		}
+		.igf-view__holder > .it.fs2--wide > .g7__grid > .it__pics {
+			grid-area: 1 / 1 / span 4 / auto;
+		}
+		.igf-view__holder > .g7.fs2--wide.it > .g7__grid > .g7__side {
+			grid-area: 3 / 2;
+		}
+		.igf-view__holder > .g7.fs2--wide.it > .g7__caption {
+			grid-area: 4 / 2;
+		}
+	}
+</style>
+
+<script>
+	import { start } from './run';
+	start();
+</script>
