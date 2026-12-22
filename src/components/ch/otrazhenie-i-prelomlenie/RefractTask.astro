@@ -1,0 +1,371 @@
+---
+/**
+ * «Куда пойдёт луч?», the interactive task of «Закон преломления света» (frame: itask/Itask.astro): qualitative, no sines. Every ray is
+ * drawn by the law of refraction (water 1,33, glass 1,5). Five cases:
+ *   1 a torch above a pond, 45° → 32,1°: which of four fish it lights (the others stand straight on, on the perpendicular, on the other side);
+ *   2 a lamp in a pool, 40° → 58,7°: which of three flags on a mast it lights (the upper one stands straight on);
+ *   3 four small drawings, two of them right: along the perpendicular; from glass into air 35° → 59,4°. The wrong ones: into glass away
+ *     from the perpendicular, into water to the wrong side of it;
+ *   4 three layers without names (glass 35°, air 59,4°, water 40,3°) in the order of the speed of light;
+ *   5 a fish looks at a dragonfly above the water (60° in air, 40,6° in water): it sees it higher, on the continuation of the ray in the
+ *     water, above its real place.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case } from '@components/itask/spec';
+import PicStyles from './PicStyles.astro';
+import TaskAngle from './TaskAngle.astro';
+import TaskLamp from './TaskLamp.astro';
+import TaskRay from './TaskRay.astro';
+import { along, pt, RAD, seg } from './taskRays';
+
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Ночью фонарик светит на пруд. Какую рыбу осветит луч? Нажмите на неё.',
+				answer: {
+					kind: 'pick',
+					right: ['bend'],
+					exact: true,
+					wrong: {
+						straight: 'Сюда луч попал бы, если бы не менял направления. А на границе воздуха и воды он преломляется.',
+						down: 'Вдоль перпендикуляра идёт только луч, который и упал перпендикулярно поверхности.',
+						back: 'Падающий и преломлённый лучи лежат по разные стороны от перпендикуляра.',
+					},
+				},
+				why: 'Вода оптически плотнее воздуха: угол преломления 32° меньше угла падения 45°.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'В бассейне горит лампа. Какой флажок на мачте осветит её луч?',
+				answer: {
+					kind: 'pick',
+					right: ['mid'],
+					exact: true,
+					wrong: {
+						top: 'Этот флажок стоит прямо на пути луча. Но, выходя в воздух, луч меняет направление.',
+						low: 'Луч и правда отклоняется от перпендикуляра. Но настолько ли сильно? Сравните два нижних флажка: угол преломления здесь меньше 60°.',
+					},
+				},
+				why: 'Луч выходит в оптически менее плотную среду и отклоняется от перпендикуляра: 59° вместо 40°.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Отметьте <b>все</b> рисунки, на которых ход луча показан верно.',
+				answer: {
+					kind: 'pick',
+					right: ['a', 'c'],
+					wrong: {
+						b: 'Проверьте рисунок Б: стекло оптически плотнее воздуха. Какой угол там должен быть меньше?',
+						d: 'Проверьте рисунок Г: по одну ли сторону от перпендикуляра могут лежать эти лучи?',
+					},
+					missing: 'Этот рисунок верный, но он не один. Как идёт луч, перпендикулярный границе? А луч, который выходит из стекла?',
+				},
+				why: 'На рисунках Б и Г верный ход луча показан зелёным пунктиром.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Луч прошёл сквозь стекло, воздух и воду, но слои не подписаны. Расставьте их по <b>скорости света</b>, начиная с наибольшей.',
+				answer: {
+					kind: 'order',
+					right: ['two', 'three', 'one'],
+					reverse: 'Вы начали со слоя, в котором свет идёт медленнее всего.',
+				},
+				hint: 'Сравните углы между лучом и перпендикуляром. В какой среде этот угол больше: там, где свет идёт быстрее, или там, где медленнее?',
+				hint2: 'Из воздуха в воду свет переходит, теряя скорость, и угол уменьшается. Где на рисунке угол самый большой?',
+				why: 'Чем быстрее свет в слое, тем больше угол с перпендикуляром. Слой Б&nbsp;— воздух, В&nbsp;— вода, А&nbsp;— стекло.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Рыба смотрит на стрекозу. Луч от стрекозы показан на рисунке. В какой точке рыба её видит?',
+				answer: {
+					kind: 'pick',
+					right: ['high'],
+					exact: true,
+					wrong: {
+						real: 'Здесь стрекоза находится на самом деле. Но глаз не знает, что луч по дороге преломился.',
+						low: 'Глазу кажется, что луч пришёл по прямой. Продолжите прямой ту часть луча, которая попадает в глаз.',
+					},
+				},
+				why: 'Глаз видит стрекозу на продолжении луча, который в него попал: выше, чем она есть.',
+			},
+		],
+	},
+];
+
+const VIEW = '0 0 340 290';
+const r1 = (v: number) => v.toFixed(1);
+const [WATER, GLASS] = [1.33, 1.5];
+/** The angle of refraction, degrees, from a medium n1 into n2. */
+const bend = (a: number, n1: number, n2: number) => Math.asin((n1 * Math.sin(a * RAD)) / n2) / RAD;
+const tan = (a: number) => Math.tan(a * RAD);
+
+/* 1: the pond */
+const pond = { o: pt(128, 92), a: 45, y: 238 };
+const pondG = bend(pond.a, 1, WATER);
+const deep = pond.y - pond.o.y;
+const fish = [
+	{ id: 'back', x: pond.o.x - deep * tan(pondG), name: 'первая рыба слева' },
+	{ id: 'down', x: pond.o.x, name: 'вторая рыба' },
+	{ id: 'bend', x: pond.o.x + deep * tan(pondG), name: 'третья рыба' },
+	{ id: 'straight', x: pond.o.x + deep * tan(pond.a), name: 'четвёртая рыба' },
+];
+
+/* 2: the pool; the flags stand where the rays cross their middles */
+const pool = { lamp: pt(40, 262), y: 196, a: 40, mast: 222 };
+const poolO = pt(pool.lamp.x + (pool.lamp.y - pool.y) * tan(pool.a), pool.y);
+const poolG = bend(pool.a, WATER, 1);
+const flagX = pool.mast + 17;
+const flags = [
+	{ id: 'top', g: pool.a, name: 'верхний флажок' },
+	{ id: 'mid', g: poolG, name: 'средний флажок' },
+	{ id: 'low', g: 76, name: 'нижний флажок' },
+].map((f) => ({ ...f, y: pool.y - (flagX - poolO.x) / tan(f.g) }));
+
+/* 3: small drawings of 166 × 141 */
+const small = [
+	{ id: 'a', l: 'А', at: pt(2, 2), up: 'воздух', down: 'стекло', a: 0, g: 0 },
+	{ id: 'b', l: 'Б', at: pt(172, 2), up: 'воздух', down: 'стекло', a: 48, g: 66, right: bend(48, 1, GLASS) },
+	{ id: 'c', l: 'В', at: pt(2, 147), up: 'стекло', down: 'воздух', a: 35, g: bend(35, GLASS, 1) },
+	{ id: 'd', l: 'Г', at: pt(172, 147), up: 'воздух', down: 'вода', a: 42, g: -bend(42, 1, WATER), right: bend(42, 1, WATER) },
+];
+const Q = pt(88, 72); // the point of incidence in a small drawing
+const LEN = 62;
+
+/* 4: the layers */
+const layers = [
+	{ id: 'one', l: 'А', n: GLASS, y0: 0, y1: 92, name: 'стекло', cls: 'rfr8-glass' },
+	{ id: 'two', l: 'Б', n: 1, y0: 92, y1: 158, name: 'воздух', cls: 'rfr8-air' },
+	{ id: 'three', l: 'В', n: WATER, y0: 158, y1: 290, name: 'вода', cls: 'op-water' },
+].map((s) => ({ ...s, a: bend(35, GLASS, s.n) }));
+const path = layers.reduce((ps, s) => [...ps, pt(ps.at(-1)!.x + (s.y1 - s.y0) * tan(s.a), s.y1)], [pt(10, 0)]);
+
+/* 5: the dragonfly; the eye sees it on the vertical through its place, on the continuation of the ray in the water */
+const eye = pt(80, 244);
+const surface = 196;
+const dfA = 60;
+const dfG = bend(dfA, 1, WATER);
+const dfO = pt(eye.x + (eye.y - surface) * tan(dfG), surface);
+const fly = pt(246, surface - (246 - dfO.x) / tan(dfA));
+const seen = pt(fly.x, surface - (fly.x - dfO.x) / tan(dfG));
+
+const FISH = 'M-14 0C-6 -11 10 -11 19 0C10 11 -6 11 -14 0ZM-12 0L-23 -8V8Z';
+---
+
+<PicStyles />
+<Itask id="g8-refract" label="Куда пойдёт луч?" cases={cases}>
+	<svg class="g7__svg op-task" viewBox={VIEW} role="group" aria-label="Фонарик над прудом светит наклонно вниз и вправо. У дна плавают четыре рыбы">
+		<rect class="op-water" x="0" y={pond.o.y} width="340" height={290 - pond.o.y} />
+		<path class="rfr8-sand" d="M0 276Q60 266 120 274T240 272T340 276V290H0Z" />
+		<line class="op-edge" x1="0" y1={pond.o.y} x2="340" y2={pond.o.y} />
+		<text x="330" y={pond.o.y - 10} text-anchor="end">воздух</text>
+		<text x="330" y={pond.o.y + 20} text-anchor="end">вода</text>
+		<g data-when="0.hint"><path class="op-normal" d={seg(along(pond.o, 0, 76), along(pond.o, 180, 118))} /></g>
+		<path class="op-virt" data-when="0.done" d={seg(pond.o, along(pond.o, 180 - pond.a, 190))} />
+		<TaskRay pts={[along(pond.o, -pond.a, 88), pond.o]} />
+		<TaskLamp at={along(pond.o, -pond.a, 88)} from={-pond.a} />
+		{fish.map((f) => (
+			<Item id={f.id} name={f.name} x={+r1(f.x)} y={pond.y + 29} hit={[f.x - 26, pond.y - 18, 52, 60]}>
+				<g class={`rfr8-fish${f.id === 'bend' ? ' is-lit' : ''}`} transform={`translate(${r1(f.x)} ${pond.y})`}><path d={FISH} /><circle cx="11" cy="-3" r="1.8" /></g>
+			</Item>
+		))}
+		<g data-when="0.done">
+			<TaskRay faint pts={[pond.o, along(pond.o, pond.a, 90)]} />
+			<TaskRay slow pts={[pond.o, pt(fish[2].x, pond.y - 9)]} />
+			<TaskAngle at={pond.o} from={-pond.a} to={0} r={38} text="45°" kind="a" />
+			<TaskAngle at={pond.o} from={180} to={180 - pondG} r={50} text="32°" kind="g" gap={25} />
+		</g>
+		<circle class="op-dot" cx={pond.o.x} cy={pond.o.y} r="3.5" />
+	</svg>
+
+	<svg class="g7__svg op-task" viewBox={VIEW} role="group" aria-label="Бассейн с водой, на дне слева лампа, её луч идёт вверх и вправо. На берегу мачта с тремя флажками на разной высоте">
+		<rect class="op-water" x="0" y={pool.y} width="196" height="78" />
+		<path class="rfr8-ground" d="M0 274H196V186H340V290H0Z" />
+		<line class="op-edge" x1="0" y1={pool.y} x2="196" y2={pool.y} />
+		<text x="10" y={pool.y - 10}>воздух</text>
+		<text x="188" y={pool.y + 20} text-anchor="end">вода</text>
+		<path class="rfr8-mast" d={`M${pool.mast} 186V8`} />
+		<g data-when="0.hint"><path class="op-normal" d={seg(along(poolO, 0, 120), along(poolO, 180, 66))} /></g>
+		<circle class="rfr8-bulb" cx={pool.lamp.x} cy={pool.lamp.y} r="7" />
+		<TaskRay slow pts={[pool.lamp, poolO]} />
+		{flags.map((f) => (
+			<Item id={f.id} name={f.name} x={pool.mast + 58} y={+r1(f.y)} hit={[pool.mast - 6, f.y - 21, 82, 42]}>
+				<path class={`rfr8-flag${f.id === 'mid' ? ' is-lit' : ''}`} d={`M${pool.mast + 1.5} ${r1(f.y - 13)}L${pool.mast + 38} ${r1(f.y)}L${pool.mast + 1.5} ${r1(f.y + 13)}Z`} />
+			</Item>
+		))}
+		<g data-when="0.done">
+			<TaskRay faint slow pts={[poolO, along(poolO, 180 - pool.a, 78 / Math.cos(pool.a * RAD) - 2)]} />
+			<path class="op-virt" d={seg(poolO, pt(flagX, flags[0].y))} />
+			<TaskRay pts={[poolO, pt(flagX, flags[1].y)]} />
+			<TaskAngle at={poolO} from={180} to={180 + pool.a} r={36} text="40°" kind="a" gap={18} />
+			<TaskAngle at={poolO} from={0} to={poolG} r={44} text="59°" kind="g" />
+		</g>
+		<circle class="op-dot" cx={r1(poolO.x)} cy={poolO.y} r="3.5" />
+	</svg>
+
+	<svg class="g7__svg op-task" viewBox={VIEW} role="group" aria-label="Четыре рисунка с ходом луча через границу двух сред">
+		{small.map((s) => {
+			const [from, to] = [along(Q, -s.a, LEN), along(Q, 180 - s.g, LEN)];
+			const box = `M0 ${Q.y}H166V141H0Z`;
+			return (
+				<Item id={s.id} name={`рисунок ${s.l}`} x={s.at.x + 18} y={s.at.y + 18} hit={[s.at.x, s.at.y, 166, 141]}>
+					<g transform={`translate(${s.at.x} ${s.at.y})`}>
+						<rect class="rfr8-card" width="166" height="141" rx="6" />
+						<path class={s.down === 'вода' ? 'op-water' : s.down === 'стекло' ? 'rfr8-glass' : 'rfr8-air'} d={box} />
+						{s.up === 'стекло' && <path class="rfr8-glass" d={`M0 0H166V${Q.y}H0Z`} />}
+						<path class="op-edge" d={`M0 ${Q.y}H166`} />
+						<path class="op-normal" d={seg(along(Q, 0, 64), along(Q, 180, 64))} />
+						<TaskRay pts={[from, Q]} slow={s.up !== 'воздух'} />
+						<TaskRay pts={[Q, to]} slow={s.down !== 'воздух'} />
+						{s.right && <path class="rfr8-right" data-when="0.done" d={seg(Q, along(Q, 180 - s.right, LEN))} />}
+						<text class="t-strong" x="36" y="24">{s.l}</text>
+						<text x="160" y={Q.y - 8} text-anchor="end">{s.up}</text>
+						<text x="6" y={Q.y + 18}>{s.down}</text>
+					</g>
+				</Item>
+			);
+		})}
+	</svg>
+
+	<svg class="g7__svg op-task" viewBox={VIEW} role="group" aria-label="Луч идёт сверху вниз через три слоя А, Б и В. Угол между лучом и перпендикуляром больше всего в слое Б, меньше всего в слое А">
+		{layers.map((s) => <rect class={s.cls} x="0" y={s.y0} width="340" height={s.y1 - s.y0} />)}
+		{layers.slice(1).map((s) => <line class="op-edge" x1="0" y1={s.y0} x2="340" y2={s.y0} />)}
+		{path.slice(1, 3).map((p) => <path class="op-normal" d={seg(along(p, 0, 60), along(p, 180, 60))} />)}
+		{layers.map((s, i) => <TaskRay pts={[path[i], path[i + 1]]} slow={s.n > 1} />)}
+		<g data-when="0.hint">
+			<TaskAngle at={path[1]} from={0} to={-layers[0].a} r={36} text="35°" kind="other" />
+			<TaskAngle at={path[1]} from={180} to={180 - layers[1].a} r={30} text="59°" kind="other" />
+			<TaskAngle at={path[2]} from={180} to={180 - layers[2].a} r={36} text="40°" kind="other" />
+		</g>
+		{layers.map((s) => <Item id={s.id} name={`слой ${s.l}`} label={s.l} at={[-25, 5]} x={314} y={(s.y0 + s.y1) / 2} />)}
+		{layers.map((s) => <text class="rfr8-name" data-when="0.done" x="5" y={s.y1 - 7}>{s.name}</text>)}
+	</svg>
+
+	<svg class="g7__svg op-task" viewBox={VIEW} role="group" aria-label="Рыба под водой смотрит на стрекозу над водой. Луч от стрекозы на поверхности воды преломляется и попадает в глаз рыбы. Точка Б — там, где стрекоза, точка А выше неё, точка В ниже">
+		<rect class="op-water" x="0" y={surface} width="340" height={290 - surface} />
+		<line class="op-edge" x1="0" y1={surface} x2="340" y2={surface} />
+		<path class="rfr8-weed" d="M302 290Q292 262 304 240T300 204M318 290Q326 266 316 246" />
+		<g class="rfr8-fish" transform={`translate(${eye.x - 21.3} ${eye.y + 11}) rotate(-12) scale(2.1)`}><path d={FISH} /><circle cx="11" cy="-3" r="2" /></g>
+		<path class="op-virt" data-when="0.hint" d={seg(dfO, along(dfO, dfG, 62))} />
+		<path class="op-virt" data-when="0.done" d={seg(dfO, seen)} />
+		<TaskRay pts={[fly, dfO]} />
+		<TaskRay slow pts={[dfO, eye]} />
+		{[{ p: fly, when: undefined }, { p: seen, when: '0.done' }].map(({ p, when }) => (
+			<g class={`rfr8-fly${when ? ' rfr8-fly--seen' : ''}`} data-when={when} transform={`translate(${r1(p.x)} ${r1(p.y)}) scale(1.5)`}>
+				<path class="rfr8-wing" d="M-4 -2C-12 -20 -2 -26 0 -22C2 -16 0 -8 -2 -2ZM2 -2C4 -20 16 -24 16 -18C16 -12 8 -6 4 -2Z" />
+				<path class="rfr8-body" d="M-8 0H30" /><circle cx="-11" cy="0" r="4.5" />
+			</g>
+		))}
+		<Item id="high" name="точка А" label="А" at={[14, 25]} x={seen.x} y={+r1(seen.y)} />
+		<Item id="real" name="точка Б, стрекоза" label="Б" at={[14, 25]} x={fly.x} y={+r1(fly.y)} />
+		<Item id="low" name="точка В" label="В" x={fly.x} y={surface - 26} />
+		<circle class="op-dot" cx={r1(dfO.x)} cy={surface} r="3.5" />
+	</svg>
+</Itask>
+
+<style is:global>
+	.it .g7__svg.op-task text:not([class]) {
+		font-size: 15px;
+	}
+	.it .g7__svg.op-task .t-strong {
+		font-size: 15px;
+	}
+	.it .g7__svg .rfr8-name {
+		font-size: 16px;
+		fill: var(--g7-green);
+	}
+	.rfr8-sand {
+		fill: var(--g7-ground);
+	}
+	.rfr8-ground {
+		fill: color-mix(in oklab, var(--g7-steel) 40%, var(--g7-paper));
+	}
+	.rfr8-glass {
+		fill: color-mix(in srgb, var(--sl-color-gray-2) 22%, transparent);
+	}
+	.rfr8-air {
+		fill: transparent;
+	}
+	.rfr8-card {
+		fill: transparent;
+		stroke: var(--g7-faint);
+		stroke-width: 1.5;
+	}
+	.it-item[aria-pressed='true'] .rfr8-card {
+		stroke: var(--sl-color-accent);
+		stroke-width: 2.5;
+	}
+	.it-item.is-right .rfr8-card {
+		stroke: var(--g7-green);
+	}
+	.rfr8-right {
+		stroke: var(--g7-green);
+		stroke-width: 2.6;
+		stroke-dasharray: 6 5;
+	}
+	.rfr8-fish {
+		fill: color-mix(in oklab, var(--g7-steel) 75%, var(--g7-paper));
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+		stroke-linejoin: round;
+	}
+	.rfr8-fish circle {
+		fill: var(--g7-paper);
+		stroke: var(--g7-ink);
+		stroke-width: 0.8;
+	}
+	[data-state='done'] .rfr8-fish.is-lit,
+	[data-state='done'] .rfr8-flag.is-lit {
+		fill: var(--g7-gold);
+	}
+	.rfr8-flag {
+		fill: color-mix(in oklab, var(--g7-steel) 75%, var(--g7-paper));
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+		stroke-linejoin: round;
+	}
+	.rfr8-mast {
+		stroke: var(--g7-line);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.rfr8-bulb {
+		fill: var(--g7-gold);
+		stroke: var(--g7-ink);
+	}
+	.rfr8-weed {
+		fill: none;
+		stroke: color-mix(in oklab, var(--g7-green) 60%, var(--g7-paper));
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.rfr8-fly {
+		fill: var(--g7-ink);
+	}
+	.rfr8-body {
+		stroke: var(--g7-ink);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.rfr8-wing {
+		fill: color-mix(in srgb, var(--g7-ink) 35%, transparent);
+		stroke: var(--g7-ink);
+		stroke-width: 0.8;
+	}
+	.rfr8-fly--seen {
+		opacity: 0.55;
+	}
+</style>
