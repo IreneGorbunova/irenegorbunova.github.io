@@ -1,0 +1,225 @@
+---
+/**
+ * «Цвета тонких плёнок», the model: a soap film (n = 1,33, the same for every wavelength) standing in a wire frame in reflected
+ * light, black behind it. The thickness grows downward as a wedge, h(y) = 2h_М·y, h_М in the middle.
+ *   Reflected share of light: light.ts, filmR(1; 1,33; 1; h; λ), at most 0,077. One exposure: 0,077 is the full brightness, so the
+ *   film is drawn about 13 times brighter than it is. The graph shows R(λ) at М.
+ *   Bright at 2hn = (2k + 1)λ/2: h_М = 100, 299, 498, 697, 897 нм (530 нм); 122, 367, 611, 855 (650); 85, 254, 423, 592 (450);
+ *   dark at 2hn = kλ: 199, 398, 598, 797 (530); 244, 489, 733 (650); 169, 338, 508 (450).
+ *   White: 10 нм black, 100 white, 150 yellow, 200 purple, 250 blue, 300 light green, 400 magenta, 500 green, above 800 pale.
+ * «Пуск»: the film drains, h_М = 1000·e^(−t/τ) from 1000 to 10 нм in 20 с. The side view enlarges the thickness.
+ */
+import IsStyles from './IsStyles.astro';
+import LightButtons from './LightButtons.astro';
+---
+
+<IsStyles />
+<figure class="g7 g7--stack isv sfl fs2 fs2--wide not-content" data-isv-sfl>
+	<div class="g7__grid">
+		<div class="isv-pics is-two is-fs1" style="--one: 0.78fr">
+			<svg class="g7__svg isv-draw" style="--h: 250px; --hm: 236px; --ar: 2" role="img" aria-label="Мыльная плёнка в проволочной рамке спереди и сбоку: внизу она толще, на ней горизонтальные цветные полосы" data-film></svg>
+			<svg class="g7__svg isv-draw" style="--h: 250px; --hm: 200px; --ar: 2.3" role="img" aria-label="График: какую долю света каждой длины волны отражает плёнка в точке М" data-graph></svg>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider isv-full r-h"><span>Толщина плёнки в точке М</span><output data-o="h"></output><input type="range" min="10" max="1000" step="1" value="300" data-in="h" /></label>
+			<div class="g7__row isv-full">
+				<LightButtons start={0} />
+				<button type="button" class="g7__btn g7__btn--go sfl__go" data-go><span>Пуск</span></button>
+			</div>
+			<ul class="g7__read isv-full">
+				<li><span>Цвет плёнки в точке М</span><b class="sfl__sw" data-sw></b></li>
+				<li><span>2<i>hn</i></span><b data-o="way"></b></li>
+				<li class="is-warm"><span>2<i>hn</i> : <i>λ</i></span><b data-o="ratio"></b></li>
+				<li><span>Отражается</span><b data-o="r"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Плёнка в проволочной рамке: внизу она толще, вверху тоньше. Толщина увеличена, цвета сделаны ярче: плёнка отражает не больше 8&nbsp;% света.</figcaption>
+</figure>
+
+<style is:global>
+	.sfl .sfl__go {
+		min-width: 5.4rem;
+	}
+	.sfl .g7__read li .sfl__sw {
+		width: 5rem;
+		height: 1.35rem;
+		border-radius: 0.35rem;
+		border: 1px solid var(--sl-color-gray-3);
+	}
+	.sfl .g7__read li b.is-soft {
+		font-weight: 400;
+		color: var(--sl-color-gray-3);
+	}
+	.sfl .sfl__wire {
+		fill: none;
+		stroke: hsl(215, 14%, 68%);
+		stroke-width: 4;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.sfl .sfl__wedge {
+		fill: color-mix(in oklab, hsl(275, 80%, 78%) 60%, #05070c);
+		stroke: hsl(275, 80%, 82%);
+		stroke-width: 1.3;
+	}
+	.sfl .sfl__h {
+		fill: none;
+		stroke: hsl(275, 90%, 86%);
+		stroke-width: 1.8;
+	}
+	.sfl .sfl__level {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 1.2;
+		stroke-dasharray: 5 4;
+		opacity: 0.8;
+	}
+	.sfl .sfl__m {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 2.2;
+	}
+	.sfl .sfl__curve {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.2;
+	}
+	.sfl .g7__svg .sfl__halo {
+		fill: #fff;
+		paint-order: stroke fill;
+		stroke: #05070c;
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+</style>
+
+<script>
+	import { VIS, css, filmR, ink, lit, spectrumStops, times } from './light';
+	import { bracket, f1, fmt, lightButtons, loop, mk, poly, slider, stage, throttled, uid } from './ui';
+	const N = 1.33;
+	const [LO, HI, TIME] = [10, 1000, 20]; // нм, нм, с
+	const R = (h: number, nm: number) => filmR(1, N, 1, h, nm);
+	const FULL = R(530 / (4 * N), 530); // the greatest reflected share, 0,077
+	const STOPS = 170;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-sfl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let h = 300;
+		let running = false;
+		let drawFilm = () => {};
+		let drawGraph = () => {};
+		const color = (hh: number) => css(times(lit(light(), (nm) => R(hh, nm)), 1 / FULL));
+		const hIn = slider(root, 'h', () => {
+			h = Number(hIn.value);
+			go(false);
+			draw();
+		});
+		const light = lightButtons(root, () => draw());
+
+		const sf = q<SVGSVGElement>('[data-film]');
+		stage(sf, (W, H) => {
+			sf.replaceChildren();
+			mk(sf, 'rect', { class: 'isv-dark', width: W, height: H });
+			const [y0, y1] = [34, H - 16];
+			const side = 74; // room of the side view
+			const [x0, x1] = [18, Math.min(W - side - 26, 330)];
+			const xs = x1 + (W - x1) / 2 - 4; // the middle of the side view
+			const ym = (y0 + y1) / 2;
+			const id = uid('film');
+			const g = mk(mk(sf, 'defs'), 'linearGradient', { id, x1: 0, x2: 0, y1: 0, y2: 1 });
+			const stops = Array.from({ length: STOPS + 1 }, (_, i) => mk(g, 'stop', { offset: (i / STOPS).toFixed(4) }));
+			mk(sf, 'rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, fill: `url(#${id})` });
+			mk(sf, 'path', { class: 'sfl__wire', d: `M${f1((x0 + x1) / 2)} 4V${y0}M${x0} ${y0}H${x1}V${y1}H${x0}Z` });
+			mk(sf, 'text', { class: 't-white', x: x0, y: 21 }, 'спереди');
+			mk(sf, 'text', { class: 't-white', x: f1(xs), y: 21, 'text-anchor': 'middle' }, 'сбоку');
+			mk(sf, 'path', { class: 'sfl__level', d: `M${x0 + 4} ${ym}H${f1(xs + 34)}` });
+			mk(sf, 'circle', { class: 'sfl__m', cx: f1((x0 + x1) / 2), cy: ym, r: 7 });
+			mk(sf, 'text', { class: 'sfl__halo t-b', x: f1((x0 + x1) / 2 + 13), y: ym - 7 }, 'М');
+			const wedge = mk(sf, 'path', { class: 'sfl__wedge' });
+			const dim = mk(sf, 'path', { class: 'sfl__h' });
+			const lab = mk(sf, 'text', { class: 't-i t-b sfl__halo', y: ym - 8, 'text-anchor': 'middle', x: f1(xs) }, 'h');
+			drawFilm = () => {
+				stops.forEach((s, i) => s.setAttribute('stop-color', color((2 * h * i) / STOPS)));
+				const half = (0.5 * 24 * h) / HI; // px of half the thickness at М
+				wedge.setAttribute('d', `M${f1(xs - 0.6)} ${y0}h1.2L${f1(xs + 2 * half + 0.6)} ${y1}H${f1(xs - 2 * half - 0.6)}Z`);
+				dim.setAttribute('d', half > 3 ? bracket(xs - half, ym, xs + half, ym, 5) : `M${f1(xs - 16)} ${ym}h12M${f1(xs + 4)} ${ym}h12`);
+				lab.setAttribute('x', f1(xs + half + 12));
+			};
+			drawFilm();
+		}, 560);
+
+		const sg = q<SVGSVGElement>('[data-graph]');
+		stage(sg, (W, H) => {
+			sg.replaceChildren();
+			const [x0, x1, y0, y1] = [40, W - 12, 32, H - 30];
+			const X = (nm: number) => x0 + ((nm - VIS[0]) / (VIS[1] - VIS[0])) * (x1 - x0);
+			const Y = (r: number) => y1 - (r / 0.08) * (y1 - y0);
+			mk(sg, 'text', { x: 8, y: 16 }, 'Сколько света отражает точка М');
+			for (let p = 0; p <= 8; p += 2) {
+				mk(sg, 'path', { d: `M${x0} ${f1(Y(p / 100))}H${x1}`, stroke: 'var(--sl-color-gray-5)' });
+				mk(sg, 'text', { class: 't-small', x: x0 - 5, y: f1(Y(p / 100) + 4), 'text-anchor': 'end' }, p === 8 ? '8 %' : String(p));
+			}
+			for (let nm = 400; nm <= 700; nm += 100) mk(sg, 'text', { class: 't-small', x: f1(X(nm)), y: H - 12, 'text-anchor': 'middle' }, nm === 700 ? '700 нм' : String(nm));
+			const id = uid('spec');
+			const g = mk(mk(sg, 'defs'), 'linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: x0, x2: x1, y1: 0, y2: 0 });
+			for (const s of spectrumStops()) mk(g, 'stop', { offset: s.at.toFixed(3), 'stop-color': s.color });
+			const area = mk(sg, 'path', { fill: `url(#${id})` });
+			const curve = mk(sg, 'path', { class: 'sfl__curve' });
+			const one = mk(sg, 'path', { 'stroke-width': 2.4, fill: 'none' });
+			const dot = mk(sg, 'circle', { r: 5.5, stroke: 'var(--g7-paper)', 'stroke-width': 1.5 });
+			drawGraph = () => {
+				const nm = light();
+				const d = poly(Array.from({ length: 153 }, (_, i): [number, number] => [X(380 + 2.5 * i), Y(R(h, 380 + 2.5 * i))]));
+				curve.setAttribute('d', d);
+				area.setAttribute('d', `${d}V${y1}H${x0}Z`);
+				area.setAttribute('opacity', nm ? '0.28' : '0.92');
+				one.setAttribute('d', nm ? `M${f1(X(nm))} ${y0 - 8}V${y1}` : '');
+				one.style.stroke = ink(nm);
+				dot.style.display = nm ? '' : 'none';
+				dot.setAttribute('cx', f1(X(nm || 400)));
+				dot.setAttribute('cy', f1(Y(R(h, nm || 400))));
+				dot.style.fill = ink(nm);
+			};
+			drawGraph();
+		}, 560);
+
+		const draw = () => {
+			const nm = light();
+			const put = (k: string, s: string, soft = false) => {
+				const e = q(`[data-o="${k}"]`);
+				e.innerHTML = s;
+				e.classList.toggle('is-soft', soft);
+			};
+			hIn.value = String(Math.round(h));
+			put('h', `<i>h</i> = ${Math.round(h)} нм`);
+			put('way', `${Math.round(2 * h * N)} нм`);
+			put('ratio', nm ? fmt((2 * h * N) / nm, 2) : 'выберите один цвет', !nm);
+			put('r', nm ? `${fmt(100 * R(h, nm), 1)} %` : 'выберите один цвет', !nm);
+			q<HTMLElement>('[data-sw]').style.background = color(h);
+			drawFilm();
+			drawGraph();
+		};
+		const btn = q('[data-go] span');
+		const go = (on: boolean) => {
+			running = on;
+			btn.textContent = on ? 'Пауза' : 'Пуск';
+			if (on) wake();
+		};
+		const wake = loop(
+			root,
+			throttled(30, (dt) => {
+				h *= Math.exp((-dt * Math.log(HI / LO)) / TIME);
+				if (h <= LO) {
+					h = LO;
+					go(false);
+				}
+				draw();
+			}, () => running),
+		);
+		q('[data-go]').addEventListener('click', () => {
+			if (!running && h <= LO + 0.5) h = HI;
+			go(!running);
+		});
+		draw();
+	}
+</script>

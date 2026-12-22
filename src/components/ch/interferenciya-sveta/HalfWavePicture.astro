@@ -1,0 +1,103 @@
+---
+/**
+ * «Цвета тонких плёнок»: half a wave is lost only at a denser medium. Two panels for the two surfaces of a soap film (n = 1,33),
+ * light as one short crest of the field E drawn over the ray; the upper row is the time before the meeting with the boundary, the
+ * lower row the time after it.
+ *   «Из воздуха в плёнку»: the reflected crest comes back as a trough; «Из плёнки в воздух»: it stays a crest; the light that has
+ *   passed is never turned over.
+ * In the film the pulse is 1,33 times shorter and slower. The amplitudes that pass are true (0,86 and 1,14 of the incoming one,
+ * 2n₁/(n₁ + n₂)); the reflected one, truly 0,14 (waves.ts: edgeAmplitude; 0,14² = 2 % of the light), is drawn 4 times larger.
+ */
+import IsStyles from './IsStyles.astro';
+const panels = [
+	{ k: 'in', title: 'Из воздуха в плёнку', left: 'воздух', right: 'плёнка', back: 'перевёрнута' },
+	{ k: 'out', title: 'Из плёнки в воздух', left: 'плёнка', right: 'воздух', back: 'не перевёрнута' },
+];
+---
+
+<IsStyles />
+<figure class="g7 g7--pic isv hwp not-content" style="--h: 206px; --hm: 200px" data-isv-hwp>
+	<div class="isv-pics is-two">
+		{panels.map((p) => <svg class="g7__svg isv-draw" role="img" aria-label={`${p.title}: отражённая волна ${p.back}, прошедшая не перевёрнута`} data-kind={p.k} data-words={JSON.stringify(p)}></svg>)}
+	</div>
+	<figcaption class="g7__caption">Отражение от верхней и от нижней поверхности мыльной плёнки. Отражённая волна на рисунке усилена: на самом деле отражается около 2&nbsp;% света.</figcaption>
+</figure>
+
+<style is:global>
+	.hwp .hwp__ghost {
+		opacity: 0.35;
+	}
+</style>
+
+<script>
+	import { ink } from './light';
+	import { along, f1, loop, midHead, mk, stage } from './ui';
+	import { edgeAmplitude } from './waves';
+	const N = 1.33;
+	const [A, SHOWN] = [27, 4]; // px of the incoming amplitude; how much the reflected one is enlarged
+	const [V, WIDE] = [62, 13]; // px per s and px of the pulse in air
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-hwp]')) {
+		const draws: ((t: number) => void)[] = [];
+		root.querySelectorAll<SVGSVGElement>('.isv-draw').forEach((svg, i) => {
+			const word = JSON.parse(svg.dataset.words!) as Record<'k' | 'title' | 'left' | 'right' | 'back', string>;
+			const into = word.k === 'in';
+			const [n1, n2] = into ? [1, N] : [N, 1];
+			const c = ink(530);
+			stage(svg, (W, H) => {
+				svg.replaceChildren();
+				const xb = W * 0.56;
+				const X0 = 50; // the rows begin after their names
+				const [r1, r2] = [86, 146]; // the two rows
+				mk(svg, 'rect', { class: 'isv-water', x: into ? xb : 0, y: 26, width: into ? W - xb : xb, height: H - 26 });
+				mk(svg, 'path', { class: 'isv-edge', d: `M${f1(xb)} 26V${H}` });
+				const t = (s: string, x: number, y: number, cls = '', a = 'middle') => mk(svg, 'text', { class: cls, x: f1(x), y, 'text-anchor': a }, s);
+				t(word.title, W / 2, 17, 't-b');
+				t(word.left, xb - 8, 44, 't-small', 'end');
+				t(word.right, xb + 8, 44, 't-small', 'start');
+				t('до', 8, r1 + 4, 't-small', 'start');
+				t('после', 8, r2 + 4, 't-small', 'start');
+				mk(svg, 'path', { class: 'ln', d: `M${X0} ${r1}H${f1(xb)}M${X0} ${r2}H${W - 8}` });
+				const wave = (cls = '') => {
+					const p = mk(svg, 'path', { class: `isv-wave ${cls}` });
+					p.style.stroke = c;
+					return p;
+				};
+				const [ghost, fall, back, pass] = [wave('hwp__ghost'), wave(), wave(), wave()];
+				const heads = [0, 1, 2].map(() => mk(svg, 'path', { fill: c }));
+				t(word.back, xb / 2 + 4, H - 10, 't-b t-d');
+				t('не перевёрнута', (xb + W) / 2, H - 10, 't-b');
+				/** A pulse with the height a and the half-width w about x0 on the row y between x1 and x2. */
+				const pulse = (x1: number, x2: number, y: number, x0: number, a: number, w: number) => along(x1, y, x2, y, (s) => a * Math.exp(-(((x1 + s - x0) / w) ** 2)));
+				const reflected = (into ? -1 : 1) * edgeAmplitude(n1, n2) * SHOWN;
+				const [v1, v2, w1, w2] = [V / n1, V / n2, WIDE / n1, WIDE / n2];
+				const x0 = X0 + 16;
+				const hit = (xb - x0) / v1;
+				const span = hit + (xb - X0) / v1 + 0.8; // s, then the panel begins anew
+				const g0 = pulse(X0, xb, r1, xb - 52, A, w1);
+				draws[i] = (time) => {
+					const tt = time % span;
+					const now = tt - hit;
+					const xf = x0 + v1 * tt;
+					fall.setAttribute('d', now < 0.35 ? pulse(X0, xb, r1, xf, A, w1) : '');
+					ghost.setAttribute('d', now < 0.35 ? '' : g0);
+					const on = now > -0.35;
+					const xr = xb - v1 * now;
+					const xp = xb + v2 * now;
+					back.setAttribute('d', on ? pulse(X0, xb, r2, xr, A * reflected * Math.min(1, Math.max(0, (xr - X0 - 6) / 22)), w1) : '');
+					pass.setAttribute('d', on ? pulse(xb, W - 8, r2, xp, ((A * 2 * n1) / (n1 + n2)) * Math.min(1, Math.max(0, (W - 8 - xp) / 22)), w2) : '');
+					const ha = (p: Element, x1: number, x2: number, y: number, show: boolean) => p.setAttribute('d', show ? midHead(x1, y, x2, y, 0.5, 9) : '');
+					ha(heads[0], Math.min(xf, xb - 52) + w1 + 4, Math.min(xf, xb - 52) + w1 + 22, r1 - 12, true);
+					ha(heads[1], xr - w1 - 4, xr - w1 - 22, r2 + (into ? 12 : -12), now > 0.5 && xr > X0 + 46);
+					ha(heads[2], xp + w2 + 4, xp + w2 + 22, r2 - 12, now > 0.4 && xp < W - 34);
+				};
+			});
+		});
+		let t = 3.7;
+		loop(root, (dt) => {
+			t += dt;
+			for (const d of draws) d(t);
+			return true;
+		});
+		for (const d of draws) d(t);
+	}
+</script>

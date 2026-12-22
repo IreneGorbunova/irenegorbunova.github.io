@@ -1,0 +1,117 @@
+---
+/**
+ * «Проверка поверхностей»: a flawless glass plate lies on the tested one, a sliver of paper at the right edge makes an air wedge;
+ * below, the view from above in reflected red light of 600 нм. The gap grows from 0 to 8·λ/2 = 2400 нм, so dark fringes stand every
+ * eighth of the width (waves.ts: gapLight). «С ямкой»: in the middle a round hollow 300 нм = λ/2 deep (a Gaussian): the gap there
+ * is larger, the fringes bend toward the thin edge, at the deepest place by exactly one fringe.
+ * In the side view the gap is enlarged tens of thousands of times.
+ */
+import IsStyles from './IsStyles.astro';
+const panels = [
+	{ k: 'flat', title: 'Ровная поверхность', say: 'Полосы прямые' },
+	{ k: 'pit', title: 'С ямкой', say: 'Сдвиг на одну полосу: 0,3\u00a0мкм' },
+];
+---
+
+<IsStyles />
+<figure class="g7 g7--pic isv fltn not-content" style="--h: 104px; --hm: 104px" data-isv-fltn>
+	<div class="isv-pics is-two">
+		{panels.map((p) => (
+			<div class="fltn__one" data-kind={p.k}>
+				<svg class="g7__svg isv-draw" role="img" aria-label={`${p.title}: эталонная пластинка лежит на проверяемой, справа между ними полоска бумаги`}></svg>
+				<div class="fltn__top"><canvas></canvas><svg class="g7__svg" viewBox="0 0 300 150" role="img" aria-label={p.k === 'flat' ? 'Вид сверху: прямые тёмные полосы на равных расстояниях' : 'Вид сверху: над ямкой полосы изгибаются на одну полосу к тонкому краю клина'}>{p.k === 'pit' && <g><path class="fltn__ref" d="M187.5 6V144"></path><path class="fltn__shift" d="M187.5 75H158"></path><path class="fltn__head" d="M151 75l11 -5v10Z"></path></g>}</svg></div>
+				<p class="isv-say">{p.say}</p>
+			</div>
+		))}
+	</div>
+	<figcaption class="g7__caption">Воздушный клин между эталонной пластинкой и проверяемой, длина волны света <i>λ</i> = 0,6&nbsp;мкм. Одна полоса сдвига — это <i>λ</i>/2, то есть 0,3&nbsp;мкм. Зазор сильно увеличен.</figcaption>
+</figure>
+
+<style is:global>
+	.fltn .fltn__one {
+		display: grid;
+		gap: 0.4rem;
+	}
+	.fltn .fltn__top {
+		position: relative;
+		aspect-ratio: 2;
+		border-radius: 0.6rem;
+		overflow: hidden;
+		background: #05070c;
+	}
+	.fltn .fltn__top > * {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		background: none;
+	}
+	.fltn .fltn__ref {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 1.6;
+		stroke-dasharray: 5 4;
+	}
+	.fltn .fltn__shift {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 3;
+	}
+	.fltn .fltn__head {
+		fill: #fff;
+	}
+	.fltn .fltn__paper {
+		fill: hsl(45, 60%, 82%);
+		stroke: var(--sl-color-gray-3);
+	}
+	.fltn .fltn__ideal {
+		fill: color-mix(in oklab, var(--ig-vx) 34%, var(--g7-paper));
+	}
+</style>
+
+<script>
+	import { bytes, ofWave, times } from './light';
+	import { f1, mk, onSize, sharpen, stage } from './ui';
+	import { gapLight } from './waves';
+	const NM = 600;
+	const N = 8; // half waves of the gap at the right edge
+	const SIGMA = 0.12; // the hollow, a share of the width
+	/** The gap, нм, at x, y in widths of the plate from its left edge and from the middle row. */
+	const gap = (x: number, y: number, pit: boolean) => (NM / 2) * (N * x + (pit ? Math.exp(-((x - 0.5) ** 2 + y * y) / (2 * SIGMA ** 2)) : 0));
+	for (const one of document.querySelectorAll<HTMLElement>('[data-isv-fltn] .fltn__one')) {
+		const pit = one.dataset.kind === 'pit';
+		const svg = one.querySelector<SVGSVGElement>('.isv-draw')!;
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const yb = H - 24; // the tested surface
+			const k = 44 / (N * (NM / 2)); // px per нм
+			const row = (f: (x: number) => number) => Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${f1((W * i) / 60)} ${f1(f(i / 60))}`).join('');
+			// the hollow lies in the lower plate, the upper one is straight
+			const low = row((x) => yb + k * (gap(x, 0, pit) - gap(x, 0, false)));
+			mk(svg, 'path', { class: 'isv-glass', d: `${low}V${H}H0Z` });
+			mk(svg, 'path', { class: 'isv-edge', d: low });
+			const top = (x: number) => yb - 1.5 - k * gap(x, 0, false);
+			mk(svg, 'path', { class: 'fltn__ideal', d: `M0 ${f1(top(0))}L${W} ${f1(top(1))}V${f1(top(1) - 20)}L0 ${f1(top(0) - 20)}Z` });
+			mk(svg, 'path', { class: 'isv-edge', d: `M0 ${f1(top(0))}L${W} ${f1(top(1))}M0 ${f1(top(0) - 20)}L${W} ${f1(top(1) - 20)}` });
+			mk(svg, 'rect', { class: 'fltn__paper', x: W - 13, y: f1(top(1) + 1), width: 9, height: f1(yb - top(1) - 1) });
+			mk(svg, 'text', { class: 't-b', x: 8, y: 17 }, pit ? 'С ямкой' : 'Ровная поверхность');
+			mk(svg, 'text', { class: 't-small', x: W - 18, y: yb - 5, 'text-anchor': 'end' }, 'бумага');
+			mk(svg, 'text', { class: 't-small', x: 8, y: H - 7 }, 'проверяемая');
+			mk(svg, 'text', { class: 't-small', x: 8, y: f1(top(0.08) - 28) }, 'эталонная');
+		});
+		const canvas = one.querySelector('canvas')!;
+		onSize(canvas, () => {
+			if (!sharpen(canvas)) return;
+			const [w, h] = [canvas.width, canvas.height];
+			const ctx = canvas.getContext('2d')!;
+			const img = ctx.createImageData(w, h);
+			const table = Array.from({ length: 256 }, (_, i) => bytes(times(ofWave(NM), i / 255)));
+			for (let y = 0, i = 0; y < h; y++)
+				for (let x = 0; x < w; x++, i += 4) {
+					const c = table[Math.round(255 * gapLight(gap((x + 0.5) / w, (y + 0.5 - h / 2) / w, pit), NM))];
+					img.data.set([c[0], c[1], c[2], 255], i);
+				}
+			ctx.putImageData(img, 0, 0);
+		});
+	}
+</script>

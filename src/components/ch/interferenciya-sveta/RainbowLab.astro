@@ -1,0 +1,241 @@
+---
+/**
+ * «Радуга», the model: a round drop of water in section and the graph φ(b). A horizontal ray enters at the height b (share of the
+ * radius), is refracted, reflected at the back and refracted again (waves.ts: dropRay); every angle of the drawing is true, n(λ) of
+ * water from light.ts. Greatest φ: red 700 нм 42,4° at b = 0,86; green 530 нм 41,7°; violet 400 нм 40,5°.
+ * Red: b = 0,30 → α 17,5°, γ 13,0°, φ 17,2°; 0,50 → 28,3°; 0,70 → 38,1°; 0,95 → 38,6°.
+ * «Пучок лучей»: 33 rays, b = 0,02 … 0,98 with step 0,03, at equal distances as sunlight comes; the points on the graph are the
+ * same rays; the ray of the slider is drawn bright among them. The parts of the light that leave the drop at the entry and at the back are short stubs without a scale.
+ */
+import IsStyles from './IsStyles.astro';
+import LightButtons from './LightButtons.astro';
+const ENDS = [
+	{ name: 'Красный', nm: 700 },
+	{ name: 'Зелёный', nm: 530 },
+	{ name: 'Фиолетовый', nm: 400 },
+];
+---
+
+<IsStyles />
+<figure class="g7 g7--stack isv rbl fs2 fs2--wide not-content" data-isv-rbl>
+	<div class="g7__grid">
+		<div class="isv-pics is-two is-fs1" style="--one: 1.35fr">
+			<svg class="g7__svg isv-draw" style="--h: 300px; --hm: 316px; --ar: 1.55" role="img" aria-label="Капля в разрезе: луч входит, преломляется, отражается от задней стенки и выходит вниз и назад, к Солнцу" data-drop></svg>
+			<svg class="g7__svg isv-draw" style="--h: 300px; --hm: 220px; --ar: 2.9" role="img" aria-label="График: угол φ между вышедшим лучом и направлением к Солнцу в зависимости от места входа луча; у каждого цвета есть наибольший угол" data-graph></svg>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider isv-full"><span>Где луч входит в каплю</span><output data-o="b"></output><input type="range" min="0" max="0.98" step="0.01" value="0.3" data-in="b" /><span class="rbl__ends"><span>середина</span><span>край</span></span></label>
+			<LightButtons start={700} of={ENDS} />
+			<div class="g7__seg" role="group" aria-label="Сколько лучей показано" data-mode>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="one">Один луч</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="many">Пучок лучей</button>
+			</div>
+			<ul class="g7__read isv-full">
+				<li><span>Угол падения <i>α</i></span><b data-o="alpha"></b></li>
+				<li><span>Угол преломления <i>γ</i></span><b data-o="gamma"></b></li>
+				<li class="is-warm"><span>Угол <i>φ</i></span><b data-o="phi"></b></li>
+				<li><span>Наибольший угол для этого цвета</span><b data-o="max"></b></li>
+			</ul>
+			<ul class="g7__lines isv-full"><li data-o="calc"></li></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Капля в разрезе. Луч Солнца преломляется, отражается от задней стенки и снова преломляется. Угол <i>φ</i> — между вышедшим лучом и направлением назад, к Солнцу. Слабые лучи показаны короткими штрихами: часть света уходит.</figcaption>
+</figure>
+
+<style is:global>
+	.rbl .rbl__ends {
+		grid-column: 1 / -1;
+		display: flex;
+		justify-content: space-between;
+		font-size: var(--sl-text-xs);
+	}
+	.rbl .g7__seg {
+		justify-self: start;
+	}
+	.rbl .rbl__drop {
+		fill: var(--isv-water);
+		stroke: var(--isv-edge);
+		stroke-width: 1.6;
+	}
+	.rbl .rbl__many path {
+		fill: none;
+		stroke-width: 1.3;
+		opacity: 0.45;
+	}
+	.rbl .rbl__under {
+		fill: none;
+		stroke: var(--g7-paper);
+		stroke-width: 6;
+		stroke-linejoin: round;
+	}
+	.rbl .rbl__weak {
+		fill: none;
+		stroke-width: 1.4;
+		opacity: 0.6;
+		stroke-dasharray: 5 3;
+	}
+	.rbl .rbl__c {
+		fill: none;
+		stroke-width: 1.3;
+	}
+	.rbl .rbl__c.is-on {
+		stroke-width: 3;
+	}
+	.rbl .rbl__dot {
+		stroke: var(--g7-paper);
+		stroke-width: 1.4;
+	}
+	.rbl .rbl__grid {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+</style>
+
+<script>
+	import { index, ink } from './light';
+	import { arc, f1, fmt, lightButtons, midHead, mk, placeLabel, poly, press, slider, stage } from './ui';
+	import { RAD, dropRay, maxDropRay } from './waves';
+	const COLORS = [700, 530, 400];
+	const MANY = Array.from({ length: 33 }, (_, i) => 0.02 + 0.03 * i);
+	const TOP = 45; // degrees at the top of the graph
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-rbl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let many = false;
+		let drawDrop = () => {};
+		let drawGraph = () => {};
+		const bIn = slider(root, 'b', () => draw());
+		const light = lightButtons(root, () => draw());
+		q('[data-mode]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLElement>('button');
+			if (!b) return;
+			press(q('[data-mode]'), b.dataset.v!);
+			many = b.dataset.v === 'many';
+			draw();
+		});
+		const now = () => ({ b: Number(bIn.value), nm: light(), n: index('water', light()) });
+
+		const sv = q<SVGSVGElement>('[data-drop]');
+		stage(sv, (W, H) => {
+			const R = Math.min(W * 0.25, 92);
+			const [cx, cy] = [W - R - 34, R + 28];
+			const P = (a: number, r = R): [number, number] => [cx + r * Math.cos(a), cy - r * Math.sin(a)];
+			drawDrop = () => {
+				const { b, nm, n } = now();
+				sv.replaceChildren();
+				mk(sv, 'circle', { class: 'rbl__drop', cx, cy, r: R });
+				const ink1 = ink(nm);
+				/** The way of one ray: from the left edge to the lower or the left edge of the drawing. */
+				const way = (bb: number) => {
+					const r = dropRay(bb, n);
+					const [a, c, e] = [P(r.entry), P(r.back), P(r.exit)];
+					const far = Math.min((e[0] + 4) / Math.cos(r.phi), (H - e[1] + 4) / Math.max(1e-6, Math.sin(r.phi)));
+					const o: [number, number] = [e[0] - far * Math.cos(r.phi), e[1] + far * Math.sin(r.phi)];
+					return { r, a, c, e, o };
+				};
+				const sun = mk(sv, 'text', { class: 't-small' }, 'от Солнца');
+				if (many) {
+					const g = mk(sv, 'g', { class: 'rbl__many' });
+					for (const bb of MANY) {
+						const { a, c, e, o } = way(bb);
+						mk(g, 'path', { d: poly([[-4, a[1]], a, c, e, o]) }).style.stroke = ink1;
+					}
+					sun.setAttribute('x', '8');
+					sun.setAttribute('y', f1(cy - R - 7));
+					const { a, c, e, o } = way(b);
+					const d = poly([[-4, a[1]], a, c, e, o]);
+					mk(sv, 'path', { class: 'rbl__under', d });
+					mk(sv, 'path', { class: 'isv-ray', d }).style.stroke = ink1;
+					return;
+				}
+				const { r, a, c, e, o } = way(b);
+				const phi = r.phi;
+				// normals at the entry and the direction back to the Sun at the exit
+				const [n1, n2] = [P(r.entry, R + 44), P(r.entry, R * 0.35)];
+				mk(sv, 'path', { class: 'ln-dash', d: poly([n1, n2]) });
+				mk(sv, 'path', { class: 'ln-dash', d: `M${f1(e[0])} ${f1(e[1])}H8` });
+				// weak side rays: reflected at the entry (turned from the Sun by 180° − 2α), let out at the back
+				const stub = (from: [number, number], ang: number) => {
+					mk(sv, 'path', { class: 'rbl__weak', d: `M${f1(from[0])} ${f1(from[1])}l${f1(34 * Math.cos(ang))} ${f1(-34 * Math.sin(ang))}` }).style.stroke = ink1;
+				};
+				stub(a, Math.PI - 2 * r.alpha);
+				stub(c, r.back + r.alpha);
+				const ray = mk(sv, 'path', { class: 'isv-ray', d: poly([[-4, a[1]], a, c, e, o]) });
+				ray.style.stroke = ink1;
+				const heads = mk(sv, 'path', { d: [midHead(0, a[1], ...a, 0.45, 10), midHead(...a, ...c, 0.5, 10), midHead(...c, ...e, 0.55, 10), midHead(...e, ...o, 0.62, 10)].join('') });
+				heads.style.fill = ink1;
+				// the angles
+				const ra = 30;
+				const segs: [number, number, number, number][] = [[0, a[1], ...a], [...a, ...c], [...c, ...e], [...e, ...o], [...n1, ...n2], [e[0], e[1], 8, e[1]]];
+				const boxes = [{ x: 0, y: a[1] - 22, w: 70, h: 20 }];
+				if (e[1] - a[1] >= 34) {
+					const back = mk(sv, 'text', { class: 't-small t-plate', x: 8, y: f1(e[1] - 6) }, 'назад, к Солнцу');
+					boxes.push({ x: 8, y: e[1] - 20, w: back.getComputedTextLength(), h: 18 });
+				}
+				const frame = { x: 2, y: 2, w: W - 4, h: H - 4 };
+				const label = (s: string, cls: string, x: number, y: number, mid: number, d: number) => {
+					const t = mk(sv, 'text', { class: `t-i t-b t-plate ${cls}` }, s);
+					const at = (dd: number, m = mid): [number, number] => [x + dd * Math.cos(m), y + dd * Math.sin(m)];
+					boxes.push(placeLabel(t, [at(d), at(d + 10), at(d + 20), at(d, mid + 0.35), at(d, mid - 0.35), at(d + 34)], frame, boxes, segs));
+				};
+				const out = -r.entry; // the outward normal as a screen angle
+				if (r.alpha > 5 * RAD) {
+					mk(sv, 'path', { class: 'isv-dim', d: arc(...a, ra, -Math.PI, out) });
+					mk(sv, 'path', { class: 'isv-dim', d: arc(...a, ra, out + Math.PI, out + Math.PI - r.gamma) });
+					label('α', '', ...a, (out - Math.PI) / 2, 41);
+					label('γ', '', ...a, out + Math.PI - r.gamma / 2, 43);
+				}
+				if (phi > 3 * RAD) {
+					mk(sv, 'path', { class: 'isv-dim is-d', d: arc(...e, 58, Math.PI, Math.PI - phi) });
+					label('φ', 't-d', ...e, Math.PI - phi / 2, 72);
+				}
+				sun.setAttribute('x', '8');
+				sun.setAttribute('y', f1(a[1] - 8));
+			};
+			drawDrop();
+		}, 560);
+
+		const sg = q<SVGSVGElement>('[data-graph]');
+		stage(sg, (W, H) => {
+			const [x0, x1, y0, y1] = [34, W - 12, 26, H - 40];
+			const X = (b: number) => x0 + b * (x1 - x0);
+			const Y = (deg: number) => y1 - (deg / TOP) * (y1 - y0);
+			drawGraph = () => {
+				const { b, nm, n } = now();
+				sg.replaceChildren();
+				for (let d = 0; d <= 40; d += 10) {
+					mk(sg, 'path', { class: 'rbl__grid', d: `M${x0} ${f1(Y(d))}H${f1(x1)}` });
+					mk(sg, 'text', { class: 't-small', x: x0 - 5, y: f1(Y(d) + 4), 'text-anchor': 'end' }, `${d}°`);
+				}
+				mk(sg, 'text', { class: 't-i t-b t-d', x: x0 + 4, y: 16 }, 'φ');
+				mk(sg, 'text', { class: 't-small', x: x0, y: H - 22 }, 'середина');
+				mk(sg, 'text', { class: 't-small', x: x1, y: H - 22, 'text-anchor': 'end' }, 'край');
+				mk(sg, 'text', { x: (x0 + x1) / 2, y: H - 7, 'text-anchor': 'middle' }, 'место входа луча');
+				const curve = (l: number) => poly(Array.from({ length: 101 }, (_, i): [number, number] => [X(i / 100), Y(dropRay(i / 100, index('water', l)).phi / RAD)]));
+				for (const l of [...COLORS.filter((v) => v !== nm), nm]) mk(sg, 'path', { class: `rbl__c${l === nm ? ' is-on' : ''}`, d: curve(l) }).style.stroke = ink(l);
+				const m = maxDropRay(n);
+				const ym = Y(m.phi / RAD);
+				mk(sg, 'path', { class: 'ln-dash', d: `M${x0} ${f1(ym)}H${f1(X(m.b))}` });
+				mk(sg, 'text', { class: 't-b t-d', x: x0 + 20, y: 16 }, `наибольший ${fmt(m.phi / RAD, 1)}°`);
+				for (const bb of many ? [...MANY, b] : [b]) mk(sg, 'circle', { class: 'rbl__dot', r: bb === b ? 6 : 3.4, cx: f1(X(bb)), cy: f1(Y(dropRay(bb, n).phi / RAD)) }).style.fill = ink(nm);
+			};
+			drawGraph();
+		}, 560);
+
+		const draw = () => {
+			const { b, n } = now();
+			const r = dropRay(b, n);
+			const deg = (v: number, k: number) => fmt(v / RAD, k);
+			const out = (k: string, s: string) => (q(`[data-o="${k}"]`).innerHTML = s);
+			out('b', `${fmt(b, 2)} радиуса`);
+			out('alpha', `${deg(r.alpha, 1)}°`);
+			out('gamma', `${deg(r.gamma, 1)}°`);
+			out('phi', `${deg(r.phi, 1)}°`);
+			out('max', `${deg(maxDropRay(n).phi, 1)}°`);
+			out('calc', `<i>φ</i> = 4<i>γ</i> − 2<i>α</i> = 4 · ${deg(r.gamma, 2)}° − 2 · ${deg(r.alpha, 2)}° = ${deg(r.phi, 1)}°`);
+			drawDrop();
+			drawGraph();
+		};
+		draw();
+	}
+</script>

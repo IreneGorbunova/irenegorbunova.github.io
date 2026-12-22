@@ -1,0 +1,157 @@
+---
+/**
+ * «Интерференция света»: why two lamps give no fringes and one divided light does. Two figures of one size and layout:
+ *   kind="lamps": two bulbs; each sends wave trains of its own, every train starts with a random phase, the trains of the two do
+ *     not fit in time, so the phase difference at М jumps with every new train;
+ *   kind="split": one bulb and a plate with two holes; every train leaves both holes at once, the phase difference stays.
+ * One wavelength, 530 нм. The field along a ray is that of waves.ts (train: 6,5 waves long, a new one every 8 waves). In a real
+ * train there are millions of waves: 10⁻⁸ с · 3·10⁸ м/с = 3 м, 3 м : 530 нм = 5,7 million. 2,2 waves per second on the picture.
+ * The strip is the screen from the front on the same axis: for `split` cos²(πδ/λ) with δ, the path difference in the drawing;
+ * for `lamps` the mean of all phases, even light. The dial shows the phase difference at М; М stands where δ = λ/6.
+ */
+import IsStyles from './IsStyles.astro';
+interface Props {
+	kind: 'lamps' | 'split';
+}
+const { kind } = Astro.props;
+const lamps = kind === 'lamps';
+---
+
+<IsStyles />
+<figure class="g7 g7--pic isv wtr not-content" style="--h: 210px; --hm: 200px" data-isv-wtr={kind}>
+	<svg class="g7__svg isv-draw" role="img" aria-label={lamps ? 'Две лампы посылают цуги волн с разными начальными фазами. Разность фаз в точке М скачет, экран освещён равномерно' : 'Свет одной лампы проходит через два отверстия. Разность фаз в точке М постоянна, на экране видны полосы'}></svg>
+	<p class="isv-say wtr__say">{lamps ? 'Разность фаз всё время скачет — полос нет' : 'Разность фаз постоянна — полосы стоят на месте'}</p>
+	<figcaption class="g7__caption">{lamps ? 'Две лампы. Каждый цуг начинается со случайной фазы.' : 'Одна лампа, свет которой разделили на две части. Обе волны повторяют все скачки фазы одновременно.'} Движение сильно замедлено, цуги укорочены: в настоящем цуге миллионы волн.</figcaption>
+</figure>
+
+<style is:global>
+	.wtr .wtr__say {
+		margin-top: 0.6rem;
+	}
+	.wtr .wtr__guide {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+	.wtr .wtr__bulb {
+		fill: hsl(48, 95%, 72%);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.wtr .wtr__base {
+		fill: var(--sl-color-gray-3);
+	}
+	.wtr .wtr__dial {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.4;
+	}
+	.wtr .wtr__sector {
+		fill: color-mix(in oklab, var(--isv-d) 45%, transparent);
+	}
+	.wtr .wtr__ref {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.wtr .wtr__hand {
+		stroke: var(--isv-d);
+		stroke-width: 2.8;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { css, ink, ofWave, times } from './light';
+	import { along, f1, loop, mk, stage, uid } from './ui';
+	import { TAU, train } from './waves';
+	const NM = 530;
+	const SPEED = 2.2; // waves per second
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-wtr]')) {
+		const lamps = root.dataset.isvWtr === 'lamps';
+		const svg = root.querySelector<SVGSVGElement>('.isv-draw')!;
+		let t = 40;
+		let turn = 0; // the angle on the dial, follows the phase difference quickly
+		let draw = () => {};
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const small = W < 480;
+			const lam = small ? 12 : 18; // px
+			const amp = small ? 6 : 8;
+			const [xs, xe, mid, half] = [small ? 66 : 92, W - (small ? 118 : 150), H / 2, small ? 28 : 32];
+			const src = [mid - half, mid + half];
+			/** Path difference of the two rays at the height y, in waves. */
+			const delta = (y: number) => (Math.hypot(xe - xs, y - src[0]) - Math.hypot(xe - xs, y - src[1])) / lam;
+			// М: a little above the middle, where δ = −1/6
+			let yM = mid;
+			while (delta(yM) > -1 / 6) yM -= 0.25;
+			const d = src.map((y) => Math.hypot(xe - xs, yM - y));
+			const before = lamps ? 0 : Math.hypot(xs - 26, half);
+			for (const y of src) mk(svg, 'path', { class: 'wtr__guide', d: `${lamps ? '' : `M26 ${f1(mid)}L${xs} ${f1(y)}`}M${xs} ${f1(y)}L${xe} ${f1(yM)}` });
+			const paths = src.map(() => [mk(svg, 'path', { class: 'isv-wave' }), mk(svg, 'path', { class: 'isv-wave' })]);
+			for (const p of paths.flat()) p.style.stroke = ink(NM);
+			const bulb = (x: number, y: number) => {
+				mk(svg, 'path', { class: 'wtr__base', d: `M${x - 21} ${y - 5}h9v10h-9Z` });
+				mk(svg, 'circle', { class: 'wtr__bulb', cx: x - 3, cy: y, r: 10.5 });
+			};
+			if (lamps) for (const y of src) bulb(xs - 6, y);
+			else {
+				bulb(26, mid);
+				const [a, b] = [src[0], src[1]];
+				mk(svg, 'path', { class: 'isv-plate', d: `M${xs - 2.5} 12H${xs + 2.5}V${a - 5}H${xs - 2.5}ZM${xs - 2.5} ${a + 5}H${xs + 2.5}V${b - 5}H${xs - 2.5}ZM${xs - 2.5} ${b + 5}H${xs + 2.5}V${H - 12}H${xs - 2.5}Z` });
+			}
+			// the screen from the side and, on the same axis, from the front
+			const [y0, y1] = [24, H - 12];
+			mk(svg, 'path', { class: 'isv-plate', d: `M${xe} ${y0}h4V${y1}h-4Z` });
+			const id = uid('strip');
+			const g = mk(mk(svg, 'defs'), 'linearGradient', { id, x1: 0, x2: 0, y1: 0, y2: 1 });
+			for (let i = 0; i <= 60; i++) {
+				const y = y0 + ((y1 - y0) * i) / 60;
+				mk(g, 'stop', { offset: (i / 60).toFixed(4), 'stop-color': css(times(ofWave(NM), lamps ? 0.5 : Math.cos(Math.PI * delta(y)) ** 2)) });
+			}
+			const sw = small ? 34 : 42;
+			mk(svg, 'rect', { class: 'isv-dark', x: xe + 10, y: y0, width: sw, height: y1 - y0 });
+			mk(svg, 'rect', { x: xe + 10, y: y0, width: sw, height: y1 - y0, fill: `url(#${id})` });
+			mk(svg, 'rect', { class: 'isv-frame', x: xe + 10, y: y0, width: sw, height: y1 - y0 });
+			mk(svg, 'text', { class: 't-small', x: xe + 10 + sw / 2, y: 16, 'text-anchor': 'middle' }, 'экран');
+			mk(svg, 'circle', { cx: xe, cy: f1(yM), r: 4.6, fill: 'var(--isv-d)', stroke: 'var(--g7-paper)', 'stroke-width': 1.4 });
+			mk(svg, 'text', { class: 't-b t-d t-plate', x: xe - 7, y: f1(yM - 12), 'text-anchor': 'end' }, 'М');
+			// the dial
+			const [cx, cy, r] = [W - (small ? 33 : 45), yM, small ? 23 : 27];
+			mk(svg, 'circle', { class: 'wtr__dial', cx, cy: f1(cy), r });
+			const sector = mk(svg, 'path', { class: 'wtr__sector' });
+			mk(svg, 'path', { class: 'wtr__ref', d: `M${cx} ${f1(cy)}v${-r + 4}` });
+			const hand = mk(svg, 'path', { class: 'wtr__hand' });
+			const w = mk(svg, 'text', { class: 't-small', x: cx, y: f1(cy + r + 16), 'text-anchor': 'middle' });
+			w.innerHTML = `<tspan x="${cx}">разность</tspan><tspan x="${cx}" dy="14">фаз</tspan>`;
+			/** Field number i at the distance s px behind the source (negative: between the bulb and the plate). */
+			const at = (i: number, s: number) => train(t * SPEED - (s + before) / lam + (lamps && i ? 3.7 : 0), lamps ? i * 50 : 0);
+			let seen: [number, number] = [0, 0];
+			draw = () => {
+				src.forEach((y, i) => {
+					paths[i][0].setAttribute('d', along(xs, y, xe, yM, (s) => amp * Math.min(1, (d[i] - s) / 26) * at(i, s).field, 1));
+					if (!lamps) paths[i][1].setAttribute('d', along(26, mid, xs, y, (s) => 0.55 * amp * at(i, s - before).field, 1));
+				});
+				// the phase of the train that is at М now; between two trains the last one stays on the dial
+				const now = src.map((_, i) => at(i, d[i]));
+				now.forEach((n, i) => {
+					if (n.env > 0.5) seen[i] = n.phase;
+				});
+				// the halves of one light carry one phase, so only the path difference is left
+				const want = (lamps ? seen[1] - seen[0] : 0) + (TAU * (d[1] - d[0])) / lam;
+				turn += Math.atan2(Math.sin(want - turn), Math.cos(want - turn)) * 0.25;
+				const a = Math.atan2(Math.sin(turn), Math.cos(turn));
+				const R = r - 4;
+				const p = (v: number) => `${f1(cx + R * Math.sin(v))} ${f1(cy - R * Math.cos(v))}`;
+				hand.setAttribute('d', `M${cx} ${f1(cy)}L${p(a)}`);
+				sector.setAttribute('d', `M${cx} ${f1(cy)}L${p(0)}A${R} ${R} 0 0 ${a > 0 ? 1 : 0} ${p(a)}Z`);
+			};
+			for (let i = 0; i < 30; i++) draw();
+		});
+		loop(root, (dt) => {
+			t += dt;
+			draw();
+			return true;
+		});
+	}
+</script>

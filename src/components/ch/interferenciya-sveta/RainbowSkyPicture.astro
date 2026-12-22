@@ -1,0 +1,222 @@
+---
+/**
+ * «Радуга», where the observer sees it. One height of the Sun (0–50°) drives two panels, all angles true:
+ *   «Сбоку»: a person (kit, 170 см) with the Sun behind, the dashed line from the Sun through the head to the shadow of the head; from
+ *     the eye the lines to the drops that send red (42,4° from that line) and violet (40,5°) light (waves.ts: maxDropRay, n of
+ *     water from light.ts). The drops are enlarged.
+ *   «Что видит наблюдатель»: 100° across and 50° above the horizon on one scale of degrees. The bow is a circle about the shadow of the
+ *     head; the color at the angular distance ρ sums the wavelengths whose greatest angle lies within the disc of the Sun (0,5°)
+ *     of ρ (light.ts: ofSpectrum), one exposure for the whole bow; inside the bow the sky is a little lighter.
+ * The top of the bow stands 42° minus the height of the Sun above the horizon.
+ */
+import IsStyles from './IsStyles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+---
+
+<IsStyles />
+<PeopleStyles />
+<figure class="g7 g7--stack isv rsk fs2 fs2--wide not-content" data-isv-rsk>
+	<div class="g7__grid">
+		<div class="isv-pics is-two is-fs1" style="--two: 1.12fr">
+			<svg class="g7__svg isv-draw" style="--h: 250px; --hm: 250px; --ar: 2.1" role="img" aria-label="Вид сбоку: Солнце за спиной человека, впереди капли дождя; красный свет приходит под углом 42 градуса к линии от Солнца через голову к её тени" data-side></svg>
+			<svg class="g7__svg isv-draw" style="--h: 250px; --hm: 250px; --ar: 2.1" role="img" aria-label="Что видит наблюдатель: дуга радуги над горизонтом, красный край снаружи, центр дуги под горизонтом, где тень головы" data-eye></svg>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider isv-full"><span>Высота Солнца над горизонтом</span><output data-o="h"></output><input type="range" min="0" max="50" step="1" value="15" data-in="h" /></label>
+			<p class="g7__msg isv-full" data-o="say"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Радуга — часть круга, центр которого там, где тень головы наблюдателя. Капли увеличены, углы верные.</figcaption>
+</figure>
+
+<style is:global>
+	.rsk .rsk__air {
+		fill: hsl(216, 34%, 25%);
+	}
+	.rsk .rsk__ground {
+		fill: hsl(110, 24%, 24%);
+	}
+	.rsk .rsk__far {
+		fill: hsl(130, 22%, 17%);
+	}
+	.rsk .rsk__sun {
+		fill: hsl(48, 100%, 70%);
+	}
+	.rsk .rsk__beam {
+		fill: none;
+		stroke: hsl(48, 90%, 74%);
+		stroke-width: 1.3;
+		opacity: 0.8;
+	}
+	.rsk .rsk__axis {
+		fill: none;
+		stroke: hsl(48, 90%, 84%);
+		stroke-width: 1.4;
+		stroke-dasharray: 6 4;
+	}
+	.rsk .rsk__shadow {
+		fill: hsl(130, 30%, 9%);
+		opacity: 0.75;
+	}
+	.rsk .rsk__arc {
+		fill: none;
+		stroke: hsl(43, 100%, 66%);
+		stroke-width: 2.4;
+	}
+	.rsk .rsk__rain {
+		fill: hsl(205, 60%, 82%);
+		opacity: 0.55;
+	}
+	.rsk .g7__svg text {
+		fill: hsl(0, 0%, 96%);
+	}
+	.rsk .g7__svg .rsk__gold {
+		fill: hsl(43, 100%, 70%);
+		font-weight: 700;
+	}
+	.rsk .rsk__tick {
+		stroke: hsl(0, 0%, 96%);
+		stroke-width: 1;
+		opacity: 0.6;
+	}
+	.rsk .rsk__line {
+		fill: none;
+		stroke-width: 2.2;
+	}
+</style>
+
+<script>
+	import { figure } from '@components/people';
+	import { css, index, ofSpectrum, plus, times, type Rgb } from './light';
+	import { arc, arrow, f1, mk, rainbowInk, slider, stage } from './ui';
+	import { RAD, maxDropRay } from './waves';
+	const angle = (nm: number) => maxDropRay(index('water', nm)).phi / RAD;
+	const [RED, VIOLET] = [angle(700), angle(400)];
+	// the sky of the right panel in linear color: outside the bow and inside it
+	const OUT: Rgb = [0.05, 0.085, 0.15];
+	const IN: Rgb = [0.1, 0.14, 0.21];
+	/** The color of the sky at ρ degrees from the shadow of the head. */
+	const sky = (rho: number): Rgb => {
+		const inside = Math.min(1, Math.max(0, (RED - rho) / 2.2));
+		const base: Rgb = [0, 1, 2].map((j) => OUT[j] + (IN[j] - OUT[j]) * inside) as Rgb;
+		const bow = ofSpectrum((nm) => Math.exp(-(((rho - angle(nm)) / 0.3) ** 2)));
+		return plus(base, times(bow, 1.9));
+	};
+	const RINGS = Array.from({ length: 23 }, (_, i) => 39 + 0.2 * i).map((r) => ({ r, c: css(sky(r)) }));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-rsk]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let drawSide = () => {};
+		let drawEye = () => {};
+		const hIn = slider(root, 'h', () => draw());
+		const h = () => Number(hIn.value);
+
+		const s1 = q<SVGSVGElement>('[data-side]');
+		stage(s1, (W, H) => {
+			s1.replaceChildren();
+			const G = H - 34; // the ground
+			const S = 58 / 170; // px per см
+			const px = 58; // the person
+			const eye = { x: px + 3.5, y: G - 160 * S };
+			// the curtain of drops: the red one stays in the drawing at sunrise too
+			const xd = Math.min(W * 0.7, eye.x + (eye.y - 14) / Math.tan(RED * RAD) - 22);
+			mk(s1, 'rect', { class: 'rsk__air', width: W, height: H });
+			mk(s1, 'path', { class: 'rsk__ground', d: `M0 ${G}H${W}V${H}H0Z` });
+			let rain = '';
+			for (let i = 0; i < 46; i++) rain += `M${f1(xd - 30 + ((i * 37) % 68))} ${f1(30 + ((i * 71) % (G - 44)))}q-2 5 0 6q2 -1 0 -6`;
+			mk(s1, 'path', { class: 'rsk__rain', d: rain });
+			const back = mk(s1, 'g');
+			const man = mk(s1, 'g');
+			const f = figure(mk(man, 'g'), { s: S, H: 170, age: 'adult', shirt: 'hm-gold', hair: 'short', name: 'observer' });
+			f.pose({
+				hip: { x: px, y: G - 0.52 * 170 * S },
+				lean: 0,
+				head: -0.12,
+				ankles: [{ x: px - 2, y: G - 7 * S }, { x: px + 4, y: G - 7 * S }],
+				feet: [0, 0],
+				planted: [true, true],
+				hands: [{ arm: [Math.PI / 2 + 0.05, 0.15], pose: 'relaxed' }, { arm: [Math.PI / 2 - 0.05, 0.15], pose: 'relaxed' }],
+			});
+			const front = mk(s1, 'g');
+			mk(s1, 'text', { x: 8, y: H - 10 }, 'Сбоку');
+			drawSide = () => {
+				const a = h() * RAD;
+				back.replaceChildren();
+				front.replaceChildren();
+				const t = Math.tan(a);
+				const sun = { x: 16, y: eye.y - (eye.x - 16) * t };
+				mk(back, 'circle', { class: 'rsk__sun', r: 10, cx: sun.x, cy: f1(sun.y) });
+				// the line Sun – head – shadow of the head
+				const xs = t > 1e-3 ? eye.x + (G - eye.y) / t : Infinity;
+				const end = Math.min(xs, W);
+				mk(back, 'path', { class: 'rsk__axis', d: `M${sun.x} ${f1(sun.y)}L${f1(end)} ${f1(eye.y + (end - eye.x) * t)}` });
+				mk(back, 'path', { class: 'rsk__shadow', d: `M${px - 6} ${G}H${f1(Math.min(xs, W))}v5H${px - 6}Z` });
+				const up = h() < 42;
+				const drops = ([[RED, 700, xd + 22], [VIOLET, 400, xd - 14]] as const).map(([deg, nm, xd]) => {
+					const e = (deg - h()) * RAD;
+					const y = eye.y - (xd - eye.x) * Math.tan(e);
+					const c = rainbowInk(nm);
+					// sunlight comes to the drop parallel to the line through the head
+					const x0 = Math.max(0, xd - (y - 0) / Math.max(t, 1e-3));
+					mk(front, 'path', { class: 'rsk__beam', d: `M${f1(x0)} ${f1(y - (xd - x0) * t)}L${f1(xd - 5)} ${f1(y - 5 * t)}` });
+					mk(front, 'path', { class: 'rsk__line', d: `M${f1(xd)} ${f1(y)}L${f1(eye.x + 3)} ${f1(eye.y - 3 * Math.tan(e))}`, opacity: up ? 1 : 0.35 }).style.stroke = c;
+					return { x: xd, y, c };
+				});
+				for (const d of drops) {
+					const c = mk(front, 'circle', { r: 5.5, cx: f1(d.x), cy: f1(d.y), stroke: '#fff', 'stroke-width': 1 });
+					c.style.fill = d.c;
+				}
+				if (up) {
+					const r = Math.min(74, xd - eye.x - 50);
+					mk(front, 'path', { class: 'rsk__arc', d: arc(eye.x, eye.y, r, a, a - RED * RAD) });
+					const m = a - 0.45 * RED * RAD;
+					mk(front, 'text', { class: 'rsk__gold', x: f1(eye.x + (r + 7) * Math.cos(m)), y: f1(eye.y + (r + 7) * Math.sin(m) + 5) }, '42°');
+				}
+			};
+			drawSide();
+		}, 520);
+
+		const s2 = q<SVGSVGElement>('[data-eye]');
+		stage(s2, (W, H) => {
+			const k = Math.min(W / 100, (H - 52) / 51); // px per degree
+			const [cx, y0] = [W / 2, 51 * k];
+			drawEye = () => {
+				s2.replaceChildren();
+				const id = `rsk-up-${Math.round(W)}`;
+				const defs = mk(s2, 'defs');
+				mk(mk(defs, 'clipPath', { id }), 'rect', { width: W, height: f1(y0) });
+				mk(s2, 'rect', { width: W, height: H, fill: css(OUT) });
+				const yc = y0 + h() * k; // the shadow of the head
+				const bow = mk(s2, 'g', { 'clip-path': `url(#${id})` });
+				mk(bow, 'circle', { cx, cy: f1(yc), r: f1(39 * k), fill: css(sky(38.9)) });
+				for (const g of RINGS) mk(bow, 'circle', { cx, cy: f1(yc), r: f1(g.r * k), fill: 'none', stroke: g.c, 'stroke-width': f1(0.2 * k + 0.7) });
+				mk(s2, 'path', { class: 'rsk__ground', d: `M0 ${f1(y0)}H${W}V${H}H0Z` });
+				mk(s2, 'path', { class: 'rsk__far', d: `M0 ${f1(y0 + 1)}v-5q${W * 0.1} -9 ${W * 0.2} -2t${W * 0.25} -1t${W * 0.25} 1t${W * 0.3} -3v10Z` });
+				// the rest of the circle and its center
+				mk(s2, 'path', { class: 'rsk__axis', opacity: 0.45, d: h() < 42 ? `M${f1(cx - 42 * k * Math.cos(Math.asin(h() / 42)))} ${f1(y0)}A${f1(42 * k)} ${f1(42 * k)} 0 0 0 ${f1(cx + 42 * k * Math.cos(Math.asin(h() / 42)))} ${f1(y0)}` : '' });
+				mk(s2, 'path', { class: 'rsk__shadow', d: `M${f1(cx - 26)} ${H}L${f1(cx - 5)} ${f1(yc + 5)}H${f1(cx + 5)}L${f1(cx + 26)} ${H}Z` });
+				mk(s2, 'circle', { class: 'rsk__shadow', cx, cy: f1(yc), r: 6 });
+				if (h() < 42) {
+					const top = yc - 42 * k;
+					mk(s2, 'g').innerHTML = arrow(cx, yc, cx, top + 6, 'rsk__garrow', 8);
+					mk(s2, 'text', { class: 'rsk__gold', x: cx + 7, y: f1(Math.min(y0 - 8, (yc + top) / 2 + 5)) }, '42°');
+				}
+				for (let d = 10; d <= 50; d += 10) {
+					mk(s2, 'path', { class: 'rsk__tick', d: `M0 ${f1(y0 - d * k)}h6` });
+					mk(s2, 'text', { x: 9, y: f1(Math.max(13, y0 - d * k + 4.5)) }, `${d}°`);
+				}
+				mk(s2, 'text', { x: W - 8, y: 17, 'text-anchor': 'end' }, 'Что видит наблюдатель');
+				if (yc < H - 4) mk(s2, 'text', { x: f1(cx + 14), y: f1(Math.min(yc + 5, H - 26)) }, 'тень головы');
+			};
+			drawEye();
+		}, 520);
+
+		const draw = () => {
+			q('[data-o="h"]').textContent = `${h()}°`;
+			q('[data-o="say"]').textContent = h() < 42 ? `Верх радуги на высоте ${42 - h()}° над горизонтом` : 'Солнце слишком высоко: радуги не видно';
+			drawSide();
+			drawEye();
+		};
+		draw();
+	}
+</script>

@@ -1,0 +1,255 @@
+---
+/**
+ * «Кольца Ньютона», the model: a plano-convex lens on a flat plate from the side and, on the same axis of r, the view from above in
+ * reflected light, a square of ±4,2 мм. The gap is h = r²/(2R) (waves.ts: lensGap), the light sin²(2πh/λ) (gapLight: half a wave is
+ * lost at the plate, so the middle is dark), full brightness at 1; white light is summed over the spectrum (light.ts).
+ * Radii of the dark rings r_k = √(kλR), мм: R = 5 м, 530 нм: 1,63; 2,30; 2,82; 3,26; 3,64; 3,99; 650 нм: 1,80; 2,55; 3,12; 3,61;
+ * 450 нм: 1,50; 2,12; 2,60; 3,00; 3,35; 3,67; R = 2 м, 530 нм: 15 rings up to 4 мм; R = 10 м: 2,30; 3,26; 3,99.
+ * In the side view the gap is enlarged about 500 times more than the radius (19,5 px per мкм). A picture of the rings has the pixels
+ * of the device, and each pixel is the mean over its width, so the narrow outer rings make no false pattern.
+ */
+import IsStyles from './IsStyles.astro';
+import LightButtons from './LightButtons.astro';
+---
+
+<IsStyles />
+<figure class="g7 isv nrl fs2 fs2--wide not-content" style="--fs2-pic: 0.95fr" data-isv-nrl>
+	<div class="g7__grid">
+		<div class="isv-pics nrl__pics">
+			<svg class="g7__svg isv-draw" style="--ar: 2.6" role="img" aria-label="Линза выпуклой стороной лежит на стеклянной пластинке, вид сбоку. Зазор растёт от точки касания к краю" data-lens></svg>
+			<div class="nrl__top">
+				<canvas data-rings></canvas>
+				<svg class="g7__svg" role="img" aria-label="Вид сверху в отражённом свете: тёмный центр и тёмные кольца, которые к краю становятся чаще" data-plan></svg>
+			</div>
+		</div>
+		<div class="g7__side">
+			<LightButtons start={530} />
+			<label class="g7__slider"><span>Радиус кривизны линзы <i>R</i></span><output data-o="R"></output><input type="range" min="2" max="10" step="1" value="5" data-in="R" /></label>
+			<ul class="g7__read">
+				<li class="nrl__r"><span>Радиус окружности <i>r</i></span><b data-o="r"></b></li>
+				<li class="nrl__r"><span><i>r</i><sup>2</sup></span><b data-o="r2"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Вверху линза на пластинке сбоку, внизу — вид сверху в отражённом свете. Зазор между стёклами сильно увеличен. Белую окружность можно растягивать.</figcaption>
+</figure>
+
+<style is:global>
+	.nrl .isv-pics.nrl__pics {
+		gap: 0.4rem;
+		max-width: 26rem;
+		width: 100%;
+		margin-inline: auto;
+	}
+	.nrl .nrl__pics .isv-draw {
+		height: auto;
+		aspect-ratio: 2.6;
+	}
+	.nrl .nrl__top {
+		position: relative;
+		aspect-ratio: 1;
+		border-radius: 0.6rem;
+		overflow: hidden;
+		background: #05070c;
+	}
+	.nrl .nrl__top canvas,
+	.nrl .nrl__top .g7__svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		background: none;
+	}
+	.nrl .g7__side {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.nrl .isv-light {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.nrl .isv-light .g7__btn:nth-child(3) {
+		border-left: 0;
+	}
+	.nrl .isv-light .g7__btn:nth-child(n + 3) {
+		border-top: 1px solid var(--sl-color-gray-4);
+	}
+	.nrl .g7__read li.nrl__r {
+		box-shadow: inset 3px 0 0 var(--isv-x);
+	}
+	.nrl .nrl__circle {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 2;
+	}
+	.nrl .nrl__under {
+		fill: none;
+		stroke: #000;
+		stroke-width: 4.4;
+		opacity: 0.7;
+	}
+	.nrl .nrl__grip {
+		fill: var(--ig-vx);
+		stroke: #fff;
+		stroke-width: 1.8;
+	}
+	.nrl .nrl__radius {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 1.6;
+	}
+	.nrl .nrl__link {
+		stroke: var(--isv-x);
+	}
+	.nrl .g7__svg .nrl__lab {
+		fill: #fff;
+		font-weight: 700;
+		paint-order: stroke fill;
+		stroke: #000;
+		stroke-width: 4px;
+		stroke-linejoin: round;
+	}
+	.nrl .drag:focus-visible .nrl__circle {
+		stroke-dasharray: 8 4;
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.nrl > .g7__grid > .isv-pics {
+			max-width: none;
+			width: 86%;
+		}
+	}
+</style>
+
+<script>
+	import { bytes, ink, lit, plus, times, type Rgb } from './light';
+	import { arrow, bracket, f1, fmt, lightButtons, limit, mk, onSize, sharpen, slider, stage, svgPoint } from './ui';
+	import { gapLight, lensGap } from './waves';
+	const HALF = 4.2; // мм, half of the square
+	const MOST = 4; // мм, the largest circle
+	const UP = 19.5; // px per мкм of the gap
+	const S = 340; // units of the view from above
+	const K = S / (2 * HALF); // units per мм
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-nrl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let r = 3;
+		const light = lightButtons(root, () => all());
+		const RIn = slider(root, 'R', () => all());
+		const RR = () => Number(RIn.value);
+
+		// ---- the rings
+		const canvas = q<HTMLCanvasElement>('[data-rings]');
+		const rings = () => {
+			const n = canvas.width;
+			if (n < 10) return;
+			const [nm, R] = [light(), RR()];
+			const pix = (2 * HALF) / n; // мм
+			// the color at every distance from the center, one step is a third of a pixel; each value is the mean over a pixel
+			const m = Math.ceil((HALF * Math.SQRT2) / (pix / 3)) + 6;
+			const fine = Array.from({ length: m }, (_, i) => lit(nm, (l) => gapLight(lensGap((i * pix) / 3, R), l)));
+			const table = fine.map((c, i): Rgb => bytes(times(plus(plus(fine[Math.max(0, i - 1)], c), fine[Math.min(m - 1, i + 1)]), 1 / 3)));
+			const ctx = canvas.getContext('2d')!;
+			const img = ctx.createImageData(n, n);
+			for (let y = 0, k = 0; y < n; y++)
+				for (let x = 0; x < n; x++, k += 4) {
+					const c = table[Math.min(m - 1, Math.round(3 * Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2)))];
+					img.data[k] = c[0];
+					img.data[k + 1] = c[1];
+					img.data[k + 2] = c[2];
+					img.data[k + 3] = 255;
+				}
+			ctx.putImageData(img, 0, 0);
+		};
+		onSize(canvas, () => sharpen(canvas) && rings());
+
+		// ---- the circle that measures
+		const plan = q<SVGSVGElement>('[data-plan]');
+		plan.setAttribute('viewBox', `0 0 ${S} ${S}`);
+		const c = S / 2;
+		const hand = mk(plan, 'g', { class: 'drag', tabindex: 0, role: 'slider', 'aria-label': 'Радиус окружности: двигайте мышью, пальцем или стрелками', 'aria-valuemin': 0, 'aria-valuemax': MOST });
+		const under = mk(hand, 'circle', { class: 'nrl__under', cx: c, cy: c });
+		const circle = mk(hand, 'circle', { class: 'nrl__circle', cx: c, cy: c });
+		const wide = mk(hand, 'circle', { class: 'isv-hit', cx: c, cy: c, 'stroke-width': 26, 'pointer-events': 'stroke' });
+		wide.style.fill = 'none';
+		const radius = mk(plan, 'path', { class: 'nrl__radius' });
+		hand.after(radius);
+		const lab = mk(plan, 'text', { class: 'nrl__lab t-i', y: c - 9, 'text-anchor': 'middle' }, 'r');
+		const grip = mk(hand, 'circle', { class: 'nrl__grip', cy: c, r: 8 });
+		const hit = mk(hand, 'circle', { class: 'isv-hit', cy: c, r: 18 });
+		hit.style.stroke = 'none';
+		const to = (v: number) => {
+			r = Math.round(limit(v, 0, MOST) * 100) / 100;
+			mark();
+		};
+		let off: number | null = null;
+		const at = (e: PointerEvent) => {
+			const p = svgPoint(plan, e);
+			return Math.hypot(p.x - c, p.y - c) / K;
+		};
+		hand.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+		hand.addEventListener('pointerdown', (e) => {
+			off = r - at(e);
+			hand.setPointerCapture(e.pointerId);
+			hand.focus({ preventScroll: true });
+			e.preventDefault();
+		});
+		hand.addEventListener('pointermove', (e) => off !== null && to(at(e) + off));
+		for (const s of ['pointerup', 'pointercancel']) hand.addEventListener(s, () => (off = null));
+		hand.addEventListener('keydown', (e) => {
+			const d = { ArrowLeft: -0.01, ArrowDown: -0.01, ArrowRight: 0.01, ArrowUp: 0.01 }[e.key];
+			if (!d) return;
+			e.preventDefault();
+			to(r + d * (e.shiftKey ? 10 : 1));
+		});
+
+		// ---- the lens from the side, on the same axis
+		const side = q<SVGSVGElement>('[data-lens]');
+		let lens = () => {};
+		stage(side, (W, H) => {
+			lens = () => {
+				const R = RR();
+				const kx = W / (2 * HALF);
+				const y0 = H - 22; // the upper surface of the plate
+				const up = (UP * H) / 128;
+				const Y = (x: number) => y0 - (lensGap(x, R) / 1e3) * up;
+				side.replaceChildren();
+				mk(side, 'rect', { class: 'isv-glass', x: 0, y: y0, width: W, height: H - y0 });
+				let d = `M8 26H${f1(W - 8)}V${f1(Y((W / 2 - 8) / kx))}`;
+				for (let i = 40; i >= -40; i--) d += `L${f1(W / 2 + ((W / 2 - 8) * i) / 40)} ${f1(Y(((W / 2 - 8) * i) / 40 / kx))}`;
+				mk(side, 'path', { class: 'isv-glass', d: `${d}Z` });
+				mk(side, 'path', { class: 'isv-edge', d: `${d}ZM0 ${y0}H${W}` });
+				const x = W / 2 + r * kx;
+				mk(side, 'path', { class: 'ln-dash nrl__link', d: `M${f1(x)} ${y0}V${H}` });
+				// the two reflected rays at this r
+				const g = mk(side, 'g');
+				g.style.color = ink(light());
+				const [ya, yb] = [Y(r), y0];
+				g.innerHTML = arrow(x, 2, x, ya, '', 8) + arrow(x - 7, ya, x - 7, 6, '', 8) + (yb - ya > 4 ? arrow(x, ya, x, yb, '', 7) + arrow(x + 7, yb, x + 7, 6, '', 8) : arrow(x + 7, yb, x + 7, 6, '', 8));
+				if (yb - ya > 13) {
+					mk(side, 'path', { class: 'isv-dim is-h', d: bracket(x - 17, ya, x - 17, yb) });
+					mk(side, 'text', { class: 't-i t-b t-h t-plate', x: f1(x - 27), y: f1((ya + yb) / 2 + 5), 'text-anchor': 'middle' }, 'h');
+				}
+				mk(side, 'text', { class: 't-small', x: f1(W / 2 - 14), y: 44, 'text-anchor': 'end' }, 'линза');
+				mk(side, 'text', { class: 't-small', x: 16, y: H - 6 }, 'пластинка');
+			};
+			lens();
+		}, 420);
+
+		const mark = () => {
+			const R = r * K;
+			for (const e of [under, circle, wide]) e.setAttribute('r', f1(R));
+			for (const e of [grip, hit]) e.setAttribute('cx', f1(c + R));
+			radius.setAttribute('d', R > 14 ? `M${c} ${c}H${f1(c + R - 8)}` : '');
+			lab.setAttribute('x', f1(c + R / 2));
+			lab.style.display = R > 26 ? '' : 'none';
+			hand.setAttribute('aria-valuenow', r.toFixed(2));
+			q('[data-o="r"]').textContent = `${fmt(r, 2)} мм`;
+			q('[data-o="r2"]').textContent = `${fmt(r * r, 2)} мм²`;
+			lens();
+		};
+		const all = () => {
+			q('[data-o="R"]').textContent = `${RR()} м`;
+			rings();
+			mark();
+		};
+		all();
+	}
+</script>

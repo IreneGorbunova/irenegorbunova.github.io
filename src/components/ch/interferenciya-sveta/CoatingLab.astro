@@ -1,0 +1,229 @@
+---
+/**
+ * «Просветление оптики», the model: glass (n = 1,5) with a coat of n = 1,38, light straight down.
+ * Left the waves of green light 550 нм: wave 1 from the coat, wave 2 from the glass, both turned over (both boundaries are with a
+ * denser medium), and their sum; phases waves.ts (filmPhases), amplitudes edgeAmplitude: 0,160 and 0,042 of the incoming one,
+ * without the coat one wave of 0,200. The thickness of the coat is on the scale of the waves (0,16 px per нм); in the coat the
+ * wave is 1,38 times shorter. The incoming rays are drawn slanted, and the three waves side by side.
+ * Right R(λ), exact (light.ts: filmR). Below two lenses with the reflection of a window: its color is R(λ) summed over the
+ * spectrum, one exposure: the 4 % of clean glass are the full brightness.
+ * Check, %, for 400, 550, 700 нм and the mean for the eye: h = 0: 4,0 everywhere; 50: 2,0; 2,7; 3,1; 2,7; 100: 2,2; 1,4; 1,7; 1,4;
+ * 150: 4,0; 2,7; 1,6; 2,7; 200: 1,8; 4,0; 3,0; 3,9.
+ */
+import IsStyles from './IsStyles.astro';
+---
+
+<IsStyles />
+<figure class="g7 g7--stack isv ctl fs2 fs2--wide not-content" data-isv-ctl>
+	<div class="g7__grid">
+		<div class="isv-pics is-two">
+			<svg class="g7__svg isv-draw" style="--h: 276px; --hm: 270px; --ar: 1.05" role="img" aria-label="Волны, отражённые от плёнки и от стекла, и их сумма" data-waves></svg>
+			<svg class="g7__svg isv-draw" style="--h: 276px; --hm: 210px; --ar: 1.05" role="img" aria-label="График: сколько света каждой длины волны отражает стекло с плёнкой; пунктир — 4 процента без плёнки" data-graph></svg>
+			<svg class="g7__svg isv-draw ctl__wide" style="--h: 138px; --hm: 138px; --ar: 3.4" role="img" aria-label="Отражение окна в двух линзах очков: без плёнки яркое, с плёнкой слабое" data-lenses></svg>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider isv-full r-h"><span>Толщина плёнки <i>h</i></span><output data-o="h"></output><input type="range" min="0" max="200" step="5" value="0" data-in="h" /></label>
+			<ul class="g7__read isv-full">
+				<li><span>Отражается света 400&nbsp;нм</span><b data-o="r400"></b></li>
+				<li><span>550&nbsp;нм</span><b data-o="r550"></b></li>
+				<li><span>700&nbsp;нм</span><b data-o="r700"></b></li>
+				<li class="is-key"><span>В среднем для глаза</span><b data-o="mean"></b></li>
+				<li class="is-warm ctl__calc"><span>2<i>hn</i> : 550&nbsp;нм</span><b data-o="way"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Свет падает на стекло сверху. На рисунке — волны зелёного света 550&nbsp;нм, на графике — какую часть света каждой длины волны отражает стекло. Ниже — отражение окна в линзах очков.</figcaption>
+</figure>
+
+<style is:global>
+	.ctl .ctl__wide {
+		grid-column: 1 / -1;
+	}
+	.ctl .ctl__coat {
+		fill: color-mix(in oklab, var(--isv-h) 42%, var(--g7-paper));
+	}
+	.ctl .ctl__curve {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.2;
+	}
+	.ctl .ctl__spot {
+		fill: var(--isv-d);
+		stroke: var(--g7-paper);
+		stroke-width: 1.4;
+	}
+	.ctl .ctl__lens {
+		fill: hsl(216, 30%, 13%);
+		stroke: hsl(215, 14%, 62%);
+		stroke-width: 3.5;
+	}
+	.ctl .ctl__bar {
+		stroke: hsl(216, 30%, 13%);
+		stroke-width: 4;
+		fill: none;
+	}
+	.ctl .ctl__sum {
+		stroke-width: 3.2;
+	}
+</style>
+
+<script>
+	import { VIS, css, eyeMean, filmR, ink, ofSpectrum, spectrumStops, times } from './light';
+	import { along, bracket, f1, fmt, loop, midHead, mk, poly, slider, stage, uid } from './ui';
+	import { TAU, edgeAmplitude, filmPhases } from './waves';
+	const [AIR, COAT, GLASS, NM] = [1, 1.38, 1.5, 550];
+	const R = (h: number, nm: number) => filmR(AIR, COAT, GLASS, h, nm);
+	const CLEAN = R(0, NM); // 0,04
+	const LAM = 88; // px of 550 нм in air
+	const PX = LAM / NM;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-isv-ctl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const hIn = slider(root, 'h', () => draw());
+		const h = () => Number(hIn.value);
+		let time = 0;
+		let scheme = () => {};
+		let waves = () => {};
+		let graph = () => {};
+		let lenses = () => {};
+
+		const sw = q<SVGSVGElement>('[data-waves]');
+		stage(sw, (W, H) => {
+			const yg = H - 42; // the surface of the glass
+			const lanes = [W * 0.27, W * 0.55, W * 0.83];
+			const A = Math.min(30, W * 0.1) / edgeAmplitude(AIR, GLASS);
+			const TOP = 34;
+			scheme = () => {
+				sw.replaceChildren();
+				const T = h() * PX;
+				const yc = yg - T;
+				mk(sw, 'rect', { class: 'isv-glass', x: 0, y: yg, width: W, height: H - yg });
+				if (T) mk(sw, 'rect', { class: 'ctl__coat', x: 0, y: f1(yc), width: W, height: f1(T) });
+				mk(sw, 'path', { class: 'isv-edge', d: `M0 ${yg}H${W}${T ? `M0 ${f1(yc)}H${W}` : ''}` });
+				const t = (s: string, x: number, y: number, cls = '', a = 'middle') => (mk(sw, 'text', { class: `t-plate ${cls}`, x: f1(x), y: f1(y), 'text-anchor': a }).innerHTML = s);
+				const c = ink(NM);
+				const crest = T ? mk(sw, 'path', { class: 'isv-crest' }) : null;
+				/** The incoming ray of a lane and the point of its reflection. */
+				const comes = (x: number, y: number) => {
+					const [x1, y1] = [x - 44, y - 78];
+					const p = mk(sw, 'path', { class: 'isv-ray', d: `M${f1(x1)} ${f1(y1)}L${f1(x)} ${f1(y)}` });
+					p.style.cssText = `stroke: ${c}; stroke-width: 1.7`;
+					mk(sw, 'path', { d: midHead(x1, y1, x, y, 0.5, 9) }).style.fill = c;
+					mk(sw, 'circle', { class: 'ctl__spot', cx: f1(x), cy: f1(y), r: 4.6 });
+				};
+				const line = (cls = '') => {
+					const p = mk(sw, 'path', { class: `isv-wave ${cls}` });
+					p.style.stroke = c;
+					return p;
+				};
+				const lost = '−<tspan class="t-i">λ</tspan>/2';
+				t('стекло', 8, H - 8, 't-small', 'start');
+				const ph = filmPhases(AIR, COAT, GLASS, h(), NM);
+				/** The phase of a wave going up at the height y. */
+				const k = (y: number) => (TAU / LAM) * (y <= yc ? yc - y : (yc - y) * COAT) - TAU * 0.35 * time;
+				if (!T) {
+					const x = lanes[1];
+					comes(x, yg);
+					const w = line('ctl__sum');
+					t(lost, x + 12, yg + 18, 't-b t-d', 'start');
+					t('одна отражённая волна', x, 18, 't-b');
+					const a = A * edgeAmplitude(AIR, GLASS);
+					waves = () => w.setAttribute('d', along(x, yg, x, TOP, (s) => a * Math.cos(k(yg - s) + Math.PI), 2));
+				} else {
+					comes(lanes[0], yc);
+					comes(lanes[1], yg);
+					const [w1, w2, w3] = [line(), line(), line('ctl__sum')];
+					t('1', lanes[0], 18, 't-b');
+					t('2', lanes[1], 18, 't-b');
+					t('1 + 2', lanes[2], 18, 't-b');
+					t(lost, lanes[0] + 10, yg + 18, 't-b t-d', 'middle');
+					t(lost, lanes[1] + 10, yg + 18, 't-b t-d', 'middle');
+					t('плёнка', W - 6, yc - 6 < TOP ? yc : Math.max(yc + 13, yg - 5) , 't-small', 'end');
+					if (T > 10) mk(sw, 'path', { class: 'isv-dim is-h', d: bracket(14, yc, 14, yg, 4) });
+					const [a1, a2] = [A * edgeAmplitude(AIR, COAT), A * edgeAmplitude(COAT, GLASS)];
+					const f1w = (y: number) => a1 * Math.cos(k(y) + ph.one);
+					const f2w = (y: number) => a2 * Math.cos(k(y) + ph.two);
+					waves = () => {
+						w1.setAttribute('d', along(lanes[0], yc, lanes[0], TOP, (s) => f1w(yc - s), 2));
+						w2.setAttribute('d', along(lanes[1], yg, lanes[1], TOP, (s) => f2w(yg - s), 2));
+						w3.setAttribute('d', along(lanes[2], yc, lanes[2], TOP, (s) => f1w(yc - s) + f2w(yc - s), 2));
+						// lines through the crests of wave 1
+						let d = '';
+						const s0 = (((time * 0.35 - ph.one / TAU) % 1) + 1) % 1;
+						for (let y = yc - s0 * LAM; y > TOP; y -= LAM) d += `M${f1(lanes[0] - 34)} ${f1(y)}H${f1(lanes[2] + 38)}`;
+						crest!.setAttribute('d', d);
+					};
+				}
+				waves();
+			};
+			scheme();
+		}, 300);
+
+		const sg = q<SVGSVGElement>('[data-graph]');
+		stage(sg, (W, H) => {
+			sg.replaceChildren();
+			const [x0, x1, y0, y1] = [40, W - 12, 32, H - 30];
+			const X = (nm: number) => x0 + ((nm - VIS[0]) / (VIS[1] - VIS[0])) * (x1 - x0);
+			const Y = (r: number) => y1 - (r / 0.05) * (y1 - y0);
+			mk(sg, 'text', { x: 8, y: 16 }, 'Сколько света отражается');
+			for (let p = 0; p <= 5; p++) {
+				mk(sg, 'path', { d: `M${x0} ${f1(Y(p / 100))}H${x1}`, stroke: 'var(--sl-color-gray-5)' });
+				mk(sg, 'text', { class: 't-small', x: x0 - 5, y: f1(Y(p / 100) + 4), 'text-anchor': 'end' }, p === 5 ? '5 %' : String(p));
+			}
+			for (let nm = 400; nm <= 700; nm += 100) mk(sg, 'text', { class: 't-small', x: f1(X(nm)), y: H - 12, 'text-anchor': 'middle' }, nm === 700 ? '700 нм' : String(nm));
+			const id = uid('spec');
+			const g = mk(mk(sg, 'defs'), 'linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: x0, x2: x1, y1: 0, y2: 0 });
+			for (const s of spectrumStops()) mk(g, 'stop', { offset: s.at.toFixed(3), 'stop-color': s.color });
+			const area = mk(sg, 'path', { fill: `url(#${id})`, opacity: 0.92 });
+			const curve = mk(sg, 'path', { class: 'ctl__curve' });
+			mk(sg, 'path', { class: 'ln-dash', d: `M${x0} ${f1(Y(CLEAN))}H${x1}` }).style.cssText = 'stroke: var(--sl-color-white); stroke-width: 1.6';
+			mk(sg, 'text', { class: 't-small t-plate', x: x1 - 2, y: f1(Y(CLEAN) - 6), 'text-anchor': 'end' }, 'без плёнки');
+			graph = () => {
+				const d = poly(Array.from({ length: 77 }, (_, i): [number, number] => [X(380 + 5 * i), Y(R(h(), 380 + 5 * i))]));
+				curve.setAttribute('d', d);
+				area.setAttribute('d', `${d}V${y1}H${x0}Z`);
+			};
+			graph();
+		}, 300);
+
+		const sl = q<SVGSVGElement>('[data-lenses]');
+		stage(sl, (W, H) => {
+			lenses = () => {
+				sl.replaceChildren();
+				mk(sl, 'rect', { class: 'isv-dark', width: W, height: H });
+				const w = Math.min(128, W * 0.38, 1.25 * (H - 38));
+				const [y0, y1] = [10, H - 28];
+				[W * 0.27, W * 0.73].forEach((x, i) => {
+					const hh = i ? h() : 0;
+					const [l, r, m] = [x - w / 2, x + w / 2, y0 + 30];
+					mk(sl, 'path', { class: 'ctl__lens', d: `M${f1(l)} ${m}Q${f1(l)} ${y0} ${f1(l + w * 0.3)} ${y0}H${f1(r - w * 0.24)}Q${f1(r)} ${y0} ${f1(r)} ${m}Q${f1(r)} ${y1} ${f1(x)} ${y1}Q${f1(l)} ${y1} ${f1(l)} ${m}Z` });
+					// a window with a transom, reflected
+					const color = css(times(ofSpectrum((nm) => R(hh, nm)), 1 / CLEAN));
+					const [a, b, c, d] = [x - w * 0.26, x + w * 0.24, y0 + 14, y1 - 22];
+					mk(sl, 'path', { d: `M${f1(a)} ${f1(c)}H${f1(b)}V${f1(d + 4)}H${f1(a)}Z`, fill: color });
+					mk(sl, 'path', { class: 'ctl__bar', d: `M${f1((a + b) / 2)} ${f1(c + (d - c) * 0.32)}V${f1(d + 6)}M${f1(a - 2)} ${f1(c + (d - c) * 0.32)}H${f1(b + 2)}` });
+					mk(sl, 'text', { class: 't-white', x: f1(x), y: H - 9, 'text-anchor': 'middle' }, i && hh ? `плёнка ${hh} нм` : 'без плёнки');
+				});
+			};
+			lenses();
+		}, 620);
+
+		const draw = () => {
+			const v = h();
+			const pc = (r: number) => `${fmt(100 * r, 1)} %`;
+			const put = (k: string, s: string) => (q(`[data-o="${k}"]`).textContent = s);
+			put('h', v ? `${v} нм` : 'без плёнки');
+			for (const nm of [400, 550, 700]) put(`r${nm}`, pc(R(v, nm)));
+			put('mean', pc(eyeMean((nm) => R(v, nm))));
+			put('way', v ? fmt((2 * v * COAT) / NM, 2) : 'плёнки нет');
+			scheme();
+			graph();
+			lenses();
+		};
+		draw();
+		loop(root, (dt) => {
+			time += dt;
+			waves();
+			return true;
+		});
+	}
+</script>
