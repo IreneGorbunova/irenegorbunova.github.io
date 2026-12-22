@@ -1,0 +1,113 @@
+---
+/**
+ * A ray of one color through a prism in air, base down: γ₁ + α₂ = θ, δ = α₁ + γ₂ − θ (refr.ts, prismPath; the path is traced with
+ * the vector form of the law of refraction). Checks, n = 1,5: θ = 60°: α₁ 45° → δ 37,4°, 49° → 37,2° (the smallest), 30° → 47,1°,
+ * 80° → 49,2°, up to 27° total reflection at the second face; θ = 10°, α₁ 0…10° → 5,1…5,0°; n = 1,7: θ = 60°, 58° → 56,4°.
+ * The ray enters nearer to the edge when it would otherwise pass below the second face. A ray that has been totally
+ * reflected is drawn to the next face only. α₂ and γ₂ below zero: the ray lies on the other side of the perpendicular.
+ */
+import OtrStyles from './OtrStyles.astro';
+---
+
+<OtrStyles />
+<figure class="g7 g7--stack orp otr psm fs2 fs2--wide not-content" style="--h: 380px; --hm: 330px; --ar: 1.25; --fs2-pic: 1.7fr" data-otr-prism>
+	<div class="g7__grid">
+		<svg class="g7__svg otr-draw" role="img" aria-label="Луч преломляется на двух гранях стеклянной призмы и отклоняется к её основанию"></svg>
+		<div class="g7__side">
+			<label class="g7__slider otr-ca"><span>Угол падения <i>α</i><sub>1</sub></span><output data-o="alpha"></output><input type="range" min="0" max="80" step="1" value="45" data-in="alpha" /></label>
+			<label class="g7__slider"><span>Преломляющий угол <i>θ</i></span><output data-o="theta"></output><input type="range" min="10" max="70" step="1" value="60" data-in="theta" /></label>
+			<div class="g7__row otr-full">
+				<div class="g7__seg" role="group" aria-label="Вещество призмы" data-med>
+					<button type="button" class="g7__btn" aria-pressed="true" value="1.5">Стекло 1,5</button>
+					<button type="button" class="g7__btn" aria-pressed="false" value="1.7">Тяжёлое стекло 1,7</button>
+				</div>
+			</div>
+			<ul class="g7__read otr-full psm-reads">
+				<li><span><i>γ</i><sub>1</sub></span><b class="is-g" data-r="g1"></b></li>
+				<li><span><i>α</i><sub>2</sub></span><b class="is-a" data-r="a2"></b></li>
+				<li><span><i>γ</i><sub>2</sub></span><b class="is-g" data-r="g2"></b></li>
+				<li><span>Угол <i>δ</i></span><b class="is-d" data-r="delta"></b></li>
+			</ul>
+			<p class="otr-calc otr-full" data-calc aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Луч одного цвета. Пунктир — направление падающего луча.</figcaption>
+</figure>
+
+<style is:global>
+	.psm .psm-reads { grid-template-columns: repeat(auto-fit, minmax(min(46%, 7.6rem), 1fr)); }
+	.psm .otr-calc { min-height: 2.6rem; display: flex; align-items: center; }
+	.psm .psm-back { fill: none; stroke: var(--orp-beam); stroke-width: 1.2; stroke-dasharray: 2 4; opacity: 0.8; }
+</style>
+
+<script>
+	import { N_FLINT, N_GLASS, prismPath } from './refr';
+	import { add, angle, dist, dot, line, mul, n1, normal, path, pt, ray, sub, sym, text, toEdge, type P } from './draw';
+	import { fmt, k, segment, slider, stage, tex } from './ui';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-prism]')) {
+		const q = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.otr-draw');
+		let n = N_GLASS;
+		let draw = () => {};
+		const iA = slider(root, 'alpha', () => draw());
+		const iT = slider(root, 'theta', () => draw());
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			draw = () => {
+				const a = +iA.value;
+				const th = +iT.value;
+				const half = (th * Math.PI) / 360;
+				// the height is the same at every angle; a wide prism on a phone gets lower to fit the frame
+				const h = Math.min(H - (small ? 120 : 120), (W * (small ? 0.62 : 0.5)) / (2 * Math.tan(half)));
+				const T = pt(W / 2, 44);
+				const p = prismPath(a, th, n, T, h / Math.cos(half), small ? 0.5 : 0.52);
+				let s = path('otr-glass', `${line(T, p.L, p.R)}Z`);
+				const l = small ? 44 : 58;
+				s += normal(p.A, p.N1, l, l) + normal(p.B, p.N2, l, l);
+				const edge = (o: P, d: P) => toEdge(o, d, W, H);
+				s += path('otr-virt', line(p.A, edge(p.A, p.din)));
+				if (p.dout && p.X) {
+					// the outgoing ray continued back to the line of the incident one: δ is the angle between them
+					s += path('psm-back', line(p.X, p.B));
+					const reach = Math.max(Math.abs(dot(sub(p.B, p.X), p.dout)) + (small ? 50 : 64), small ? 84 : 120) + (p.delta! < 24 && W > 300 ? 26 : 0);
+					s += angle(p.X, p.din, p.dout, reach, 'd', sym('δ'), 22, reach + 40);
+				}
+				s += ray(edge(p.A, mul(p.din, -1)), p.A, { at: 0.45 }) + ray(p.A, p.B, { at: 0.5 });
+				if (p.dout) s += ray(p.B, edge(p.B, p.dout), { at: 0.78 });
+				else {
+					// to the base or, near the edge of the prism, to the first face
+					const to = [[p.L, pt(0, 1)], [p.L, mul(p.N1, -1)]].map(([o, N]) => (dot(p.dback, N) > 1e-6 ? dot(sub(o, p.B), N) / dot(p.dback, N) : Infinity));
+					s += ray(p.B, add(p.B, mul(p.dback, Math.min(...to))), { at: 0.55 });
+				}
+				const r = small ? 25 : 30;
+				s += angle(p.A, mul(p.N1, -1), mul(p.din, -1), r, 'a', sym('α', '1'), 26, 74);
+				// in a thin prism there is no room for the angles inside: their values stand below the drawing
+				const inn = dist(p.A, p.B);
+				if (inn > 84) s += angle(p.A, p.N1, p.dmid, r, 'g', sym('γ', '1'), 24, inn / 2 - 11) + angle(p.B, mul(p.N2, -1), mul(p.dmid, -1), r, 'a', sym('α', '2'), 24, inn / 2 - 11);
+				s += (p.dout ? angle(p.B, p.N2, p.dout, r, 'g', sym('γ', '2'), 26, 74) : '');
+				const f1 = sub(p.L, T);
+				const f2 = sub(p.R, T);
+				const F = Math.hypot(f1.x, f1.y);
+				s += path('otr-arc psm-th', `M${n1(T.x + (f1.x / F) * 22)} ${n1(T.y + (f1.y / F) * 22)}A22 22 0 0 0 ${n1(T.x + (f2.x / F) * 22)} ${n1(T.y + (f2.y / F) * 22)}`, 'style="stroke:var(--sl-color-gray-1);stroke-width:1.8"');
+				s += text(T.x, T.y - 9, sym('θ'), 't-w t-halo');
+				s += text(9, 19, 'воздух', 't-small t-halo', 'start') + text(T.x, p.L.y + 18, 'основание', 't-small t-halo');
+				svg.innerHTML = s;
+				q('[data-o="alpha"]').textContent = `${a}°`;
+				q('[data-o="theta"]').textContent = `${th}°`;
+				const deg = (x: number | null) => (x === null ? '—' : `${fmt(x, 1)}°`);
+				q('[data-r="g1"]').textContent = deg(p.g1);
+				q('[data-r="a2"]').textContent = deg(p.a2);
+				q('[data-r="g2"]').textContent = deg(p.g2);
+				q('[data-r="delta"]').textContent = deg(p.delta);
+				const g2 = p.g2 === null ? '' : tex(fmt(p.g2, 1));
+				q('[data-calc]').innerHTML = p.delta === null ? 'Полное отражение на второй грани' : k(`\\delta=${a}^\\circ+${p.g2! < -0.05 ? `(${g2}^\\circ)` : `${g2}^\\circ`}-${th}^\\circ=${tex(fmt(p.delta, 1))}^\\circ`);
+			};
+			draw();
+		}, 640);
+		segment(q('[data-med]'), (b) => {
+			n = b.value === '1.7' ? N_FLINT : N_GLASS;
+			draw();
+		});
+	}
+</script>

@@ -1,0 +1,258 @@
+---
+/**
+ * «Куда идёт бо́льшая часть света?» (interactive task, the pattern of WaveDirTask): the media, the incident ray and four numbered ways on
+ * in one neutral color; the pupil taps a ray or its number and presses «Проверить». Eight cases, the right angles from refr.ts:
+ *   1 air → glass 50° → 30,7°;  2 water → air 30° → 41,7°;  3 air → water 0° → 0°;  4 glass → air 60° → total reflection;
+ *   5 glass → water 45° → 52,9°;  6 a glass plate, 50° → out at 50°, shifted;  7 a glass prism θ = 40°, α₁ = 30° → 21,7° to the
+ *   base;  8 a hollow prism with air in water θ = 40°, α₁ = 20° → 10,3° toward the edge.
+ * The wrong ways carry the usual mistakes, each with its hint. A right answer turns the ray red; at a boundary the weak
+ * reflected ray appears too, with the brightness of Fresnel's formulas.
+ */
+import OtrStyles from './OtrStyles.astro';
+---
+
+<OtrStyles />
+<figure class="g7 orp otr rft fs2 fs2--wide not-content" style="--fs2-pic: 1.6fr" data-otr-task>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 290" role="group" aria-label="Падающий луч и четыре возможных продолжения с номерами" data-svg></svg>
+		<div class="g7__side">
+			<p class="rft__q"><b data-no></b> <span data-ask></span></p>
+			<div class="rft__opts" role="group" aria-label="Номер луча">
+				{[1, 2, 3, 4].map((i) => (
+					<button type="button" class="g7__btn" data-opt={i} aria-pressed="false">{i}</button>
+				))}
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check disabled>Проверить</button>
+				<button type="button" class="g7__btn" data-show>Показать ответ</button>
+				<button type="button" class="g7__btn" data-next>Следующий случай</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+</figure>
+
+<style is:global>
+	.otr.rft .g7__side { grid-template-columns: minmax(0, 1fr); }
+	.rft .rft__q { margin: 0; min-height: 4.6em; font-size: var(--sl-text-base); line-height: 1.45; color: var(--sl-color-gray-1); }
+	.rft .rft__opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+	.rft .rft__opts .is-right { background: color-mix(in oklab, var(--g7-green) 35%, transparent) !important; border-color: var(--g7-green); color: var(--sl-color-white); }
+	.rft .rft__opts .is-wrong { background: color-mix(in oklab, var(--g7-red) 30%, transparent); border-color: var(--g7-red); color: var(--sl-color-white); }
+	.rft .g7__msg { min-height: 9.8em; }
+	.rft .g7__msg.is-wrong { background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6)); }
+	.rft .rft-way { cursor: pointer; }
+	.rft .rft-way.is-off { opacity: 0.22; cursor: default; }
+	.rft .rft-hit { fill: none; stroke: transparent; stroke-width: 20; }
+	.rft .rft-badge { fill: var(--g7-paper); stroke: var(--sl-color-gray-1); stroke-width: 1.5; }
+	.rft .rft-way.is-pick .rft-badge { fill: var(--sl-color-accent); stroke: var(--sl-color-accent); }
+	.rft .g7__svg .rft-way.is-pick text { fill: var(--sl-color-black); }
+	.rft .rft-way.is-pick .otr-ray__l { stroke: var(--sl-color-white); stroke-width: 3.6px !important; }
+	.rft .g7__svg .rft-num { font-size: 13px; font-weight: 700; fill: var(--sl-color-white); }
+</style>
+
+<script>
+	import { fresnelR, plate, prismPath, refraction, N_GLASS, N_WATER } from './refr';
+	import { add, angle, dir, dot, line, mul, n1, normal, path, pt, ray, sub, sym, text, toEdge, type P } from './draw';
+
+	const [W, H] = [340, 290];
+	const HINT = {
+		straight: 'Так луч идёт, только если падает перпендикулярно или если показатели преломления одинаковы.',
+		side: 'Преломлённый луч лежит по другую сторону от перпендикуляра, чем падающий.',
+		way: 'Сравните показатели преломления: там, где среда плотнее, луч ближе к перпендикуляру.',
+		total: 'Полное отражение бывает только при переходе в менее плотную среду и при угле больше предельного.',
+		beyond: 'Сравните угол падения с предельным углом: для стекла и воздуха он около 42°.',
+		along: 'Так луч идёт только при угле падения, равном предельному.',
+		oneFace: 'Луч преломляется и на второй грани.',
+		perp: 'Луч, который падает перпендикулярно границе, не преломляется.',
+		plate: 'Вторая грань параллельна первой: на ней углы те же, но в обратном порядке.',
+		hollow: 'Внутри этой призмы среда менее плотная, чем снаружи.',
+	};
+	type Way = { pts: P[]; hint: string }; // from the point where the rays part, the last point is a direction
+	interface Case {
+		ask: string;
+		back: string; // the media and the angles
+		from: P[]; // the incident ray
+		ways: Way[];
+		right: number;
+		weak?: { p: P; d: P; share: number };
+		why: string;
+	}
+	const med = (n: number) => (n === 1 ? 'воздух' : n === N_WATER ? 'вода, n = 1,33' : 'стекло, n = 1,5');
+	const fill = (n: number) => (n === 1 ? '' : n === N_WATER ? 'otr-water' : 'otr-glass otr-bare');
+	type Opt = ['refr', number, string] | ['refl', string] | ['along', string];
+
+	/** A flat boundary: the denser medium lies below; `down`: the light comes from above. */
+	const boundary = (a: number, na: number, nb: number, down: boolean, opts: Opt[], right: number, why: string): Case => {
+		const O = pt(170, 145);
+		const s = down ? 1 : -1;
+		const on = (g: number) => pt(Math.sin((g * Math.PI) / 180), s * Math.cos((g * Math.PI) / 180));
+		const back = pt(Math.sin((a * Math.PI) / 180), -s * Math.cos((a * Math.PI) / 180));
+		const [top, low] = down ? [na, nb] : [nb, na];
+		const u = on(a);
+		return {
+			ask: `Свет идёт из ${na === 1 ? 'воздуха' : na === N_WATER ? 'воды' : 'стекла'} в ${nb === 1 ? 'воздух' : nb === N_WATER ? 'воду' : 'стекло'}. Куда идёт бо́льшая часть света?`,
+			back:
+				(fill(top) && `<rect class="${fill(top)}" width="${W}" height="${O.y}"/>`) +
+				(fill(low) && `<rect class="${fill(low)}" y="${O.y}" width="${W}" height="${H - O.y}"/>`) +
+				path('otr-edge', `M0 ${O.y}H${W}`) + normal(O, pt(0, -1), 118, 118) +
+				(a ? angle(O, pt(0, -s), mul(u, -1), 34, 'a', `${a}°`, 30) : path('otr-sq', `M${O.x} ${O.y - 10 * s}h-10v${10 * s}`)) +
+				text(8, O.y - 9, med(top), 't-small t-halo', 'start') + text(8, O.y + 18, med(low), 't-small t-halo', 'start'),
+			from: [toEdge(O, mul(u, -1), W, H), O],
+			ways: opts.map((o) => ({ pts: [o[0] === 'refl' && a === 0 ? add(O, pt(18, 0)) : O, o[0] === 'refr' ? on(o[1]) : o[0] === 'refl' ? back : pt(1, 0)], hint: o[o.length - 1] as string })),
+			right,
+			weak: opts[right][0] === 'refr' && a ? { p: O, d: back, share: fresnelR(na, nb, a) } : undefined,
+			why,
+		};
+	};
+	const g = (na: number, nb: number, a: number) => refraction(na, nb, a)!;
+	const rot = (d: P, deg: number) => {
+		const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+		return pt(d.x * c - d.y * s, d.x * s + d.y * c);
+	};
+
+	const plateCase = (): Case => {
+		const [a, d] = [50, 84];
+		const p = plate(a, d, N_GLASS);
+		const O = pt(128, 98);
+		const u = dir(90 - a);
+		const E = add(O, pt(p.inside, d));
+		return {
+			ask: 'Стеклянная пластинка стоит в воздухе. Куда идёт бо́льшая часть света?',
+			back:
+				`<rect class="otr-glass otr-bare" y="${O.y}" width="${W}" height="${d}"/>` + path('otr-edge', `M0 ${O.y}H${W}M0 ${O.y + d}H${W}`) + normal(O, pt(0, -1), 78, 60) +
+				angle(O, pt(0, -1), mul(u, -1), 34, 'a', `${a}°`, 30) + text(8, O.y - 9, 'воздух', 't-small t-halo', 'start') + text(8, O.y + 18, 'стекло, n = 1,5', 't-small t-halo', 'start'),
+			from: [toEdge(O, mul(u, -1), W, H), O],
+			ways: [
+				{ pts: [O, E, dir(90 - p.g)], hint: HINT.oneFace },
+				{ pts: [O, E, u], hint: '' },
+				{ pts: [O, u], hint: HINT.straight },
+				{ pts: [O, E, dir(90 - 75)], hint: HINT.plate },
+			],
+			right: 1,
+			why: 'Углы на второй грани повторяются в обратном порядке: луч выходит под 50° и только сдвинут.',
+		};
+	};
+	/** A prism of index n in n0; the ways: by the angles of the turn at the first and the second face (+ toward the base). */
+	const prismCase = (a: number, n: number, n0: number, ask: string, names: [string, string], opts: (p: ReturnType<typeof prismPath>) => { turn?: [number, number]; back?: true; hint: string }[], right: number, why: string): Case => {
+		const T = pt(172, 44);
+		const p = prismPath(a, 40, n, T, 196, 0.55, n0);
+		const at = (d: P) => add(p.A, mul(d, dot(sub(p.B, p.A), p.N2) / dot(d, p.N2)));
+		return {
+			ask,
+			back:
+				(n0 === 1 ? '' : `<rect class="otr-water" width="${W}" height="${H}"/>`) +
+				path(n === 1 ? 'otr-glass rft-hollow' : 'otr-glass', `${line(T, p.L, p.R)}Z`, n === 1 ? 'style="fill:var(--g7-paper)"' : '') +
+				normal(p.A, p.N1, 40, 62) + angle(p.A, mul(p.N1, -1), mul(p.din, -1), 36, 'a', `${a}°`, 30) +
+				text(T.x, T.y - 10, `${sym('θ')} = 40°`, 't-halo') + text(8, 18, names[0], 't-small t-halo', 'start') + text((p.L.x + p.R.x) / 2, p.L.y - 9, names[1], 't-small t-halo'),
+			from: [toEdge(p.A, mul(p.din, -1), W, H), p.A],
+			ways: opts(p).map((o) => {
+				if (o.back) return { pts: [p.A, sub(p.din, mul(p.N1, 2 * dot(p.din, p.N1)))], hint: o.hint };
+				const [t1, t2] = o.turn!;
+				return { pts: [p.A, at(rot(p.din, t1)), rot(p.din, t1 + t2)], hint: o.hint };
+			}),
+			right,
+			why,
+		};
+	};
+	const CASES: Case[] = [
+		boundary(50, 1, N_GLASS, true, [['refr', 50, HINT.straight], ['refr', g(1, N_GLASS, 50), ''], ['refr', -g(1, N_GLASS, 50), HINT.side], ['refr', 72, HINT.way]], 1, 'sin <i>γ</i> = sin 50° / 1,5 ≈ 0,51, угол преломления <i>γ</i> ≈ 31°. Часть света отражается.'),
+		boundary(30, N_WATER, 1, false, [['refr', g(1, N_WATER, 30), HINT.way], ['refr', 30, HINT.straight], ['refr', g(N_WATER, 1, 30), ''], ['refl', HINT.total]], 2, 'sin <i>γ</i> = 1,33 · 0,5 = 0,665, <i>γ</i> ≈ 42°. Угол 30° меньше предельного 49°, поэтому луч выходит.'),
+		boundary(0, 1, N_WATER, true, [['refr', 0, ''], ['refr', 20, HINT.perp], ['refr', -20, HINT.perp], ['refl', HINT.total]], 0, 'Луч, перпендикулярный границе, не преломляется.'),
+		boundary(60, N_GLASS, 1, false, [['refr', g(1, N_GLASS, 60), HINT.beyond], ['refr', 60, HINT.straight], ['along', HINT.along], ['refl', '']], 3, 'Угол 60° больше предельного 42°: свет отражается полностью.'),
+		boundary(45, N_GLASS, N_WATER, false, [['refl', HINT.total], ['refr', g(N_GLASS, N_WATER, 45), ''], ['refr', 38.8, HINT.way], ['refr', 45, HINT.straight]], 1, 'Предельный угол для стекла и воды 62°, луч выходит: sin <i>γ</i> = 1,5 · 0,707 / 1,33 ≈ 0,80, <i>γ</i> ≈ 53°.'),
+		plateCase(),
+		prismCase(30, N_GLASS, 1, 'Стеклянная призма стоит в воздухе. Куда идёт бо́льшая часть света?', ['воздух', 'n = 1,5'], (p) => [
+			{ turn: [0, 0], hint: HINT.straight },
+			{ turn: [-(30 - p.g1), -(p.delta! - 30 + p.g1)], hint: HINT.way },
+			{ turn: [30 - p.g1, 0], hint: HINT.oneFace },
+			{ turn: [30 - p.g1, p.delta! - 30 + p.g1], hint: '' },
+		], 3, 'Обе грани поворачивают луч к основанию, всего на 22°.'),
+		prismCase(20, 1, N_WATER, 'Полая призма с воздухом внутри стоит в воде. Куда идёт бо́льшая часть света?', ['вода, n = 1,33', 'воздух'], (p) => [
+			{ turn: [20 - p.g1, p.delta! - 20 + p.g1], hint: '' },
+			{ turn: [0, 0], hint: HINT.straight },
+			{ turn: [p.g1 - 20, -p.delta! + 20 - p.g1], hint: HINT.hollow },
+			{ back: true, hint: 'Полное отражение здесь было бы только при угле падения больше 49°.' },
+		], 0, 'Внутри среда менее плотная, поэтому призма поворачивает луч к вершине, на 10°.'),
+	];
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-task]')) {
+		const q = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('[data-svg]');
+		const btns = [...root.querySelectorAll<HTMLButtonElement>('[data-opt]')];
+		const msg = q<HTMLElement>('[data-msg]');
+		const START = 'Выберите луч: нажмите на него или на его номер.';
+		let c = 0;
+		let pick: number | null = null;
+		let solved = false;
+		const say = (cls: string, html: string) => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const draw = () => {
+			const C = CASES[c];
+			let s = C.back;
+			if (solved && C.weak) s += ray(C.weak.p, toEdge(C.weak.p, C.weak.d, W, H), { share: C.weak.share, at: 0.6 });
+			const ways = C.ways.map((w, i) => {
+				const d = w.pts[w.pts.length - 1];
+				const ps = w.pts.slice(0, -1);
+				const last = ps[ps.length - 1];
+				const end = toEdge(last, d, W, H, 14);
+				const all = [...ps, end];
+				const right = solved && i === C.right;
+				const segs = all.slice(1).map((p, j) => ray(all[j], p, { cls: right ? '' : 'otr-neutral', share: right ? 1 : 0.8, at: j === all.length - 2 ? 0.55 : null })).join('');
+				return `<g class="rft-way${pick === i && !solved ? ' is-pick' : ''}${solved && !right ? ' is-off' : ''}" data-way="${i}">${path('rft-hit', line(...all))}${segs}<circle class="rft-badge" cx="${n1(end.x)}" cy="${n1(end.y)}" r="11"/>${text(end.x, end.y + 4.6, String(i + 1), 'rft-num')}</g>`;
+			});
+			// the chosen ray on top
+			const top = solved ? C.right : pick;
+			s += ways.filter((_, i) => i !== top).join('') + (top === null ? '' : ways[top]);
+			s += ray(C.from[0], C.from[1], { at: 0.45 });
+			svg.innerHTML = s;
+			q('[data-no]').textContent = `Случай ${c + 1} из ${CASES.length}.`;
+			q('[data-ask]').textContent = C.ask;
+			btns.forEach((b, i) => {
+				b.setAttribute('aria-pressed', String(i === pick && !solved));
+				b.classList.toggle('is-right', solved && i === C.right);
+			});
+			q<HTMLButtonElement>('[data-check]').disabled = pick === null || solved;
+			q<HTMLButtonElement>('[data-show]').disabled = solved;
+		};
+		const clear = () => btns.forEach((b) => b.classList.remove('is-wrong'));
+		const choose = (i: number) => {
+			if (solved) return;
+			pick = i;
+			clear();
+			say('', 'Нажмите «Проверить».');
+			draw();
+		};
+		const solve = (cls: string, lead: string) => {
+			solved = true;
+			clear();
+			say(cls, `<b>${lead}</b> ${CASES[c].why}`);
+			draw();
+		};
+		btns.forEach((b, i) => b.addEventListener('click', () => choose(i)));
+		svg.addEventListener('click', (e) => {
+			const w = (e.target as Element).closest<SVGGElement>('[data-way]');
+			if (w) choose(Number(w.dataset.way));
+		});
+		q('[data-check]').addEventListener('click', () => {
+			if (pick === null) return;
+			if (pick === CASES[c].right) return solve('is-right', 'Верно.');
+			say('is-wrong', `<b>Подумайте ещё.</b> ${CASES[c].ways[pick].hint}`);
+			btns[pick].classList.add('is-wrong');
+			pick = null;
+			draw();
+		});
+		q('[data-show]').addEventListener('click', () => solve('', `Ответ: луч ${CASES[c].right + 1}.`));
+		q('[data-next]').addEventListener('click', () => {
+			c = (c + 1) % CASES.length;
+			pick = null;
+			solved = false;
+			clear();
+			say('', START);
+			draw();
+		});
+		say('', START);
+		draw();
+	}
+</script>

@@ -1,0 +1,180 @@
+---
+/**
+ * «Где это встречается», one figure for each paragraph:
+ *   pic="finger"        a fingerprint scanner: a right-angled glass prism (n = 1,5) under the finger; light falls on the long face at
+ *                       45° > 41,8°: total reflection where there is air, light goes into the skin (n = 1,38–1,55, drawn for 1,45: at 47°)
+ *                       where a ridge touches;
+ *   pic="refractometer" a drop between a lid and a prism (n = 1,7): in the prism no ray is steeper to the perpendicular than α₀,
+ *                       sin α₀ = n/1,7: water (1,333) 51,6°, juice with 20 % of sugar (1,364) 53,4°. The border in the eyepiece and the
+ *                       scale stand in proportion to α₀ (sugarIndex in refr.ts);
+ *   pic="oil"           two rods in sunflower oil (n ≈ 1,47): ordinary glass (1,52) is seen, borosilicate glass (1,47) vanishes.
+ */
+import OtrStyles from './OtrStyles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import { N_GLASS, critical, refraction, sugarIndex } from './refr';
+import { add, angle, dir, line, mul, n1, normal, path, pt, ray, sym, text } from './draw';
+interface Props {
+	pic: 'finger' | 'refractometer' | 'oil';
+}
+const { pic } = Astro.props;
+const [W, H] = [220, 190];
+type Pan = { ttl: string; svg: string; label: string };
+
+const SKIN = 1.45; // refractive index of the skin
+const finger = (): Pan[] => {
+	const Y = 78; // the long face
+	// each ray starts at the lamp's front and ends at the camera's lens, both at right angles to the beam
+	const beam = [-13, 0, 13].map((k) => {
+		const p = pt(110 + k, Y);
+		const inn = add(p, mul(pt(-1, 1), 61.5 + k / 2));
+		const out = add(p, mul(pt(1, 1), 63 - k / 2));
+		return ray(inn, p, { at: 0.5 }) + ray(p, out, { at: 0.6 });
+	}).join('');
+	const scan =
+		path('otr-glass', `M34 ${Y}H186L110 ${Y + 76}Z`) + beam +
+		`<g transform="translate(46 ${Y + 64}) rotate(-45)"><rect class="otr-metal" x="-13" y="-19" width="13" height="38" rx="3"/><rect class="usp-bulb" x="0" y="-17" width="4" height="34" rx="2"/></g>` +
+		`<g transform="translate(174 ${Y + 64}) rotate(-135)"><rect class="otr-metal" x="-22" y="-14" width="17" height="28" rx="3"/><rect class="otr-metal" x="-6" y="-17" width="7" height="34" rx="2"/></g>` +
+		text(36, H - 8, 'лампа', 't-small') + text(184, H - 8, 'камера', 't-small') + '<g data-hand></g>';
+	// ridges touch the glass, between them there is air
+	const G = 118;
+	let skin = `M0 0H${W}V60`;
+	for (let i = 2; i >= 0; i--) {
+		const x = 36 + i * 74;
+		skin += `L${x + 37 > W ? W : x + 37} 68Q${x + 22} 72 ${x + 18} ${G - 6}Q${x + 17} ${G} ${x + 12} ${G}H${x - 12}Q${x - 17} ${G} ${x - 18} ${G - 6}Q${x - 22} 72 ${x - 37} 68`;
+	}
+	skin += 'Z';
+	const zoom =
+		`<rect class="otr-glass otr-bare" y="${G}" width="${W}" height="${H - G}"/>` + path('usp-skin', skin) + path('otr-edge', `M0 ${G}H${W}`) +
+		ray(pt(73 - 66, G + 66), pt(73, G), { at: 0.5 }) + ray(pt(73, G), pt(73 + 66, G + 66), { at: 0.6 }) +
+		ray(pt(175 - 66, G + 66), pt(175, G), { at: 0.42 }) + ray(pt(175, G), add(pt(175, G), mul(dir(-90 + refraction(N_GLASS, SKIN, 45)!), 34)), { at: null, share: 0.8 }) +
+		`<circle class="usp-glow" cx="183" cy="${G - 8}" r="11"/>` +
+		text(110, 34, 'кожа', 't-halo') + text(73, G - 14, 'воздух', 't-small t-halo') + text(W - 6, H - 8, 'стекло', 't-small t-halo', 'end');
+	// the print: dark ridges around a core
+	let print = '';
+	for (let i = 1; i < 14; i++) {
+		// ovals around the core, each broken at another place
+		const [rx, ry] = [i * 6.4, i * 7.6];
+		const at = (deg: number) => add(pt(110, 88), pt(rx * Math.cos((deg * Math.PI) / 180), ry * Math.sin((deg * Math.PI) / 180)));
+		const from = i * 77;
+		const p = at(from + 9);
+		const q = at(from + 175);
+		const r = at(from + 351);
+		print += `M${n1(p.x)} ${n1(p.y)}A${n1(rx)} ${n1(ry)} 0 0 1 ${n1(q.x)} ${n1(q.y)}A${n1(rx)} ${n1(ry)} 0 0 1 ${n1(r.x)} ${n1(r.y)}`;
+	}
+	const photo = `<rect class="usp-photo" width="${W}" height="${H}"/><clipPath id="otr-usp-print"><ellipse cx="110" cy="95" rx="64" ry="84"/></clipPath><g clip-path="url(#otr-usp-print)">${path('usp-ridge', print)}</g>`;
+	return [
+		{ ttl: 'Палец на призме', svg: scan, label: 'Палец прижат к верхней грани стеклянной призмы. Свет лампы отражается от этой грани в камеру' },
+		{ ttl: 'Кожа у стекла, увеличено', svg: zoom, label: 'Там, где под кожей воздух, луч отражается полностью; там, где гребешок касается стекла, луч уходит в кожу' },
+		{ ttl: 'Снимок камеры', svg: photo, label: 'Тёмные линии гребешков на светлом поле' },
+	];
+};
+
+const refractometer = (): Pan[] => {
+	const NP = 1.7;
+	const O = pt(74, 72);
+	const a = critical(NP, sugarIndex(20))!;
+	const down = dir(90 - a);
+	const far = add(O, mul(down, 128));
+	const scheme =
+		path('otr-glass', `M22 ${O.y}H204V176H60Z`) +
+		path('usp-shade', `${line(O, far)}L204 ${n1(far.y)}V${O.y}Z`) +
+		path('usp-juice', `M30 ${O.y - 9}H196V${O.y}H30Z`) + path('otr-metal', `M26 ${O.y - 21}H200V${O.y - 9}H26Z`) +
+		[46, 82, 118].map((x) => ray(pt(x - 9, 14), pt(x, O.y - 23), { at: 0.6, share: 0.8 })).join('') +
+		normal(O, pt(0, 1), 100, 0) +
+		[10, 41, a].map((g) => ray(O, add(O, mul(dir(90 - g), g === a ? 128 : 98)), { at: 0.72 })).join('') +
+		angle(O, pt(0, 1), down, 40, 'a', sym('α', '0'), 24, 60) +
+		text(178, O.y + 24, 'тень', 'usp-num', 'middle') + text(70, 186, 'призма', 't-small', 'start') + text(204, O.y - 27, 'крышка', 't-small t-halo', 'end') + text(4, 28, 'свет', 't-small', 'start');
+	const [y0, y30] = [156, 40];
+	const at = (s: number) => y0 - ((y0 - y30) * (critical(NP, sugarIndex(s))! - critical(NP, sugarIndex(0))!)) / (critical(NP, sugarIndex(30))! - critical(NP, sugarIndex(0))!);
+	const field = (s: number, i: number) => {
+		let ticks = `M96 ${n1(at(0))}V${n1(at(30))}`;
+		let nums = '';
+		for (let k = 0; k <= 30; k += 2) ticks += `M96 ${n1(at(k))}h${k % 10 ? 6 : 12}`;
+		for (const k of [0, 10, 20, 30]) nums += text(113, at(k) + 4.5, String(k), 'usp-num', 'start');
+		return `<clipPath id="otr-usp-f${i}"><circle cx="110" cy="95" r="88"/></clipPath><g clip-path="url(#otr-usp-f${i})"><rect class="usp-dark" width="${W}" height="${H}"/><rect class="usp-light" y="${n1(at(s))}" width="${W}" height="${H}"/>${path('usp-tick', ticks)}${nums}${text(92, 72, 'сахар, %', 'usp-num', 'end')}</g><circle class="usp-tube" cx="110" cy="95" r="88"/>`;
+	};
+	return [
+		{ ttl: 'Капля на призме', svg: scheme, label: 'Между крышкой и призмой капля сока. Лучи входят в призму под разными углами, но не больше предельного, дальше тень' },
+		{ ttl: 'В окуляре: вода', svg: field(0, 0), label: 'Граница света и тени стоит на делении 0 процентов' },
+		{ ttl: 'В окуляре: сок', svg: field(20, 1), label: 'Граница света и тени стоит на делении 20 процентов' },
+	];
+};
+
+const oil = (): Pan[] => {
+	const [L, R, T, B, Y] = [104, 256, 62, 214, 104]; // the glass and the level of the oil
+	const rod = (x0: number, x1: number, y0: number, y1: number, w = 7) => {
+		const p = pt(x0, y0);
+		const q = pt(x1, y1);
+		const l = Math.hypot(q.x - p.x, q.y - p.y);
+		const n = pt((-(q.y - p.y) / l) * w, ((q.x - p.x) / l) * w);
+		return `${line(add(p, n), add(q, n))}L${n1(q.x - n.x)} ${n1(q.y - n.y)}L${n1(p.x - n.x)} ${n1(p.y - n.y)}Z`;
+	};
+	const svg =
+		path('usp-oil', `M${L + 4} ${Y}H${R - 4}V${B - 12}Q${R - 4} ${B - 6} ${R - 10} ${B - 6}H${L + 10}Q${L + 4} ${B - 6} ${L + 4} ${B - 12}Z`) +
+		// ordinary glass: in the oil its edges are still seen, a little shifted at the surface
+		path('usp-rod', rod(92, 124, 14, Y)) + path('usp-rod usp-rod--in', rod(128, 163, Y, 204)) +
+		// borosilicate glass: nothing is left of it in the oil
+		path('usp-rod', rod(268, 236, 14, Y)) +
+		path('usp-level', `M${L + 4} ${Y}H${R - 4}`) +
+		path('usp-cup', `M${L} ${T}V${B - 10}Q${L} ${B} ${L + 10} ${B}H${R - 10}Q${R} ${B} ${R} ${B - 10}V${T}`) +
+		path('usp-lead', `M78 40L98 40M282 40L262 40M264 154L212 154`) +
+		text(74, 36, 'обычное', 'usp-l', 'end') + text(74, 54, 'стекло', 'usp-l', 'end') + text(286, 36, 'лабораторное', 'usp-l', 'start') + text(286, 54, 'стекло', 'usp-l', 'start') +
+		text(268, 146, 'его конец', 'usp-l', 'start') + text(268, 165, 'не виден', 'usp-l', 'start') + text(92, 170, 'масло', 'usp-l', 'end') + path('usp-lead', 'M94 166L118 166');
+	return [{ ttl: '', svg, label: '' }];
+};
+
+const DATA = {
+	finger: { pans: finger, cap: 'Сканер отпечатка: гребешки кожи касаются стекла, между ними воздух.' },
+	refractometer: { pans: refractometer, cap: 'Рефрактометр: чем больше сахара в капле, тем выше граница света и тени.' },
+	oil: { pans: oil, cap: 'Две стеклянные палочки в подсолнечном масле: одна видна, конец другой исчез.' },
+}[pic];
+const pans = DATA.pans();
+const one = pans.length === 1;
+---
+
+<OtrStyles />
+{pic === 'finger' && <PeopleStyles />}
+<figure class:list={['g7 g7--pic orp otr usp not-content', one && 'g7--narrow']} data-otr-uses={pic}>
+	<div class:list={['g7__grid', !one && 'is-three']}>
+		{pans.map((p) => (
+			<div class="otr-pan">
+				{p.ttl && <p class="otr-ttl">{p.ttl}</p>}
+				<svg class="g7__svg" viewBox={one ? '-50 0 460 226' : `0 0 ${W} ${H}`} role="img" aria-label={p.label || DATA.cap} set:html={p.svg} />
+			</div>
+		))}
+	</div>
+	<figcaption class="g7__caption">{DATA.cap}</figcaption>
+</figure>
+
+<style is:global>
+	@media (max-width: 40rem) {
+		.otr.usp[data-otr-uses='oil'] .g7__svg text.usp-l { font-size: 17px; }
+	}
+	.usp .usp-bulb { fill: hsl(6, 95%, 66%); }
+	.usp .usp-skin { fill: hsl(26, 55%, 66%); stroke: hsl(20, 45%, 38%); stroke-width: 1.4; }
+	.usp .usp-glow { fill: var(--orp-beam); opacity: 0.6; filter: blur(4px); }
+	.usp .usp-photo { fill: hsl(6, 60%, 82%); }
+	.usp .usp-ridge { fill: none; stroke: hsl(8, 60%, 20%); stroke-width: 3.6; stroke-linecap: round; }
+	.usp .usp-shade { fill: hsl(230, 30%, 8%); opacity: 0.5; }
+	.usp .usp-juice { fill: hsl(48, 90%, 58%); }
+	.usp .usp-dark { fill: hsl(216, 45%, 30%); }
+	.usp .usp-light { fill: hsl(48, 55%, 90%); }
+	.usp .usp-tick { fill: none; stroke: hsl(0, 0%, 55%); stroke-width: 1.4; }
+	.usp .g7__svg .usp-num { fill: hsl(0, 0%, 100%); font-weight: 700; paint-order: stroke fill; stroke: hsl(222, 30%, 16%); stroke-width: 3px; }
+	.usp .usp-tube { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 5; }
+	.usp .usp-oil { fill: hsl(46, 90%, 55%, 0.55); }
+	.usp .usp-level { fill: none; stroke: hsl(42, 80%, 45%); stroke-width: 2; }
+	.usp .usp-cup { fill: none; stroke: var(--sl-color-gray-2); stroke-width: 3; stroke-linecap: round; }
+	.usp .usp-rod { fill: color-mix(in oklab, var(--ig-vx) 24%, transparent); stroke: var(--sl-color-gray-1); stroke-width: 1.8; stroke-linejoin: round; }
+	.usp .usp-rod--in { fill: hsl(46, 60%, 80%, 0.35); stroke: hsl(36, 60%, 26%); stroke-width: 1.6; }
+	.usp .usp-lead { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.1; }
+</style>
+
+<script>
+	import { armHand } from '../elektricheskiy-tok/armHand';
+	for (const host of document.querySelectorAll<SVGGElement>('[data-otr-uses="finger"] [data-hand]')) {
+		const arm = armHand(host, { Lh: 140, side: 'R', sleeve: 'hsl(210, 40%, 42%)' });
+		// one finger comes from the right and presses the long face of the prism, the palm down; the sleeve stays outside the frame
+		arm.set({ at: { x: 103, y: 75 }, pose: 'point', dir: Math.PI - 0.52, fore: Math.PI - 0.44, roll: Math.PI });
+	}
+</script>

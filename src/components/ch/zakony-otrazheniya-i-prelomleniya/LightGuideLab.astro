@@ -1,0 +1,218 @@
+---
+/**
+ * A light guide in section: a plastic core n₁ = 1,49 (PMMA) in air, water or a cladding 1,40, straight or bent by 90° with the
+ * middle radius R = 2…10 thicknesses. A narrow ray enters the middle of the flat end; it is traced from wall to wall
+ * (guideRay in refr.ts): at every hit the share of Fresnel stays, the rest goes out at its true angle, down to 1 %. Straight:
+ * the angle at the wall is 90° − r, sin r = sin(entrance)/1,49. Checks, entrance → α: 20 → 76,7; 30 → 70,4; 31 → 69,8; 43 → 62,8.
+ * The light starts to leak at 31° in the cladding and at 43° in water, never in air; a ray along the axis of a bent guide
+ * leaks for R < 7,8 in the cladding and R < 4,2 in water. The round window enlarges the hit with the smallest α. The model
+ * never shows the critical angle. Light that goes into the cladding is stopped at its outer edge (a dark coat).
+ * The absorption in the core is left out; the losses at the two ends are not counted. The screen is a matt glass that touches the
+ * far end, so all light that comes there lights it. Rays that leaked out are drawn a short way, never through the screen.
+ */
+import OtrStyles from './OtrStyles.astro';
+---
+
+<OtrStyles />
+<figure class="g7 g7--stack orp otr lgl fs2 fs2--wide not-content" style="--h: 372px; --hm: 372px; --ar: 1.35; --fs2-pic: 1.75fr" data-otr-guide>
+	<div class="g7__grid">
+		<svg class="g7__svg otr-draw" role="img" aria-label="Луч входит в торец толстого прозрачного световода и отражается от его стенок. В круглом окне увеличено место, где угол падения на стенку наименьший"></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Угол входа</span><output data-o="enter"></output><input type="range" min="0" max="80" step="1" value="20" data-in="enter" /></label>
+			<label class="g7__slider is-off"><span>Радиус изгиба <i>R</i></span><output data-o="bend"></output><input type="range" min="2" max="10" step="0.1" value="10" data-in="bend" disabled /></label>
+			<div class="g7__row otr-full"><span class="g7__label lgl-lab">Вокруг</span>
+				<div class="g7__seg" role="group" aria-label="Среда вокруг световода" data-around>
+					<button type="button" class="g7__btn" aria-pressed="false" value="air">Воздух 1,00</button>
+					<button type="button" class="g7__btn" aria-pressed="false" value="water">Вода 1,33</button>
+					<button type="button" class="g7__btn" aria-pressed="true" value="clad">Оболочка 1,40</button>
+				</div>
+			</div>
+			<div class="g7__row otr-full"><span class="g7__label lgl-lab">Световод</span>
+				<div class="g7__seg" role="group" aria-label="Форма световода" data-shape>
+					<button type="button" class="g7__btn" aria-pressed="true" value="straight">Прямой</button>
+					<button type="button" class="g7__btn" aria-pressed="false" value="bent">Изогнутый</button>
+				</div>
+			</div>
+			<ul class="g7__read otr-full lgl-reads">
+				<li><span>Наименьший угол падения на стенку <i>α</i></span><b class="is-a" data-r="alpha"></b></li>
+				<li><span>До конца дошло света, %</span><b data-r="share"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Световод показан толстым: диаметр настоящего волокна — от сотых долей миллиметра до миллиметра. Поглощение света в нём не учтено. <i>D</i>&nbsp;— толщина световода.</figcaption>
+</figure>
+
+<style is:global>
+	.lgl .lgl-core { fill: color-mix(in oklab, var(--ig-vx) 13%, var(--g7-paper)); stroke: var(--sl-color-gray-1); stroke-width: 1.4; stroke-linejoin: round; }
+	.lgl .lgl-clad { fill: color-mix(in oklab, var(--g7-gold) 20%, var(--g7-paper)); stroke: var(--sl-color-gray-3); stroke-width: 3; stroke-linejoin: round; }
+	.lgl .lgl-ray { fill: none; stroke: var(--orp-beam); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+	.lgl .lgl-glow { fill: var(--orp-beam); filter: blur(4px); }
+	.lgl .lgl-box { fill: var(--g7-steel); stroke: var(--sl-color-gray-2); stroke-width: 1.2; }
+	.lgl .lgl-screen { fill: var(--sl-color-gray-5); stroke: var(--sl-color-gray-2); stroke-width: 1.2; }
+	.lgl .lgl-lens { fill: var(--g7-paper); stroke: var(--sl-color-gray-1); stroke-width: 2; }
+	.lgl .lgl-rim { fill: none; stroke: var(--sl-color-gray-1); stroke-width: 2; }
+	.lgl .lgl-link { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1; stroke-dasharray: 3 3; }
+	.lgl .lgl-spot { fill: hsl(6, 95%, 62%); filter: drop-shadow(0 0 6px hsl(6, 95%, 60%)); }
+	.lgl .lgl-reads { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+	/* the same room for «76,7°» and «—»: the words beside them wrap alike */
+	.lgl .lgl-reads b { min-width: 2.6em; text-align: right; }
+	.lgl .lgl-lab { min-width: 4.6rem; }
+	.lgl .g7__seg .g7__btn { padding-inline: 0.55rem; }
+</style>
+
+<script>
+	import { N_CLAD, N_WATER, guideRay, type Hit } from './refr';
+	import { add, angle, dot, line, mul, n1, normal, path, pt, ray, span, sub, sym, text, type P } from './draw';
+	import { fmt, segment, slider, stage } from './ui';
+
+	const AROUND: Record<string, { n: number; name: string }> = { air: { n: 1, name: 'воздух' }, water: { n: N_WATER, name: 'вода' }, clad: { n: N_CLAD, name: 'оболочка' } };
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-guide]')) {
+		const id = `lgl-${uid++}`;
+		const q = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.otr-draw');
+		let around = 'clad';
+		let bent = false;
+		let draw = () => {};
+		const iE = slider(root, 'enter', () => draw());
+		const iR = slider(root, 'bend', () => draw());
+
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			const x0 = small ? 50 : 84; // the left end
+			const y0 = small ? 82 : 86; // the axis
+			draw = () => {
+				const enter = +iE.value;
+				const R = +iR.value;
+				const { n, name } = AROUND[around];
+				// px of a thickness: a straight guide is drawn thicker, the bent one fits its widest bend
+				const D = bent ? Math.min((H - y0 - 34) / 10.6, (W - x0 - (small ? 26 : 70)) / 11.6) : small ? 32 : 42;
+				const len = (W - x0 - (small ? 30 : 52)) / D;
+				// whatever the bend, the far end of the bent guide stays at the same place
+				const guide = bent ? { a: (small ? 11 : 14) - R, R, b: (H - y0 - 32) / D - R } : { a: len };
+				const tr = guideRay(enter, n, guide);
+				const at = (p: P) => pt(x0 + p.x * D, y0 + p.y * D);
+				const cl = 11; // px, the cladding
+				/** The outline of the guide widened by e px. */
+				const shape = (e: number) => {
+					const h = D / 2 + e;
+					if (!bent) return `M${x0} ${n1(y0 - h)}H${n1(x0 + len * D)}V${n1(y0 + h)}H${x0}Z`;
+					const [xa, yb, r] = [x0 + guide.a * D, y0 + (R + guide.b!) * D, R * D];
+					return `M${x0} ${n1(y0 - h)}H${n1(xa)}A${n1(r + h)} ${n1(r + h)} 0 0 1 ${n1(xa + r + h)} ${n1(y0 + r)}V${n1(yb)}H${n1(xa + r - h)}V${n1(y0 + r)}A${n1(r - h)} ${n1(r - h)} 0 0 0 ${n1(xa)} ${n1(y0 + h)}H${x0}Z`;
+				};
+				// the far end and the screen that touches it: eN out of the guide, eT along the screen
+				const eN = bent ? pt(0, 1) : pt(1, 0);
+				const eT = pt(eN.y, eN.x);
+				const end = at(bent ? pt(guide.a + R, R + guide.b!) : pt(guide.a, 0));
+				const half = D / 2 + 46;
+				let s = '';
+				if (around === 'water') s += `<rect class="otr-water" x="${x0}" y="0" width="${n1(W - x0)}" height="${n1(H)}"/>`;
+				if (around === 'clad') s += path('lgl-clad', shape(cl));
+				s += path('lgl-core', shape(0));
+				if (tr.hits.length === 0 || enter === 0) s += path('otr-normal', line(at(pt(0, 0)), at(pt(guide.a, 0))), 'style="opacity:.5"');
+				// the light that goes out: a glow at the place and the refracted ray
+				/** The way along the ray to the outer edge of the cladding, which follows the wall: a line or an arc. */
+				const toCoat = (h: Hit, c: number) => {
+					const v = sub(h.p, pt(guide.a, R));
+					if (!bent || v.x <= 0 || v.y >= 0) return cl / Math.max(c, 0.02);
+					const rad = Math.hypot(v.x, v.y) * D;
+					if (dot(v, h.N) > 0) return -rad * c + Math.sqrt(rad * rad * c * c + cl * (2 * rad + cl));
+					const q2 = rad * rad * c * c - cl * (2 * rad - cl);
+					return q2 > 0 ? rad * c - Math.sqrt(q2) : 2 * rad * c;
+				};
+				/** A ray in the open ends 6 px before the screen. */
+				const beforeScreen = (h: Hit, from: P, long: number) => {
+					const k = dot(h.dout!, eN);
+					return k > 0 ? Math.min(long, Math.max(0, dot(sub(end, from), eN) / k - 6)) : long;
+				};
+				const outRay = (h: Hit, from: P, long: number, scale: number) => {
+					const lost = h.before - h.after;
+					if (!h.dout || lost < 0.004) return '';
+					const c = dot(h.dout, h.N);
+					// in the cladding the ray ends at its dark coat
+					const L = around === 'clad' && scale === 1 ? toCoat(h, c) : scale === 1 ? beforeScreen(h, from, long) : long;
+					const o = Math.min(1, 0.25 + lost);
+					return `<ellipse class="lgl-glow" cx="${n1(from.x)}" cy="${n1(from.y)}" rx="${n1(7 * scale)}" ry="${n1(7 * scale)}" style="opacity:${(0.75 * o).toFixed(2)}"/>${ray(from, add(from, mul(h.dout, L)), { share: Math.max(0.35, lost), at: around === 'clad' ? null : 0.7 })}`;
+				};
+				const shownHits = tr.hits.filter((h) => h.before > 0.02).slice(0, 60);
+				for (const h of shownHits) s += outRay(h, at(h.p), small ? 46 : 62, 1);
+				// the ray in the core, brighter where there is more light
+				for (let i = 1; i < tr.path.length; i++) {
+					const a = tr.path[i - 1];
+					s += path('lgl-ray', line(at(a.p), at(tr.path[i].p)), `style="opacity:${Math.max(0.15, a.share).toFixed(2)};stroke-width:${n1(1 + 1.4 * a.share)}"`);
+				}
+				// the lamp in the air and its ray
+				const r0 = (enter * Math.PI) / 180;
+				const din = pt(Math.cos(r0), Math.sin(r0));
+				const E = at(pt(0, 0));
+				const lampAt = add(E, mul(din, small ? -28 : -58));
+				s += path('otr-normal', `M${n1(E.x - (small ? 44 : 66))} ${y0}H${n1(E.x)}`);
+				s += ray(lampAt, E, { at: 0.55 });
+				s += `<g transform="translate(${n1(lampAt.x)} ${n1(lampAt.y)}) rotate(${enter})"><rect class="lgl-box" x="-20" y="-6" width="20" height="12" rx="3"/></g>`;
+				if (enter > 6) s += angle(E, pt(-1, 0), mul(din, -1), small ? 24 : 34, 'd');
+				// the screen and the spot
+				const c1 = add(end, mul(eT, -half));
+				const c2 = add(add(end, mul(eT, half)), mul(eN, 6));
+				s += `<rect class="lgl-screen" x="${n1(Math.min(c1.x, c2.x))}" y="${n1(Math.min(c1.y, c2.y))}" width="${n1(Math.abs(c2.x - c1.x))}" height="${n1(Math.abs(c2.y - c1.y))}" rx="2"/>`;
+				if (tr.end) {
+					const hit = add(at(tr.end), mul(eN, 3));
+					s += `<circle class="lgl-spot" cx="${n1(hit.x)}" cy="${n1(hit.y)}" r="6" style="opacity:${tr.share.toFixed(2)}"/>`;
+				}
+				s += bent ? text(c1.x - 6, end.y + 7, 'экран', 't-small t-halo', 'end') : text(W - 6, end.y + half + 17, 'экран', 't-small t-halo', 'end');
+				if (bent) {
+					const O = at(pt(guide.a, R));
+					const m = pt(Math.SQRT1_2, -Math.SQRT1_2);
+					s += `<circle class="otr-dot" cx="${n1(O.x)}" cy="${n1(O.y)}" r="2.4"/>` + span(O, add(O, mul(m, R * D))) + text(O.x + m.x * R * D * 0.5 - 12, O.y + m.y * R * D * 0.5 - 6, sym('R'), 't-halo');
+				}
+				// the thickness D and the names
+				const xd = x0 + (small ? 14 : 20);
+				s += span(pt(xd, y0 - D / 2), pt(xd, y0 + D / 2)) + text(xd, y0 - D / 2 - (around === 'clad' ? cl + 6 : 6), sym('D'), 't-halo');
+				if (around !== 'air') s += text(xd + 22, y0 - D / 2 - (around === 'clad' ? cl + 6 : 6), name, 't-small t-halo', 'start');
+				// the round window: the hit with the smallest angle
+				const low = tr.hits.reduce<Hit | null>((m, h) => (!m || h.alpha < m.alpha - 1e-6 ? h : m), null);
+				// (beside the bent guide; under the straight one there is room for a larger one in the middle)
+				const r = bent ? (small ? 64 : 90) : Math.round(Math.min(W * 0.32, (H - y0 - D / 2 - cl - 42) / 2));
+				const Q = pt(bent ? (small ? r + 8 : r + 22) : Math.round(W / 2), H - r - 12);
+				const lens = (inner: string) => `<circle class="lgl-lens" cx="${Q.x}" cy="${Q.y}" r="${r}"/><g clip-path="url(#${id})">${inner}</g><circle class="lgl-rim" cx="${Q.x}" cy="${Q.y}" r="${r}"/>`;
+				s += `<defs><clipPath id="${id}"><circle cx="${Q.x}" cy="${Q.y}" r="${r}"/></clipPath></defs>`;
+				if (low) {
+					const p = at(low.p);
+					const v = sub(p, Q);
+					const l = Math.hypot(v.x, v.y);
+					s += path('lgl-link', line(add(Q, mul(v, r / l)), p)) + `<circle class="lgl-rim" cx="${n1(p.x)}" cy="${n1(p.y)}" r="7" style="stroke-width:1.3"/>`;
+					const N = low.N;
+					const t = pt(-N.y, N.x);
+					// the wall through the middle of the window, the core on the inner side
+					const far = 2 * r;
+					const wall = [add(Q, mul(t, far)), add(Q, mul(t, -far))];
+					const slab = (a: number, b: number) => `${line(add(wall[0], mul(N, a)), add(wall[1], mul(N, a)), add(wall[1], mul(N, b)), add(wall[0], mul(N, b)))}Z`;
+					let z = around === 'water' ? path('otr-water', slab(0, far)) : around === 'clad' ? path('lgl-clad', slab(0, far), 'style="stroke:none"') : '';
+					z += path('lgl-core', slab(-far, 0));
+					z += normal(Q, N, r * 0.8, r * 0.86);
+					const big = outRay({ ...low, before: 1, after: low.after / low.before }, Q, r * 0.92, 40);
+					z += big.replace(/<ellipse[^>]*>/, `<circle class="lgl-glow" cx="${Q.x}" cy="${Q.y}" r="12" style="opacity:.8"/>`);
+					z += ray(add(Q, mul(low.din, -r * 0.95)), Q, { at: 0.5 }) + ray(Q, add(Q, mul(low.dback, r * 0.95)), { share: low.after / low.before, at: 0.55 });
+					z += angle(Q, mul(N, -1), mul(low.din, -1), r * 0.33, 'a', sym('α'), 20, r * 0.62);
+					s += lens(z);
+				} else s += lens(`<rect class="lgl-core" x="${Q.x - r}" y="${Q.y - r}" width="${2 * r}" height="${2 * r}"/>${ray(pt(Q.x - r, Q.y), pt(Q.x + r, Q.y))}${text(Q.x, Q.y + 26, 'луч не касается', 't-small')}${text(Q.x, Q.y + 42, 'стенок', 't-small')}`);
+				svg.innerHTML = s;
+				q('[data-o="enter"]').textContent = `${enter}°`;
+				q('[data-o="bend"]').textContent = bent ? `${fmt(R, 1)} D` : '—';
+				q('[data-r="alpha"]').textContent = low ? `${fmt(low.alpha, 1)}°` : '—';
+				q('[data-r="share"]').textContent = fmt(100 * tr.share, 0);
+			};
+			draw();
+		}, 660);
+
+		segment(q('[data-around]'), (b) => {
+			around = b.value;
+			draw();
+		});
+		segment(q('[data-shape]'), (b) => {
+			bent = b.value === 'bent';
+			iR.disabled = !bent;
+			iR.closest('label')!.classList.toggle('is-off', !bent);
+			draw();
+		});
+	}
+</script>

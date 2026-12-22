@@ -1,0 +1,107 @@
+---
+/**
+ * A ray through a plane-parallel plate of ice, glass or diamond in air: the angles at the two faces and the shift
+ * x = d·sin(α − γ)/cos γ, drawn to scale (one scale on both axes). Checks, glass: d = 30 мм, α = 30° → 5,8 мм; 50° → 11,5;
+ * 80° → 25,0; d = 60 мм, α = 50° → 23,1; d = 30 мм, α = 50°: ice 9,1, diamond 16,5. The weak reflected rays are left out.
+ */
+import OtrStyles from './OtrStyles.astro';
+---
+
+<OtrStyles />
+<figure class="g7 g7--stack orp otr prl fs2 fs2--wide not-content" style="--h: 360px; --hm: 350px; --ar: 1.3; --fs2-pic: 1.7fr" data-otr-plate>
+	<div class="g7__grid">
+		<svg class="g7__svg otr-draw" role="img" aria-label="Луч проходит через прозрачную пластинку и выходит из неё параллельно падающему лучу, сместившись в сторону"></svg>
+		<div class="g7__side">
+			<label class="g7__slider otr-ca"><span>Угол падения <i>α</i></span><output data-o="alpha"></output><input type="range" min="0" max="80" step="1" value="50" data-in="alpha" /></label>
+			<label class="g7__slider"><span>Толщина пластинки <i>d</i></span><output data-o="d"></output><input type="range" min="10" max="60" step="5" value="30" data-in="d" /></label>
+			<div class="g7__row otr-full">
+				<div class="g7__seg" role="group" aria-label="Вещество пластинки" data-med>
+					<button type="button" class="g7__btn" aria-pressed="false" value="1.31">Лёд 1,31</button>
+					<button type="button" class="g7__btn" aria-pressed="true" value="1.5">Стекло 1,5</button>
+					<button type="button" class="g7__btn" aria-pressed="false" value="2.42">Алмаз 2,42</button>
+				</div>
+			</div>
+			<ul class="g7__read otr-full otr-reads">
+				<li><span>Угол <i>γ</i></span><b class="is-g" data-r="gamma"></b></li>
+				<li><span>Угол выхода</span><b class="is-a" data-r="out"></b></li>
+				<li><span>Смещение <i>x</i></span><b class="is-d" data-r="x"></b></li>
+			</ul>
+			<p class="otr-calc otr-full" data-calc></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Пунктир — путь, которым луч шёл бы без пластинки. Слабые отражённые лучи не показаны.</figcaption>
+</figure>
+
+<style is:global>
+	.prl .otr-calc { min-height: 3.4rem; display: flex; align-items: center; }
+</style>
+
+<script>
+	import { plate, N_DIAMOND, N_ICE } from './refr';
+	import { add, angle, dir, dot, mul, n1, normal, path, pt, ray, span, square, sub, sym, text, toEdge } from './draw';
+	import { fmt, k, segment, slider, stage, tex } from './ui';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-plate]')) {
+		const q = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.otr-draw');
+		let n = 1.5;
+		let draw = () => {};
+		const iA = slider(root, 'alpha', () => draw());
+		const iD = slider(root, 'd', () => draw());
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			const S = W < 300 ? 2.2 : small ? 2.7 : 3; // px per мм
+			draw = () => {
+				const a = +iA.value;
+				const dmm = +iD.value;
+				const p = plate(a, dmm, n);
+				const d = dmm * S;
+				const [y1, y2] = [(H - d) / 2, (H + d) / 2];
+				const u = dir(90 - a); // the incident ray, right and down
+				const v = dir(90 - p.g);
+				// the picture stands in the middle: the path inside, 0…160 px wide
+				const O = pt(W / 2 - (small ? 26 : 40) - (p.inside * S) / 2, y1);
+				const E = add(O, mul(v, d / v.y));
+				const [up, down] = [pt(0, -1), pt(0, 1)];
+				let s = `<rect class="${n === N_DIAMOND ? 'otr-diamond' : n === N_ICE ? 'otr-ice' : 'otr-glass otr-bare'}" x="0" y="${n1(y1)}" width="${n1(W)}" height="${n1(d)}"/>` + path('otr-edge', `M0 ${n1(y1)}H${n1(W)}M0 ${n1(y2)}H${n1(W)}`);
+				const ln = Math.min(74, y1 - 6);
+				s += normal(O, up, ln, Math.min(74, d * 0.9)) + normal(E, up, Math.min(74, d * 0.9), ln);
+				s += path('otr-virt', `M${n1(O.x)} ${n1(O.y)}L${n1(toEdge(O, u, W, H).x)} ${n1(toEdge(O, u, W, H).y)}`);
+				s += ray(toEdge(O, mul(u, -1), W, H), O, { at: 0.5 }) + ray(O, E, { at: 0.55 }) + ray(E, toEdge(E, u, W, H), { at: 0.72 });
+				// x between the two parallel lines, below the plate if there is room for it in the frame
+				if (p.x * S > 3) {
+					const across = pt(u.y, -u.x); // from the ray that left toward the dashed line
+					const edge = toEdge(E, u, W, H, 16);
+					const room = Math.abs(dot(sub(edge, E), u));
+					const want = (p.x * S * Math.abs(across.y) + 10) / u.y; // the upper end then lies 10 px below the plate
+					const P = add(E, mul(u, Math.min(want, room * 0.5)));
+					const Q = add(P, mul(across, p.x * S));
+					s += span(P, Q, 'otr-span--d') + square(Q, mul(u, 1), mul(across, -1), 6);
+					// a narrow shift has its letter beside it, a wide one under its middle
+					const m = p.x * S < 20 ? add(Q, mul(across, 13)) : add(mul(add(P, Q), 0.5), mul(u, 15));
+					s += text(m.x, m.y + 5, sym('x'), 't-d t-w t-halo');
+				}
+				const r = small ? 30 : 36;
+				s += angle(O, up, mul(u, -1), r, 'a', sym('α')) + angle(O, down, v, Math.min(r, d * 0.75), 'g', d > 40 ? sym('γ') : '', 20, d * 0.82);
+				s += angle(E, up, mul(v, -1), Math.min(r, d * 0.75), 'g', d > 40 ? sym('γ') : '', 20, d * 0.82) + angle(E, down, u, r, 'a', sym('α'));
+				// the thickness
+				const xd = small ? W - 14 : W - 44;
+				s += span(pt(xd, y1), pt(xd, y2)) + text(xd - 10, (y1 + y2) / 2 + 5, sym('d'), 't-halo', 'end');
+				s += text(9, 19, 'воздух', 't-small t-halo', 'start') + text(9, H - 9, 'воздух', 't-small t-halo', 'start') + text(9, y1 + 17, n === N_DIAMOND ? 'алмаз' : n === N_ICE ? 'лёд' : 'стекло', 't-small t-halo', 'start');
+				svg.innerHTML = s;
+				q('[data-o="alpha"]').textContent = `${a}°`;
+				q('[data-o="d"]').textContent = `${dmm} мм`;
+				q('[data-r="gamma"]').textContent = `${fmt(p.g, a ? 1 : 0)}°`;
+				q('[data-r="out"]').textContent = `${fmt(p.out, 0)}°`;
+				q('[data-r="x"]').textContent = `${fmt(p.x, 1)} мм`;
+				const g = tex(fmt(p.g, a ? 1 : 0));
+				q('[data-calc]').innerHTML = k(`x=${dmm}\\cdot\\frac{\\sin ${tex(fmt(a - p.g, a ? 1 : 0))}^\\circ}{\\cos ${g}^\\circ}=${tex(fmt(p.x, 1))}~\\text{мм}`);
+			};
+			draw();
+		}, 620);
+		segment(q('[data-med]'), (b) => {
+			n = +b.value;
+			draw();
+		});
+	}
+</script>

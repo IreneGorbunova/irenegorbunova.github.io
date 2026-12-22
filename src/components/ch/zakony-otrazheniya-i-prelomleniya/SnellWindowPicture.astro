@@ -1,0 +1,179 @@
+---
+/**
+ * The world above the water as a diver sees it (n = 1,333).
+ *   «Сбоку»: rays from the sky that stand at 0, 30, 60 and 90° from the vertical go to the eye at 0; 22,0; 40,5 and 48,6°; at 60° from
+ *   the vertical the surface shows the bottom (total reflection). The diver is drawn by the people kit, larger than to scale.
+ *   «Что видит ныряльщик»: the view straight up, the distance from the middle proportional to the angle, to 75°. A thing at z
+ *   degrees from the vertical in the air is seen at arcsin(sin z/1,333): the Sun 22,0°, the pines on the shore (z = 70…90°) in the ring
+ *   44,8…48,6°. The rim is darker by Fresnel's formulas (z = 60° 94 %, 75° 79 %, 85° 42 % passes). Around the circle the surface
+ *   mirrors the bottom.
+ */
+import OtrStyles from './OtrStyles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import { intoWater, seenFromWater } from './refr';
+import { add, dir, line, mul, n1, path, pt, type P } from './draw';
+
+// ---- the view up
+const O = pt(145, 145);
+const PER = 132 / 75; // px per degree
+/** A point at z degrees from the vertical in the air, in the direction az (degrees). */
+const sky = (z: number, az: number): P => add(O, mul(dir(az), seenFromWater(z) * PER));
+const RIM = seenFromWater(90) * PER;
+/** A polygon given by [z, az] corners, its sides cut fine enough for the bending of the map. */
+const shape = (cs: [number, number][]) => {
+	const ps: P[] = [];
+	cs.forEach(([z, az], i) => {
+		const [z2, a2] = cs[(i + 1) % cs.length];
+		for (let k = 0; k < 6; k++) ps.push(sky(z + ((z2 - z) * k) / 6, az + ((a2 - az) * k) / 6));
+	});
+	return `${line(...ps)}Z`;
+};
+let trees = '';
+for (let az = 0; az < 360; az += 7) {
+	if (az > 60 && az < 122) continue; // open water on this side
+	const h = 14 + 6 * Math.abs(Math.sin(az * 2.7));
+	trees += shape([[90, az - 3.4], [90 - h * 0.55, az - 2.2], [90 - h, az], [90 - h * 0.55, az + 2.2], [90, az + 3.4]]);
+}
+const boat = shape([[90, 82], [78, 78], [80, 91], [78, 104], [90, 100]]);
+const oar = shape([[80, 88], [66, 90], [66, 92], [80, 93]]);
+const cloud = [[38, 200, 15], [42, 214, 17], [36, 224, 13], [46, 228, 13]].map(([z, az, r]) => {
+	const c = sky(z, az);
+	return `<circle cx="${n1(c.x)}" cy="${n1(c.y)}" r="${r}"/>`;
+}).join('');
+const stops = [0, 60, 75, 82, 86, 88, 90].map((z) => `<stop offset="${((seenFromWater(z) * PER) / RIM).toFixed(3)}" stop-color="hsl(205,60%,8%)" stop-opacity="${(1 - intoWater(z)).toFixed(2)}"/>`).join('');
+let bottom = '';
+for (let i = 0; i < 46; i++) {
+	const a = i * 137.5;
+	const r = RIM + 8 + ((i * 53) % 100) / 100 * (132 - RIM - 12);
+	const p = add(O, mul(dir(a), r));
+	bottom += i % 3 ? `<ellipse class="swp-stone" cx="${n1(p.x)}" cy="${n1(p.y)}" rx="${3 + (i % 4)}" ry="${2 + (i % 3)}" transform="rotate(${n1(a + 90)} ${n1(p.x)} ${n1(p.y)})"/>` : path('swp-weed', `M${n1(p.x)} ${n1(p.y)}q4 -5 1 -10M${n1(p.x)} ${n1(p.y)}q-5 -4 -4 -9M${n1(p.x)} ${n1(p.y)}q6 -2 8 -6`);
+}
+const sun = sky(30, 320);
+const up =
+	`<defs><radialGradient id="otr-swp-rim">${stops}</radialGradient><radialGradient id="otr-swp-sky"><stop offset="0" stop-color="hsl(208,75%,62%)"/><stop offset="1" stop-color="hsl(200,75%,84%)"/></radialGradient><clipPath id="otr-swp-c"><circle cx="145" cy="145" r="${n1(RIM)}"/></clipPath></defs>` +
+	`<circle class="swp-deep" cx="145" cy="145" r="132"/>${bottom}` +
+	`<circle cx="145" cy="145" r="${n1(RIM)}" fill="url(#otr-swp-sky)"/><g clip-path="url(#otr-swp-c)"><g class="swp-cloud">${cloud}</g><circle class="swp-sun" cx="${n1(sun.x)}" cy="${n1(sun.y)}" r="8"/><path class="swp-tree" d="${trees}"/><path class="swp-boat" d="${boat}${oar}"/></g>` +
+	`<circle cx="145" cy="145" r="${n1(RIM)}" fill="url(#otr-swp-rim)"/><circle class="swp-ring" cx="145" cy="145" r="${n1(RIM)}"/>`;
+---
+
+<OtrStyles />
+<PeopleStyles />
+<figure class="g7 g7--pic orp otr swp not-content" data-otr-window>
+	<div class="swp-row">
+		<div class="otr-pan">
+			<p class="otr-ttl">Сбоку</p>
+			<svg class="g7__svg" viewBox="0 0 400 290" role="img" aria-label="Ныряльщик смотрит вверх. Лучи со всего неба приходят к нему внутри угла 97 градусов; луч со дна, упавший на поверхность под большим углом, отражается к нему" data-side></svg>
+		</div>
+		<div class="otr-pan">
+			<p class="otr-ttl">Что видит ныряльщик</p>
+			<svg class="g7__svg" viewBox="0 0 290 290" role="img" aria-label="Светлый круг: в середине небо, Солнце и облако, у края сжатые сосны и лодка. Вокруг круга отражение дна с камнями и травой" set:html={up} />
+		</div>
+	</div>
+	<figcaption class="g7__caption">Весь мир над водой виден ныряльщику в круге: угол, под которым виден его диаметр, около 97°. Вокруг — отражение дна.</figcaption>
+</figure>
+
+<style is:global>
+	.swp .swp-row { display: grid; grid-template-columns: minmax(0, 400fr) minmax(0, 290fr); gap: 0.75rem; }
+	@container (max-width: 34rem) {
+		.swp .swp-row { grid-template-columns: minmax(0, 1fr); }
+	}
+	.otr.swp .g7__svg:not(.otr-draw) .t-small, .otr.swp .g7__svg:not(.otr-draw) text { font-size: 16px; }
+	.swp .swp-sky { fill: color-mix(in oklab, hsl(205, 75%, 70%) 50%, var(--g7-paper)); }
+	.swp .swp-water { fill: color-mix(in oklab, hsl(200, 70%, 40%) 45%, var(--g7-paper)); }
+	.swp .swp-sand { fill: color-mix(in oklab, hsl(38, 45%, 58%) 65%, var(--g7-paper)); }
+	.swp .swp-deep { fill: hsl(38, 30%, 42%); }
+	.swp .swp-stone { fill: hsl(30, 14%, 60%); stroke: hsl(30, 20%, 24%); stroke-width: 0.8; }
+	.swp .swp-weed { fill: none; stroke: hsl(120, 40%, 26%); stroke-width: 1.8; stroke-linecap: round; }
+	.swp .swp-cloud { fill: hsl(0, 0%, 98%); }
+	.swp .swp-sun { fill: hsl(48, 100%, 62%); stroke: hsl(40, 100%, 50%); stroke-width: 1; }
+	.swp .swp-tree { fill: hsl(140, 45%, 22%); }
+	.swp .swp-boat { fill: hsl(16, 60%, 36%); }
+	.swp .swp-ring { fill: none; stroke: hsl(200, 70%, 92%); stroke-width: 1.2; opacity: 0.7; }
+	.swp .swp-surf { fill: none; stroke: hsl(200, 70%, 70%); stroke-width: 2; }
+	.swp .swp-lim { fill: none; stroke: var(--sl-color-gray-2); stroke-width: 1.2; stroke-dasharray: 4 4; }
+	.swp .swp-bub { fill: none; stroke: hsl(195, 80%, 88%); stroke-width: 1.2; }
+	.swp .swp-mask { fill: hsl(200, 70%, 80%, 0.55); stroke: hsl(222, 30%, 14%); stroke-width: 1.8; stroke-linejoin: round; }
+	.swp .swp-strap { fill: none; stroke: hsl(222, 30%, 14%); stroke-width: 2.4; }
+</style>
+
+<script>
+	import { figure, el } from '@components/people';
+	import { loop } from './ui';
+	import { angle, add, dir, line, mul, n1, path, pt, ray, text } from './draw';
+	import { seenFromWater } from './refr';
+
+	const YS = 104; // the surface
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-window]')) {
+		const svg = root.querySelector<SVGSVGElement>('[data-side]')!;
+		const E = pt(225, 200); // the eye
+		const h = E.y - YS;
+		const tan = (a: number) => Math.tan((a * Math.PI) / 180);
+		const top = (deg: number) => pt(E.x + h * tan(deg), YS); // where the line from the eye meets the surface
+		const lim = seenFromWater(90);
+		let s = `<rect class="swp-sky" width="400" height="${YS}"/><rect class="swp-water" y="${YS}" width="400" height="186"/>`;
+		s += path('swp-sand', 'M0 128Q46 160 84 214T190 268T400 276V290H0Z');
+		s += path('swp-weed', 'M96 222q-6 -12 0 -24M100 225q4 -10 9 -18M330 272q-5 -14 1 -26M336 273q6 -10 6 -20') + '<ellipse class="swp-stone" cx="150" cy="256" rx="11" ry="6"/><ellipse class="swp-stone" cx="370" cy="273" rx="9" ry="5"/>';
+		s += path('swp-sand', `M334 ${YS}Q356 ${YS - 7} 400 ${YS - 8}V${YS}Z`);
+		for (const [x, k] of [[352, 1], [366, 1.25], [382, 1.05], [395, 1.3]]) s += path('swp-tree', `M${x - 7 * k} ${YS}L${x} ${YS - 5 - 30 * k}L${x + 7 * k} ${YS}Z`);
+		s += path('swp-surf', `M0 ${YS}H400`);
+		s += '<circle class="swp-sun" cx="311" cy="19" r="11"/>';
+		// the edge of the circle on both sides and the angle of 97°
+		s += path('swp-lim', line(E, top(-lim)));
+		for (const [z, share] of [[0, 1], [30, 1], [60, 0.95], [90, 0.7]]) {
+			const p = top(seenFromWater(z));
+			const from = z === 90 ? pt(400, YS - 1.5) : add(p, mul(dir(-90 + z), z === 30 ? 78 : z ? 112 : YS));
+			s += ray(from, z === 90 ? pt(p.x, YS - 1.5) : p, { at: 0.45, share }) + ray(p, E, { at: 0.42, share });
+		}
+		// from the bottom, reflected by the surface
+		const q = top(-60);
+		s += ray(pt(q.x - 62, YS + 62 / tan(60)), q, { at: 0.5 }) + ray(q, E, { at: 0.45 });
+		s += angle(E, dir(-90 - lim), dir(-90 + lim), 52, 'a') + text(E.x - 17, E.y - 60, '97°', 't-a t-w t-halo');
+		s += text(8, 20, 'воздух', 't-small t-halo', 'start') + text(172, YS + 18, 'вода', 't-small t-halo') + text(52, 262, 'дно', 't-small t-halo');
+		s += '<g data-bub></g><g data-man></g>';
+		svg.innerHTML = s;
+
+		// head and shoulders of the diver, his eye at E; the rest of the body lies below the frame
+		const man = svg.querySelector<SVGGElement>('[data-man]')!;
+		const S = 1.5;
+		const fig = figure(man, { s: S, H: 178, clothes: 'swim', name: 'diver' });
+		const pose = (hx: number, hy: number) =>
+			fig.pose({
+				hip: { x: hx, y: hy },
+				lean: -0.62,
+				head: -0.66,
+				ankles: [{ x: hx + 40, y: hy + 115 }, { x: hx + 20, y: hy + 118 }],
+				feet: [0.8, 0.8],
+				hands: [{ arm: [1.1, 0.25], pose: 'relaxed' }, { arm: [1.25, 0.3], pose: 'relaxed' }],
+			});
+		pose(0, 0);
+		const eye = man.querySelector<SVGCircleElement>('.pks-eye')!;
+		const where = () => {
+			const m = svg.getScreenCTM()!.inverse().multiply(eye.getScreenCTM()!);
+			return pt(m.a * +eye.getAttribute('cx')! + m.c * +eye.getAttribute('cy')! + m.e, m.b * +eye.getAttribute('cx')! + m.d * +eye.getAttribute('cy')! + m.f);
+		};
+		const e0 = where();
+		pose(E.x - e0.x, E.y - e0.y);
+		const r = 0.064 * 178 * S;
+		eye.parentElement!.append(
+			el('path', { class: 'swp-strap', d: `M${n1(0.3 * r)} ${n1(0.02 * r)}L${n1(-1.02 * r)} ${n1(-0.1 * r)}` }),
+			el('path', { class: 'swp-mask', d: `M${n1(0.28 * r)} ${n1(-0.4 * r)}Q${n1(0.8 * r)} ${n1(-0.56 * r)} ${n1(1.24 * r)} ${n1(-0.4 * r)}L${n1(1.3 * r)} ${n1(0.36 * r)}Q${n1(0.8 * r)} ${n1(0.42 * r)} ${n1(0.34 * r)} ${n1(0.34 * r)}Z` }),
+		);
+		// bubbles go straight up beside the rays
+		const bub = svg.querySelector('[data-bub]')!;
+		const B = Array.from({ length: 5 }, (_, i) => bub.appendChild(el('circle', { class: 'swp-bub', r: 2 + (i % 3) })));
+		let t = 2;
+		const draw = () =>
+			B.forEach((b, i) => {
+				const u = (t / 5 + i / 5) % 1;
+				b.setAttribute('cx', n1(E.x + 13 + 3 * Math.sin(9 * u + i)));
+				b.setAttribute('cy', n1(E.y - 14 - u * (h - 18)));
+				b.setAttribute('opacity', u < 0.05 || u > 0.96 ? '0' : '1');
+			});
+		draw();
+		loop(root, (dt) => {
+			t += dt;
+			draw();
+			return true;
+		});
+	}
+</script>

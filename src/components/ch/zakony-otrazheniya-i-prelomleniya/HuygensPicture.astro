@@ -1,0 +1,117 @@
+---
+/**
+ * Huygens' principle: the new front is the line that touches all secondary waves.
+ *   kind="plane"   a straight front that moves to the right;   kind="sphere"  a front around a point source.
+ * A step takes 3 s: the front at the moment t with its points; from every point a secondary wave (its forward half) grows to
+ * the radius υΔt; the line touching them lights up; it becomes the old front. Two steps, then the loop. The light is
+ * slowed down, the step υΔt is drawn large. The first frame shows the whole construction.
+ */
+import OtrStyles from './OtrStyles.astro';
+interface Props {
+	kind: 'plane' | 'sphere';
+}
+const { kind } = Astro.props;
+const plane = kind === 'plane';
+---
+
+<OtrStyles />
+<figure class="g7 g7--pic orp otr hgp not-content" style={`--h: ${plane ? 232 : 262}px; --hm: ${plane ? 226 : 262}px`} data-otr-hgp={kind}>
+	<div class="g7__grid">
+		<svg class="g7__svg otr-draw" role="img" aria-label={plane ? 'Плоский фронт: от девяти его точек расходятся вторичные волны, прямая, касательная к ним, — новый фронт, параллельный прежнему' : 'Сферический фронт вокруг источника: от его точек расходятся вторичные волны, касательная к ним — новый фронт большего радиуса'}></svg>
+	</div>
+	<figcaption class="g7__caption">{plane ? 'Плоская волна: новый фронт — плоскость, параллельная прежней.' : 'Сферическая волна: новый фронт — сфера большего радиуса.'}</figcaption>
+</figure>
+
+<style is:global>
+	.hgp .hgp-old { fill: none; stroke: var(--orp-beam); stroke-width: 2.4; opacity: 0.6; }
+	.hgp .hgp-lead { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1; }
+</style>
+
+<script>
+	import { ease } from '../g7/kit';
+	import { loop, stage } from './ui';
+	import { add, dir, line, mul, n1, path, pt, ray, span, sym, text, type P } from './draw';
+
+	const STEP = 3; // s
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-otr-hgp]')) {
+		const svg = root.querySelector<SVGSVGElement>('.otr-draw')!;
+		const plane = root.dataset.otrHgp === 'plane';
+		const id = `hgp-${uid++}`;
+		let draw = () => {};
+		let t = 1.9;
+		stage(svg, (W, H) => {
+			const cy = plane ? H / 2 + 2 : H / 2;
+			const small = W < 480;
+			// plane: the front at x0, nine points; sphere: 16 points around the source
+			const x0 = small ? 74 : W * 0.3;
+			const step = plane ? (small ? 74 : 96) : 34;
+			const R0 = 38;
+			const S = pt(small ? W / 2 - 40 : W / 2, cy);
+			const gap = (H - 66) / 8;
+			const pts = (k: number): { p: P; u: P }[] =>
+				plane
+					? Array.from({ length: 9 }, (_, i) => ({ p: pt(x0 + k * step, cy + (i - 4) * gap), u: pt(1, 0) }))
+					: Array.from({ length: 16 }, (_, i) => ({ p: add(S, mul(dir(22.5 * i), R0 + k * step)), u: dir(22.5 * i) }));
+			const front = (k: number, cls: string, o = 1) => {
+				const st = `style="opacity:${o.toFixed(2)}"`;
+				return plane ? path(cls, `M${n1(x0 + k * step)} ${n1(cy - 4 * gap - 6)}V${n1(cy + 4 * gap + 6)}`, st) : `<circle class="${cls}" cx="${n1(S.x)}" cy="${n1(S.y)}" r="${n1(R0 + k * step)}" ${st}/>`;
+			};
+			draw = () => {
+				const k = Math.floor(t / STEP); // the step 0 or 1
+				const u = t / STEP - k;
+				const r = step * ease(u / 0.5);
+				const lit = ease((u - 0.48) / 0.12);
+				const fade = 1 - ease((u - 0.88) / 0.12);
+				const P0 = pts(k);
+				let s = '';
+				if (k) s += front(k - 1, 'hgp-old', 0.35);
+				s += front(k, lit > 0.5 ? 'hgp-old' : 'otr-front', lit > 0.5 ? 0.6 : 1);
+				if (r > 1) {
+					// the waves of the outermost points are cut at the ends of the front, clear of the words
+					if (plane) s += `<defs><clipPath id="${id}"><rect y="${n1(cy - 4 * gap - 8)}" width="${n1(W)}" height="${n1(8 * gap + 16)}"/></clipPath></defs><g clip-path="url(#${id})">`;
+					for (const { p, u: n } of P0) {
+						const side = pt(-n.y, n.x);
+						const [a, b] = [add(p, mul(side, -r)), add(p, mul(side, r))];
+						s += path('otr-sec', `${line(a)}A${n1(r)} ${n1(r)} 0 0 1 ${n1(b.x)} ${n1(b.y)}`, `style="opacity:${fade.toFixed(2)}"`);
+					}
+					if (plane) s += '</g>';
+				}
+				if (lit > 0) {
+					s += front(k + 1, 'otr-front', lit);
+					const from = pts(k + 1);
+					for (const i of plane ? [1, 4, 7] : [0, 2, 4, 6, 8, 10, 12, 14]) s += `<g style="opacity:${(lit * fade).toFixed(2)}">${ray(from[i].p, add(from[i].p, mul(from[i].u, plane ? 46 : 24)), { at: 0.9 })}</g>`;
+				}
+				for (const { p } of P0) s += `<circle class="otr-dot" cx="${n1(p.x)}" cy="${n1(p.y)}" r="3"/>`;
+				// υΔt on one of the waves
+				if (r > 24) {
+					const { p, u: n } = P0[plane ? 4 : 0];
+					s += span(p, add(p, mul(n, r)));
+					if (plane) s += text(p.x + r / 2, p.y - 7, `${sym('υ')}Δ${sym('t')}`, 't-halo');
+				}
+				if (plane) {
+					s += text(x0 + k * step - 8, 17, `фронт в момент ${sym('t')}`, 't-halo', small && k === 0 ? 'middle' : 'end');
+					s += `<g style="opacity:${lit.toFixed(2)}">${text(x0 + (k + 1) * step + 6, 17, 'новый фронт', 't-r t-w t-halo', 'start')}</g>`;
+					if (r > 24) s += text(x0 + k * step + 12, H - 6, 'вторичные волны', 't-small t-halo', 'start');
+				} else {
+					s += `<circle class="otr-lamp" cx="${n1(S.x)}" cy="${n1(S.y)}" r="4.5"/>` + text(S.x, S.y + 19, 'источник', 't-small t-halo');
+					const lx = small ? W - 6 : S.x + 160;
+					const anchor = small ? 'end' : 'start';
+					const tag = (y: number, html: string, cls: string, to: P, o: number) => `<g style="opacity:${o.toFixed(2)}">${path('hgp-lead', line(pt(small ? lx - 92 : lx - 4, y - 4), to))}${text(lx, y, html, cls, anchor)}</g>`;
+					const [r0, r1] = [R0 + k * step, R0 + (k + 1) * step];
+					s += tag(22, 'новый фронт', 't-r t-w t-halo', add(S, mul(dir(-50), r1)), lit);
+					s += tag(cy + 5 - (small ? 26 : 0), `${sym('υ')}Δ${sym('t')}`, 't-halo', add(S, pt(r0 + r / 2, 0)), r > 24 ? 1 : 0);
+					s += tag(H - 38, 'вторичные волны', 't-small t-halo', add(S, mul(dir(42), r0 + r * 0.72)), r > 14 ? 1 : 0);
+					s += tag(H - 12, `фронт в момент ${sym('t')}`, 't-halo', add(S, mul(dir(66), r0)), 1);
+				}
+				svg.innerHTML = s;
+			};
+			draw();
+		});
+		loop(root, (dt) => {
+			t = (t + dt) % (2 * STEP);
+			draw();
+			return true;
+		});
+	}
+</script>
