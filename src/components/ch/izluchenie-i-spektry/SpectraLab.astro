@@ -1,0 +1,178 @@
+---
+/**
+ * «Спектры разных источников», the model: a source, for one of them a vessel with cold sodium vapor in front of the slit, the box of
+ * a spectrograph, the spectrum 380–760 нм with a movable line, a second spectrum for comparison on the same axis and the graph of
+ * the brightness. Lines and their brightness: spectra.ts (NIST), the lamp: thermal.ts at 2800 К. The lines stand at their true
+ * places and are drawn 2 px wide; the graph has the same cube-root brightness as the strip. The tube glows in the color that the
+ * sum of its lines with their true strengths gives.
+ */
+import SpStyles from './SpStyles.astro';
+const SOURCES = [
+	['lamp', 'Лампа накаливания'],
+	['H', 'Водород'],
+	['He', 'Гелий'],
+	['Ne', 'Неон'],
+	['Na', 'Натрий'],
+	['Hg', 'Ртуть'],
+	['lampNa', 'Лампа через пары натрия'],
+];
+---
+
+<SpStyles />
+<figure class="g7 g7--stack spk spl fs2 fs2--wide not-content" data-spl>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 356px; --hm: 356px; --ar: 1.5" role="group" aria-label="Источник света, спектрограф и спектр источника с движущейся чертой" data-draw></svg>
+		<div class="g7__side">
+			<div class="g7__seg spk-wraps spk-full" role="group" aria-label="Источник света" data-source>
+				{SOURCES.map(([v, name], i) => <button type="button" class="g7__btn" aria-pressed={String(i === 0)} data-v={v}>{name}</button>)}
+			</div>
+			<label class="g7__select"><span>Второй спектр для сравнения</span><select data-second><option value="">нет</option>{SOURCES.map(([v, name]) => <option value={v}>{name}</option>)}</select></label>
+			<ul class="g7__read spk-full">
+				<li class="spk-full spl__what"><span>Перед щелью</span><b data-o="what"></b></li>
+				<li class="is-l"><span>Черта: <i>λ</i> =</span><b data-o="nm"></b></li>
+				<li><span>Линия под чертой</span><b data-o="line"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Линии стоят на своих настоящих длинах волн. Слабые линии показаны ярче, чем на самом деле.</figcaption>
+</figure>
+
+<style is:global>
+	.spl .spl__graph {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+	}
+	.spl .spl__area {
+		fill: var(--sl-color-white);
+		opacity: 0.14;
+	}
+	.spl .spl__beam {
+		stroke-width: 4;
+		stroke-linecap: butt;
+	}
+	.spl .spl__none {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-dasharray: 5 4;
+	}
+	.spl .g7__read {
+		--read: 15rem;
+	}
+	@container (max-width: 34rem) {
+		.spl .spl__what {
+			min-height: calc(2lh + 0.6rem);
+		}
+	}
+	.spl .g7__read li b {
+		white-space: normal;
+	}
+</style>
+
+<script>
+	import { css, ofSpectrum } from '../interferenciya-sveta/light';
+	import { box, bulb, flask, tube } from './draw';
+	import { ELEMENTS, gas, gasColor, graphOf, lamp, lampThroughSodium, type ElementId, type Spectrum } from './spectra';
+	import { cursor, cursorLook, ruler, strip, axis, type StripBox } from './strip';
+	import { f1, fmt, mk, poly, press, scheme, wrap } from './ui';
+	type Source = 'lamp' | 'lampNa' | ElementId;
+	const WHAT: Record<string, string> = {
+		lamp: 'раскалённая вольфрамовая нить',
+		H: 'светящийся разреженный водород',
+		He: 'светящийся разреженный гелий',
+		Ne: 'светящийся разреженный неон',
+		Na: 'светящиеся разреженные пары натрия',
+		Hg: 'светящиеся разреженные пары ртути',
+		lampNa: 'раскалённая нить, перед ней холодные пары натрия',
+	};
+	const spectrumOf = (s: Source): Spectrum => (s === 'lamp' ? lamp() : s === 'lampNa' ? lampThroughSodium() : gas(s));
+	const linesIn = (s: Source | '') => {
+		if (!s || s === 'lamp') return [];
+		const of = s === 'lampNa' ? 'Na' : s;
+		const sp = spectrumOf(s);
+		return [...(sp.bright ?? []), ...(sp.dark ?? [])].map((l) => ({ nm: l.nm, of: ELEMENTS[of].of }));
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-spl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-draw]');
+		const second = q<HTMLSelectElement>('[data-second]');
+		let source: Source = 'lamp';
+		let nm = 550;
+		let b: StripBox = { x: 14, y: 0, w: 100, h: 54 };
+		const back = mk(svg, 'g');
+		const area = mk(svg, 'rect', { fill: 'transparent', style: 'cursor: ew-resize' });
+		const handle = mk(svg, 'g', { class: 'spk-move', 'aria-label': 'Черта на спектре: двигайте мышью, пальцем или стрелками', 'aria-valuemin': 380, 'aria-valuemax': 760 });
+		let render = () => {};
+
+		const read = () => {
+			handle.setAttribute('transform', `translate(${f1(axis(b)(nm))} 0)`);
+			handle.setAttribute('aria-valuenow', String(nm));
+			handle.setAttribute('aria-valuetext', `${fmt(nm, 1)} нанометра`);
+			const hit = [linesIn(source), linesIn(second.value as Source | '')].map((ls) => ls.filter((l) => Math.abs(l.nm - nm) <= 1).sort((p, r) => Math.abs(p.nm - nm) - Math.abs(r.nm - nm))[0]);
+			const l = hit[0] ?? hit[1];
+			q('[data-o="nm"]').textContent = `${fmt(nm, 1)}\u00a0нм`;
+			q('[data-o="line"]').textContent = l ? `линия ${l.of}, ${fmt(l.nm, 1)}\u00a0нм` : 'нет';
+			q('[data-o="what"]').textContent = WHAT[source];
+		};
+		cursor(svg, area, handle, { box: () => b, get: () => nm, set: (v) => ((nm = v), read()), stick: () => [...linesIn(source), ...linesIn(second.value as Source | '')].map((l) => l.nm) });
+
+		scheme(svg, (W, H, narrow) => {
+			render = () => {
+				back.replaceChildren();
+				const sp = spectrumOf(source);
+				const y = 52; // the axis of the light
+				const lampLike = source === 'lamp' || source === 'lampNa';
+				const beamColor = lampLike ? css(ofSpectrum(lamp().all!)) : css(gasColor(source as ElementId));
+				const x0 = narrow ? 44 : 90;
+				const bw = narrow ? 92 : 120;
+				const bx = narrow ? W - bw - 26 : W - bw - 110;
+				mk(back, 'path', { class: 'spk-ray spl__beam', d: `M${x0} ${y}H${f1(bx)}`, stroke: beamColor, opacity: 0.75 });
+				if (lampLike) bulb(back, x0, y - 4, 0.94, beamColor);
+				else tube(back, x0, y, 0.92, gasColor(source as ElementId));
+				if (source === 'lampNa') {
+					const fx = (x0 + bx) / 2 + (narrow ? 2 : -10);
+					flask(back, fx, y, 0.95, 'hsla(48, 60%, 60%, 0.12)');
+					wrap(back, narrow ? 'пары Na' : 'холодные пары натрия', fx + 21, narrow ? y - 14 : y - 27, 84, 14, { class: 't-small' });
+				}
+				box(back, bx, y, bw, 44);
+				// the spectrum comes out of the box onto the strip
+				b = { x: 14, y: 126, w: W - 28, h: H > 400 ? 76 : 56, line: 2 };
+				mk(back, 'path', { class: 'spk-thin', d: `M${f1(bx + 8)} ${y + 22}L${b.x} ${b.y - 1}M${f1(bx + bw - 8)} ${y + 22}L${f1(b.x + b.w)} ${b.y - 1}`, 'stroke-dasharray': '4 4' });
+				strip(back, sp, b);
+				const b2 = { ...b, y: b.y + b.h + 5, h: 26 };
+				if (second.value) strip(back, spectrumOf(second.value as Source), b2);
+				else {
+					mk(back, 'rect', { class: 'spl__none', x: b2.x, y: b2.y, width: f1(b2.w), height: b2.h });
+					mk(back, 'text', { class: 't-small t-dim', x: W / 2, y: b2.y + 17, 'text-anchor': 'middle' }, 'место для второго спектра');
+				}
+				const yr = b2.y + b2.h + 1;
+				ruler(back, b, yr, narrow ? 50 : 10, narrow ? 100 : 50);
+				// the graph of the brightness over the same axis
+				const [g0, g1] = [yr + 44, H - 20];
+				mk(back, 'text', { class: 't-small', x: b.x, y: g0 - 6 }, 'Яркость');
+				const X = axis(b);
+				const f = graphOf(sp, (380 / b.w) * 1.3);
+				const pts = new Set(Array.from({ length: 191 }, (_, i) => 380 + 2 * i));
+				for (const l of [...(sp.bright ?? []), ...(sp.dark ?? [])]) for (const k of [-1.3, -0.65, 0, 0.65, 1.3]) pts.add(l.nm + (k * 380) / b.w);
+				const line = poly([...pts].filter((v) => v >= 380 && v <= 760).sort((p, r) => p - r).map((v): [number, number] => [X(v), g1 - f(v) * (g1 - g0)]));
+				mk(back, 'path', { class: 'spl__area', d: `${line}V${g1}H${b.x}Z` });
+				mk(back, 'path', { class: 'spk-tick', d: `M${b.x} ${g0}V${g1}H${f1(b.x + b.w)}` });
+				mk(back, 'path', { class: 'spl__graph', d: line });
+				for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.w, height: g1 - b.y })) area.setAttribute(k, f1(v));
+				// the line leaves the middle of the strips free: a spectral line under it stays seen
+				cursorLook(handle, [[b.y - 6, b.y + 13], [b.y + b.h - 12, b2.y + 6], [b2.y + b2.h - 6, yr], [g0 - 4, g1 + 4]], g1 + 9);
+				read();
+			};
+			render();
+		});
+		q('[data-source]').addEventListener('click', (e) => {
+			const v = (e.target as Element).closest('button')?.dataset.v;
+			if (!v) return;
+			press(q('[data-source]'), v);
+			source = v as Source;
+			render();
+		});
+		second.addEventListener('change', () => render());
+	}
+</script>

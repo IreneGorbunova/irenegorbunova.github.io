@@ -1,0 +1,278 @@
+---
+/**
+ * «Излучение нагретого тела», the model: a ball that absorbs everything that falls on it, in its own light, and the graph of the power
+ * M(λ, T) that 1 м² radiates on 1 нм of the spectrum (Planck, thermal.ts). Two ranges: 250–1500 К on the axis 0–20 мкм and
+ * 1500–7000 К on 0–3 мкм. The vertical axis ends at 1, 2 or 5 · 10ⁿ above the shown curves. One curve can be kept.
+ * The ball: its color is that of the spectrum (light.ts, largest channel 1); its brightness is not to scale (the true one grows
+ * ten million times between 800 and 1600 К): 0 below 800 К, 1 from 1600 К on, smooth between.
+ * Checks: 2800 К → 1,03 мкм, 3,49 МВт, 8,7 % visible; 5770 К → 0,50 мкм, 62,9 МВт, 45 %; 310 К → 9,35 мкм, 524 Вт.
+ */
+import SpStyles from './SpStyles.astro';
+const BODIES = [
+	['Человек', 310],
+	['Утюг', 480],
+	['Спираль плитки', 1100],
+	['Лампа накаливания', 2800],
+	['Солнце', 5770],
+] as const;
+---
+
+<SpStyles />
+<figure class="g7 g7--stack spk spt fs2 fs2--wide not-content" data-spt>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 420px; --hm: 452px; --ar: 1.45" role="img" aria-label="Нагретый шар в собственном свете и график: сколько энергии он излучает на разных длинах волн" data-draw></svg>
+		<div class="g7__side">
+			<div class="g7__seg spt__range" role="group" aria-label="Диапазон температур" data-range>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="warm">Тёплые тела</button>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="hot">Раскалённые тела</button>
+			</div>
+			<label class="g7__slider r-t"><span>Температура <i>T</i></span><output data-o="T"></output><input type="range" min="1500" max="7000" step="10" value="2800" aria-label="Температура тела, кельвины" data-in="T" /></label>
+			<div class="g7__seg spk-wraps spk-full" role="group" aria-label="Тело" data-body>
+				{BODIES.map(([name, T]) => <button type="button" class="g7__btn" aria-pressed={String(T === 2800)} data-v={T}>{name}&nbsp;<span class="spt__k">{T}&nbsp;К</span></button>)}
+			</div>
+			<div class="g7__row spk-full">
+				<button type="button" class="g7__btn" data-keep>Запомнить кривую</button>
+				<button type="button" class="g7__btn" data-drop disabled>Убрать</button>
+			</div>
+			<ul class="g7__read spk-full">
+				<li class="is-l"><span>Максимум при <i>λ</i><sub>м</sub> =</span><b data-o="peak"></b></li>
+				<li><span>1&nbsp;м² поверхности излучает</span><b data-o="total"></b></li>
+				<li><span>ультрафиолетовое</span><b data-o="uv"></b></li>
+				<li><span>видимый свет</span><b data-o="vis"></b></li>
+				<li><span>инфракрасное</span><b data-o="ir"></b></li>
+			</ul>
+			<ul class="g7__lines spk-full"><li data-o="calc"></li></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Спектр излучения нагретого тела. Яркость шара на рисунке условная: на самом деле с температурой она растёт гораздо сильнее. Шкала графика подстраивается под кривую.</figcaption>
+</figure>
+
+<style is:global>
+	.spt .spt__range {
+		align-self: end;
+	}
+	.spt .spt__k {
+		font-weight: 400;
+		opacity: 0.85;
+		margin-left: 0.2em;
+	}
+	.spt .spt__grid {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+	.spt .spt__now {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.spt .spt__kept {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.6;
+		stroke-dasharray: 6 4;
+		stroke-linejoin: round;
+	}
+	.spt .spt__ir {
+		fill: hsl(5, 45%, 38%);
+		opacity: 0.55;
+	}
+	.spt .spt__uv {
+		fill: hsl(265, 22%, 58%);
+		opacity: 0.55;
+	}
+	.spt .spt__edge {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+		stroke-dasharray: 2 3;
+	}
+	.spt .spt__peak {
+		fill: none;
+		stroke: var(--spk-l);
+		stroke-width: 1.8;
+		stroke-dasharray: 5 4;
+	}
+	.spt .spt__rim {
+		fill: none;
+		stroke: hsl(220, 10%, 50%);
+		stroke-width: 1.3;
+	}
+</style>
+
+<script>
+	import { css, ofSpectrum, spectrumStops, times, type Rgb } from '../interferenciya-sveta/light';
+	import { glowWord, peak, power, share, total, visibleShape, VISIBLE, WIEN } from './thermal';
+	import { clamp, ease, f1, fmt, fmtInt, limit, mk, poly, press, scheme, uid } from './ui';
+	const RANGES = { warm: { min: 250, max: 1500, axis: 20, tick: 5 }, hot: { min: 1500, max: 7000, axis: 3, tick: 0.5 } } as const;
+	type Range = keyof typeof RANGES;
+	/** 1, 2 or 5 · 10ⁿ not below v. */
+	const round = (v: number) => {
+		const p = 10 ** Math.floor(Math.log10(v));
+		return (v / p <= 1 ? 1 : v / p <= 2 ? 2 : v / p <= 5 ? 5 : 10) * p;
+	};
+	const digits3 = (v: number) => fmt(v, v >= 100 ? 0 : v >= 10 ? 1 : 2);
+	const watts = (w: number) => (w < 1000 ? `${digits3(w)}\u00a0Вт` : w < 1e6 ? `${digits3(w / 1e3)}\u00a0кВт` : `${digits3(w / 1e6)}\u00a0МВт`);
+	const percent = (s: number) => {
+		const p = 100 * s;
+		if (p < 0.01) return 'меньше 0,01\u00a0%';
+		return `${p >= 99.95 ? '100' : p >= 99 ? fmt(p, 1) : p >= 9.95 ? fmt(p, 0) : fmt(p, p >= 0.995 ? 1 : p >= 0.0995 ? 2 : 3)}\u00a0%`;
+	};
+	const scaleText = (v: number) => (v === 0 ? '0' : v >= 1000 ? fmtInt(v) : String(+v.toPrecision(3)).replace('.', ','));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-spt]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-draw]');
+		const input = q<HTMLInputElement>('[data-in="T"]');
+		const dropB = q<HTMLButtonElement>('[data-drop]');
+		let range: Range = 'hot';
+		let T = 2800;
+		let kept: number | null = null;
+		let render = () => {};
+
+		scheme(svg, (W, H, narrow) => {
+			render = () => {
+				svg.replaceChildren();
+				// ---- the ball in its own light
+				const bh = 118;
+				mk(svg, 'rect', { class: 'spk-black', width: W, height: bh });
+				const raw = ofSpectrum(visibleShape(T));
+				const lo = Math.min(0, ...raw);
+				const color = raw.map((v) => (v - lo) / (Math.max(...raw) - lo)) as Rgb;
+				const bright = ease(clamp((T - 800) / 800));
+				const [cx, cy, r] = [narrow ? 74 : W * 0.3, bh / 2, 45];
+				if (bright > 0) {
+					const id = uid('ball');
+					const g = mk(svg, 'radialGradient', { id });
+					for (const [at, k] of [[0, 0.5], [0.45, 0.22], [1, 0]]) mk(g, 'stop', { offset: at, 'stop-color': css(color), 'stop-opacity': (k * bright).toFixed(3) });
+					mk(svg, 'circle', { cx: f1(cx), cy, r: r * 1.3, fill: `url(#${id})` });
+				}
+				mk(svg, 'circle', { cx: f1(cx), cy, r, fill: css(times(color, bright)) });
+				if (bright < 0.15) mk(svg, 'circle', { class: 'spt__rim', cx: f1(cx), cy, r });
+				mk(svg, 'text', { class: 't-onblack t-b', x: f1(cx + r + 26), y: cy - 4, style: 'font-size: 15px' }, glowWord(T));
+				mk(svg, 'text', { class: 't-t t-num', x: f1(cx + r + 26), y: cy + 17, style: 'font-size: 14px; fill: hsl(22, 95%, 64%)' }, `${fmtInt(T)}\u00a0К = ${fmtInt(T - 273)}\u00a0°C`);
+
+				// ---- the graph
+				const { axis, tick } = RANGES[range];
+				const [x0, x1] = [narrow ? 50 : 64, W - 14];
+				const y1 = H - 40;
+				const X = (um: number) => x0 + (um / axis) * (x1 - x0);
+				const grid = Array.from({ length: 361 }, (_, i) => (axis * i) / 360);
+				const highest = (t: number) => power(limit(peak(t), 0.05, axis), t);
+				const top = round(1.02 * Math.max(highest(T), kept ? highest(kept) : 0));
+				let y = bh + 20;
+				const names = [['Мощность излучения на 1\u00a0нм спектра, Вт/м²'], []];
+				mk(svg, 'text', { x: narrow ? 8 : 12, y }, names[0][0]);
+				y += 20;
+				// the legend: the present curve and the kept one
+				const lx = narrow ? 8 : 12;
+				mk(svg, 'path', { class: 'spt__now', d: `M${lx} ${y - 4}h24` });
+				const t1 = mk(svg, 'text', { class: 't-small t-num', x: lx + 30, y }, `сейчас ${fmtInt(T)}\u00a0К`);
+				if (kept) {
+					const x2 = lx + 30 + t1.getComputedTextLength() + 18;
+					mk(svg, 'path', { class: 'spt__kept', d: `M${f1(x2)} ${y - 4}h26` });
+					mk(svg, 'text', { class: 't-small t-num', x: f1(x2 + 32), y }, `запомнили ${fmtInt(kept)}\u00a0К`);
+				}
+				const yName = y + 22;
+				const yPeak = yName + 18;
+				const y0 = yPeak + 8;
+				const Y = (v: number) => y1 - (v / top) * (y1 - y0);
+				const n = String(top).replace(/[0.]/g, '')[0] === '5' ? 5 : 4;
+				for (let i = 0; i <= n; i++) {
+					const v = (top * i) / n;
+					mk(svg, 'path', { class: 'spt__grid', d: `M${x0} ${f1(Y(v))}H${f1(x1)}` });
+					mk(svg, 'text', { class: 't-small t-num', x: x0 - 6, y: f1(Y(v) + 4), 'text-anchor': 'end' }, scaleText(v));
+				}
+				// the area under the curve: ultraviolet, the visible light in its colors, infrared
+				const [a, b] = VISIBLE;
+				const area = (from: number, to: number) => {
+					const us = [from, ...grid.filter((u) => u > from && u < to), ...Array.from({ length: 9 }, (_, i) => from + ((to - from) * (i + 1)) / 10), to].sort((p, s) => p - s);
+					return `${poly(us.map((u): [number, number] => [X(u), Y(power(u, T))]))}V${f1(y1)}H${f1(X(from))}Z`;
+				};
+				mk(svg, 'path', { class: 'spt__uv', d: area(0, a) });
+				mk(svg, 'path', { class: 'spt__ir', d: area(b, axis) });
+				const id = uid('vis');
+				const g = mk(svg, 'linearGradient', { id });
+				for (const s of spectrumStops()) mk(g, 'stop', { offset: s.at.toFixed(3), 'stop-color': s.color });
+				mk(svg, 'path', { d: area(a, b), fill: `url(#${id})` });
+				mk(svg, 'path', { class: 'spt__edge', d: `M${f1(X(a))} ${y0 - 2}V${f1(y1)}M${f1(X(b))} ${y0 - 2}V${f1(y1)}` });
+				if (kept) mk(svg, 'path', { class: 'spt__kept', d: poly(grid.map((u): [number, number] => [X(u), Y(power(u, kept!))])) });
+				mk(svg, 'path', { class: 'spt__now', d: poly(grid.map((u): [number, number] => [X(u), Y(power(u, T))])) });
+				// names over the graph
+				mk(svg, 'text', { class: 't-b', x: f1(range === 'hot' ? X((a + b) / 2) : X(a) - 8), y: yName, 'text-anchor': range === 'hot' ? 'middle' : 'start' }, 'видимый свет');
+				mk(svg, 'text', { class: 't-small', x: f1(x1), y: yName, 'text-anchor': 'end' }, 'инфракрасное излучение');
+				if (range === 'hot' && !narrow) mk(svg, 'text', { class: 't-small', x: f1(X(a / 2) - 4), y: yName, 'text-anchor': 'middle' }, 'УФ');
+				// the maximum
+				const lm = peak(T);
+				mk(svg, 'path', { class: 'spt__peak', d: `M${f1(X(lm))} ${yPeak + 3}V${f1(y1)}` });
+				const t = mk(svg, 'text', { class: 't-l t-b t-num', x: 0, y: yPeak - 1, 'text-anchor': 'middle' });
+				t.innerHTML = `<tspan style="font-family: var(--ig-font-math); font-style: italic; font-size: 14px">λ</tspan><tspan dy="3" font-size="9.5">м</tspan><tspan dy="-3"> = ${fmt(lm, 2)}\u00a0мкм</tspan>`;
+				const half = t.getComputedTextLength() / 2;
+				t.setAttribute('x', f1(limit(X(lm), x0 + half + 2, x1 - half)));
+				// the axis of wavelengths
+				let d = `M${x0} ${y0 - 4}V${f1(y1)}H${f1(x1)}`;
+				for (let u = 0; u <= axis + 1e-6; u += tick) d += `M${f1(X(u))} ${f1(y1)}v5`;
+				mk(svg, 'path', { class: 'spk-tick', d });
+				for (let u = 0; u <= axis + 1e-6; u += tick) mk(svg, 'text', { class: 't-small t-num', x: f1(X(u)), y: f1(y1 + 18), 'text-anchor': 'middle' }, fmt(u, range === 'hot' && u % 1 ? 1 : 0));
+				mk(svg, 'text', { x: f1(x1), y: f1(y1 + 34), 'text-anchor': 'end' }, 'длина волны, мкм');
+			};
+			render();
+		});
+
+		const read = () => {
+			const out = (k: string, s: string) => (q(`[data-o="${k}"]`).innerHTML = s);
+			const lm = peak(T);
+			const [a, b] = VISIBLE;
+			out('T', `${fmtInt(T)}\u00a0К = ${fmtInt(T - 273)}\u00a0°C`);
+			out('peak', `${fmt(lm, 2)}\u00a0мкм`);
+			out('total', watts(total(T)));
+			out('uv', percent(share(0, a, T)));
+			out('vis', percent(share(a, b, T)));
+			out('ir', percent(1 - share(0, b, T)));
+			const e = Math.floor(Math.log10(lm));
+			const sup = `10<sup>−${6 - e}</sup>`;
+			out('calc', `<span class="nw"><i>λ</i><sub>м</sub> · <i>T</i> = ${fmt(lm / 10 ** e, 2)}·${sup}\u00a0м · ${fmtInt(T)}\u00a0К</span> <span class="nw">= ${fmt((WIEN / 1e3), 1)}·10<sup>−3</sup>\u00a0м·К</span>`);
+			for (const btn of q('[data-body]').querySelectorAll('button')) btn.setAttribute('aria-pressed', String(Number(btn.dataset.v) === T));
+			render();
+		};
+		const to = (r: Range, t: number) => {
+			range = r;
+			press(q('[data-range]'), r);
+			const { min, max } = RANGES[r];
+			Object.assign(input, { min: String(min), max: String(max) });
+			T = limit(t, min, max);
+			input.value = String(T);
+			read();
+		};
+		// a drag moves by 50 К among the hot bodies, a key by 10 К
+		let held = false;
+		input.addEventListener('pointerdown', () => (held = true));
+		for (const e of ['pointerup', 'pointercancel', 'blur']) input.addEventListener(e, () => (held = false));
+		input.addEventListener('input', () => {
+			T = Number(input.value);
+			if (held && range === 'hot') T = Math.round(T / 50) * 50;
+			read();
+		});
+		input.addEventListener('change', () => (input.value = String(T)));
+		q('[data-range]').addEventListener('click', (e) => {
+			const v = (e.target as Element).closest('button')?.dataset.v as Range | undefined;
+			if (v && v !== range) to(v, v === 'hot' ? 2800 : 310);
+		});
+		q('[data-body]').addEventListener('click', (e) => {
+			const v = Number((e.target as Element).closest('button')?.dataset.v);
+			if (v) to(v < 1500 ? 'warm' : 'hot', v);
+		});
+		q('[data-keep]').addEventListener('click', () => {
+			kept = T;
+			dropB.disabled = false;
+			render();
+		});
+		dropB.addEventListener('click', () => {
+			kept = null;
+			dropB.disabled = true;
+			render();
+		});
+		read();
+	}
+</script>

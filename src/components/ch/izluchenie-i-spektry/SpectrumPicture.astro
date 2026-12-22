@@ -1,0 +1,68 @@
+---
+/**
+ * A source of light and its spectrum: `kind` continuous (filament lamp, 2800 К, Planck's formula in the visible light), line
+ * (hydrogen), band (the blue flame of a gas burner: C₂ and CH, one band enlarged so that its lines are seen) or absorption (the lamp
+ * through cold sodium vapor: 589,0 and 589,6 нм, drawn 2 px wide with a gap of 1 px, far wider than in nature). Static; spectra.ts.
+ */
+import SpStyles from './SpStyles.astro';
+interface Props {
+	kind: 'continuous' | 'line' | 'band' | 'absorption';
+}
+const { kind } = Astro.props;
+const T = {
+	continuous: ['Лампа накаливания. Фиолетовых волн в её свете мало, красных много, но пропусков нет.', 'Лампа накаливания и её спектр: сплошная полоса от тёмно-фиолетового до красного'],
+	line: ['Трубка с разреженным водородом. Самые яркие линии — красная 656 нм, голубая 486 нм и фиолетовая 434 нм.', 'Трубка со светящимся водородом и её спектр: отдельные цветные линии на чёрном фоне'],
+	band: ['Голубое пламя газовой горелки. Полосы дают молекулы C₂ и CH, которые образуются в пламени.', 'Газовая горелка и спектр её пламени: несколько цветных полос с резким правым краем; под лупой видно, что полоса состоит из тонких линий'],
+	absorption: ['Свет лампы прошёл через холодные пары натрия: в жёлтой части появились две близкие тёмные линии. Они показаны толще, чем на самом деле.', 'Лампа, колба с парами натрия и спектр: сплошная полоса, в жёлтой части две близкие тёмные линии'],
+}[kind];
+const lens = kind === 'band' ? 74 : 0;
+---
+
+<SpStyles />
+<figure class="g7 g7--pic spk not-content" data-spk-kind={kind}>
+	<svg class="g7__svg spk-draw" style={`--h: ${120 + lens}px; --hm: ${206 + lens}px`} role="img" aria-label={T[1]}></svg>
+	<figcaption class="g7__caption">{T[0]}</figcaption>
+</figure>
+
+<script>
+	import { css, ofSpectrum } from '../interferenciya-sveta/light';
+	import { bulb, burner, flask, head, tube } from './draw';
+	import { bandLines, flame, gas, gasColor, lamp, lampThroughSodium } from './spectra';
+	import { axis, ruler, strip } from './strip';
+	import { f1, mk, scheme } from './ui';
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-spk-kind]')) {
+		const kind = fig.dataset.spkKind!;
+		const svg = fig.querySelector('svg')!;
+		const spectrum = { continuous: lamp, line: () => gas('H'), band: flame, absorption: lampThroughSodium }[kind]!();
+		scheme(svg, (W, _H, narrow) => {
+			svg.replaceChildren();
+			const lampColor = css(ofSpectrum(lamp().all!));
+			const left = narrow ? 0 : 150;
+			const cx = narrow ? W / 2 : 62;
+			const cy = 58;
+			const g = mk(svg, 'g');
+			if (kind === 'continuous') bulb(g, cx, cy - 4, 1, lampColor);
+			if (kind === 'line') tube(g, cx, cy + 4, 0.98, gasColor('H'));
+			if (kind === 'band') burner(g, cx, cy + 6, 1);
+			if (kind === 'absorption') {
+				bulb(g, cx - 30, cy - 4, 0.9, lampColor);
+				flask(g, cx + 34, cy + 4, 0.95, 'hsla(48, 60%, 60%, 0.10)');
+			}
+			// the way of the light to the strip
+			const a = narrow ? [cx + (kind === 'absorption' ? 78 : 56), cy] : [cx + (kind === 'absorption' ? 60 : 44), cy];
+			const b = { x: left + 12, y: narrow ? 128 : 34, w: W - left - 26, h: 48, line: 2, gap: kind === 'absorption' ? 1 : undefined };
+			const way = narrow ? `M${f1(a[0])} ${a[1]}h26v${b.y - a[1] - 12}` : `M${f1(a[0])} ${a[1]}H${b.x - 12}`;
+			mk(svg, 'path', { class: 'spk-wire', d: way });
+			mk(svg, 'path', { d: narrow ? head(a[0] + 26, b.y - 4, 0, 1) : head(b.x - 4, a[1], 1, 0), fill: 'var(--sl-color-gray-2)' });
+			strip(svg, spectrum, b);
+			ruler(svg, b, b.y + b.h + 1, 50, W - left < 420 ? 100 : 50);
+			if (kind !== 'band') return;
+			// the band at 516,5 нм through a magnifier
+			const X = axis(b);
+			const l = { x: b.x + 20, y: b.y + b.h + 44, w: b.w - 40, h: 34, from: 511.5, to: 517.5, line: 1.4 };
+			mk(svg, 'path', { class: 'spk-thin', d: `M${f1(X(511.5))} ${b.y - 4}V${b.y + b.h + 24}L${l.x} ${l.y}M${f1(X(517.5))} ${b.y - 4}V${b.y + b.h + 24}L${l.x + l.w} ${l.y}M${f1(X(511.5))} ${b.y - 4}H${f1(X(517.5))}` });
+			strip(svg, { bright: bandLines() }, l);
+			mk(svg, 'text', { class: 't-small', x: W - 14, y: l.y + l.h + 14, 'text-anchor': 'end' }, 'зелёная полоса под лупой');
+		});
+	}
+</script>

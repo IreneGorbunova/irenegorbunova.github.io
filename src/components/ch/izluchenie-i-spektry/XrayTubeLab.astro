@@ -1,0 +1,295 @@
+---
+/**
+ * «Рентгеновская трубка», the model: a tube, the rays through a hand to the detector, the snapshot and the spectrum of the braking
+ * radiation (devices.ts). Slider: the voltage 40–120 кВ.
+ * Snapshot: gray = 1 − the share of rays that passes, so a free place is black; 50 кВ: soft tissue lets 32 %, bone 5,2 %; 100 кВ: 62 %, 46 %.
+ * Graph: Kramers, one vertical scale for all voltages (the maximum for 120 кВ fills it); the sharp lines of tungsten are left out.
+ * Not to scale: the electrons are slowed about 10⁹ times, their speed on the picture grows as √U; the length of the drawn X-rays
+ * is proportional to the shortest wave and enlarged about 10⁹ times; all rays that go to other sides are left out.
+ */
+import SpStyles from './SpStyles.astro';
+---
+
+<SpStyles />
+<figure class="g7 g7--stack spk spx fs2 fs2--wide not-content" data-spx>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 512px; --hm: 672px; --ar: 1.25" role="img" aria-label="Рентгеновская трубка: электроны летят от раскалённого катода к вольфрамовому аноду, от анода лучи идут сквозь кисть руки к приёмнику; рядом снимок кисти и график излучения" data-draw></svg>
+		<div class="g7__side">
+			<label class="g7__slider r-u spk-full"><span>Напряжение <i>U</i></span><output data-o="U"></output><input type="range" min="40" max="120" step="5" value="50" aria-label="Напряжение на трубке, киловольты" data-in="U" /></label>
+			<ul class="g7__read spk-full">
+				<li class="is-l spk-full"><span>самая короткая волна</span><b data-o="lmin"></b></li>
+				<li><span>сквозь мягкие ткани проходит</span><b data-o="soft"></b></li>
+				<li><span>сквозь кость</span><b data-o="bone"></b></li>
+				<li class="spk-full"><span>энергии электронов переходит в излучение</span><b data-o="eff"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Рентгеновская трубка и снимок кисти. Электроны замедлены, на графике не показаны отдельные линии вольфрама.</figcaption>
+</figure>
+
+<style is:global>
+	.spx .spx__skin {
+		fill: hsl(26, 55%, 72%);
+		stroke: hsl(222, 35%, 14%);
+	}
+	.spx .spx__el {
+		fill: var(--spk-el);
+	}
+	.spx .spx__minus {
+		stroke: var(--sl-color-black);
+		stroke-width: 1.3;
+	}
+	.spx .spx__cone {
+		fill: var(--sl-color-gray-3);
+		opacity: 0.13;
+	}
+	.spx .spx__wave {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.7;
+		stroke-linejoin: round;
+	}
+	.spx .spx__soft path {
+		fill: var(--spx-soft);
+		stroke: none;
+	}
+	.spx .spx__bone {
+		fill: none;
+		stroke: var(--spx-bone);
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.spx .spx__curve {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.spx .spx__area {
+		fill: var(--sl-color-white);
+		opacity: 0.16;
+	}
+	.spx .spx__ref {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.4;
+		stroke-dasharray: 5 4;
+	}
+	.spx .spx__min {
+		fill: none;
+		stroke: var(--spk-l);
+		stroke-width: 1.8;
+		stroke-dasharray: 5 4;
+	}
+	.spx .spx__u {
+		fill: none;
+		stroke: var(--spk-u);
+		stroke-width: 1.8;
+	}
+</style>
+
+<script>
+	import { fingerPts, hand, handPoint, handShape, blendShape, type HandFrame, type Pt, type V3 } from '@components/people';
+	import { halo } from './draw';
+	import { braking, efficiency, passes, shortest } from './devices';
+	import { f1, fmt, loop, mk, poly, scheme, slider, wave } from './ui';
+	const AXIS = 0.12; // нм
+	/** The bones of a flat right hand as lines in the frame of the kit's hand: [from, to, width in parts of the length]. */
+	const shape = blendShape(handShape('flat'), handShape('open'), 0.55);
+	const bones = (): [V3, V3, number][] => {
+		const out: [V3, V3, number][] = [];
+		const cut = (a: V3, b: V3, w: number, g = 0.02) => {
+			const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+			const at = (d: number): V3 => [a[0] + ((b[0] - a[0]) * d) / L, a[1] + ((b[1] - a[1]) * d) / L, a[2] + ((b[2] - a[2]) * d) / L];
+			out.push([at(g), at(L - g), w]);
+		};
+		for (let i = 0; i < 4; i++) {
+			const p = fingerPts(i, shape);
+			cut([0.185, 0, 0.075 - 0.052 * i], p[0], 0.034, 0.012);
+			cut(p[0], p[1], 0.036);
+			cut(p[1], p[2], 0.031);
+			cut(p[2], [p[2][0] + 0.8 * (p[3][0] - p[2][0]), p[2][1], p[2][2] + 0.8 * (p[3][2] - p[2][2])], 0.026, 0.016);
+		}
+		const t: V3[] = [[0.13, -0.03, 0.13], ...shape.th];
+		cut(t[0], t[1], 0.038);
+		cut(t[1], t[2], 0.036);
+		cut(t[2], t[3], 0.03, 0.018);
+		return out;
+	};
+	/** The eight small bones of the wrist: place and size in the same frame. */
+	const WRIST: [number, number, number][] = [[0.125, 0.085, 0.03], [0.135, 0.03, 0.034], [0.13, -0.025, 0.03], [0.125, -0.075, 0.03], [0.065, 0.065, 0.034], [0.06, 0.012, 0.032], [0.062, -0.035, 0.026], [0.075, -0.07, 0.02]];
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-spx]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-draw]');
+		const input = slider(root, 'U', () => read());
+		const U = () => Number(input.value);
+		let clock = 0.4;
+		let paint = () => {};
+		let step = (_t: number) => {};
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			// ---- the tube
+			const tw = narrow ? W - 16 : 336;
+			const k = tw / 336;
+			const [ox, oy] = [narrow ? 8 : 10, 34];
+			const X = (x: number) => ox + x * k;
+			const Y = (y: number) => oy + y * k;
+			const spot: Pt = { x: X(214), y: Y(58) };
+			const film = narrow ? 262 : 312; // the detector
+			const palm = film - 5; // the hand lies on it
+			const uText = mk(svg, 'text', { class: 't-u t-b t-num', x: f1(X(140)), y: 27, 'text-anchor': 'middle' });
+			mk(svg, 'path', { class: 'spx__u', d: `M${f1(X(4))} ${f1(Y(58))}H${f1(X(-4))}V22H${f1(X(136) - 30)}M${f1(X(332))} ${f1(Y(58))}H${f1(X(338))}V22H${f1(X(144) + 30)}` });
+			const g = mk(svg, 'g', { transform: `translate(${f1(ox)} ${f1(oy)}) scale(${k.toFixed(3)})` });
+			mk(g, 'rect', { class: 'spk-glass', x: 8, y: 8, width: 318, height: 100, rx: 42, 'fill-opacity': 0.5 });
+			// cathode: a hot coil in a cup
+			mk(g, 'path', { class: 'spk-wire', d: 'M2 50 H40 M2 66 H40' });
+			mk(g, 'path', { class: 'spk-metal', d: 'M40 40 H58 V46 H48 V70 H58 V76 H40 Z' });
+			halo(g, 56, 58, 24, 'hsl(24, 100%, 60%)', 0.9);
+			mk(g, 'path', { d: 'M56 47 q6 2.75 0 5.5 t0 5.5 t0 5.5 t0 5.5', fill: 'none', stroke: 'hsl(36, 100%, 68%)', 'stroke-width': 2.6, 'stroke-linecap': 'round' });
+			// anode: a copper rod with the slanted face
+			mk(g, 'path', { d: 'M196 36 L236 36 H334 V80 H236 Z', fill: 'hsl(20, 42%, 46%)', stroke: 'var(--sl-color-gray-2)', 'stroke-width': 1.1, 'stroke-linejoin': 'round' });
+			mk(g, 'path', { class: 'spk-metal', d: 'M196 36 L204 36 L243 80 L236 80 Z' });
+			const hot = halo(g, 216, 58, 22, 'hsl(18, 100%, 58%)', 1);
+			mk(svg, 'text', { x: f1(X(48)), y: f1(Y(96)), 'text-anchor': 'middle' }, 'катод −');
+			mk(svg, 'text', { x: f1(X(288)), y: f1(Y(62)), 'text-anchor': 'middle', style: 'fill: hsl(0, 0%, 98%)' }, 'анод +');
+			// ---- the rays go down through the hand to the detector
+			const half = narrow ? 104 : 124;
+			const cx = spot.x - 6;
+			mk(svg, 'path', { class: 'spx__cone', d: `M${f1(spot.x)} ${f1(spot.y + 6)}L${f1(cx + half)} ${film}H${f1(cx - half)}Z` });
+			let d = '';
+			for (let i = 0; i <= 6; i++) d += `M${f1(spot.x)} ${f1(spot.y + 8)}L${f1(cx - half + (half * i) / 3)} ${film}`;
+			// the hand of the kit, palm down, and the forearm
+			const Lh = narrow ? 104 : 124;
+			const wrist: Pt = { x: cx - Lh * 0.62, y: palm - 0.055 * Lh };
+			const arm = (x: number, t: number) => `L${f1(x)} ${f1(wrist.y - t * Lh)}`;
+			mk(svg, 'path', { class: 'spx__skin', d: `M${f1(wrist.x + 0.1 * Lh)} ${f1(wrist.y + 0.05 * Lh)}${arm(wrist.x + 0.1 * Lh, 0.06)}${arm(wrist.x - 0.1 * Lh, 0.09)}${arm(-6, 0.24)}V${f1(wrist.y + 0.05 * Lh)}Z`, 'stroke-width': 0.8 });
+			mk(svg, 'path', { d: `M-6 ${f1(wrist.y + 0.08 * Lh)}${arm(-6, 0.28)}${arm(wrist.x - 0.42 * Lh, 0.19)}V${f1(wrist.y + 0.08 * Lh)}Z`, fill: 'color-mix(in oklab, var(--ig-vx) 60%, var(--sl-color-gray-4))', stroke: 'hsl(222, 35%, 14%)', 'stroke-width': 0.8 });
+			hand(svg, { cls: 'spx__skin', side: 'R', Lh }).set({ wrist, dir: 0, roll: 0 }, handShape('flat'), 'flat');
+			mk(svg, 'path', { class: 'spk-thin', d, 'stroke-dasharray': '4 4', opacity: 0.6 });
+			const waves = Array.from({ length: 7 }, (_, i) => ({ i, e: mk(svg, 'path', { class: 'spx__wave' }) }));
+			mk(svg, 'rect', { class: 'spk-metal', x: f1(cx - half - 6), y: film, width: 2 * half + 12, height: 9, rx: 2 });
+			mk(svg, 'text', { x: f1(cx), y: film + 24, 'text-anchor': 'middle' }, 'приёмник');
+
+			// ---- the snapshot: the same hand from above
+			const s = narrow ? { x: 40, y: 312, w: W - 80, h: 172 } : { x: 372, y: 28, w: W - 384, h: 300 };
+			mk(svg, 'text', { class: 't-b', x: s.x, y: s.y - 9 }, 'Снимок');
+			const clip = mk(mk(svg, 'clipPath', { id: `spx-clip-${Math.random().toString(36).slice(2, 8)}` }), 'rect', { x: s.x, y: s.y, width: f1(s.w), height: s.h }).parentElement!;
+			mk(svg, 'rect', { class: 'spk-black', x: s.x, y: s.y, width: f1(s.w), height: s.h });
+			const pic = mk(svg, 'g', { 'clip-path': `url(#${clip.id})` });
+			// on a phone the fingers point to the right, on a wide page up
+			const dir = narrow ? 0 : -Math.PI / 2;
+			const L = narrow ? s.w * 0.8 : s.h * 0.78;
+			const fr: HandFrame = { wrist: narrow ? { x: s.x + s.w * 0.13, y: s.y + s.h * 0.56 } : { x: s.x + s.w * 0.54, y: s.y + s.h * 0.87 }, dir, roll: -Math.PI / 2 };
+			const P = (p: V3) => handPoint('R', fr, L, p);
+			const seg = (a: Pt, b: Pt) => `M${f1(a.x)} ${f1(a.y)}L${f1(b.x)} ${f1(b.y)}`;
+			const soft = mk(pic, 'g', { class: 'spx__soft' });
+			mk(soft, 'path', { d: seg(P([0.09, 0, 0]), P([-0.4, 0, 0.0])), style: 'fill: none; stroke: var(--spx-soft)', 'stroke-width': f1(0.255 * L) });
+			hand(soft, { cls: 'spx__flesh', side: 'R', Lh: L }).set(fr, shape, 'flat');
+			const bone = mk(pic, 'g', { class: 'spx__bone' });
+			for (const [a, b, bw] of bones()) {
+				const [p1, p2] = [P(a), P(b)];
+				mk(bone, 'path', { d: seg(p1, p2), 'stroke-width': f1(bw * L) });
+				// the ends of a bone are thicker
+				for (const e of [p1, p2]) mk(bone, 'circle', { cx: f1(e.x), cy: f1(e.y), r: f1(0.36 * bw * L), 'stroke-width': f1(0.55 * bw * L) });
+			}
+			for (const [a, b, r] of WRIST) {
+				const p = P([a, 0, b]);
+				mk(bone, 'circle', { cx: f1(p.x), cy: f1(p.y), r: f1(r * L * 0.5), 'stroke-width': f1(r * L * 0.95) });
+			}
+			mk(bone, 'path', { d: seg(P([0.0, 0, 0.045]), P([-0.5, 0, 0.03])), 'stroke-width': f1(0.085 * L) });
+			mk(bone, 'path', { d: seg(P([0.012, 0, -0.065]), P([-0.5, 0, -0.06])), 'stroke-width': f1(0.05 * L) });
+			mk(svg, 'rect', { class: 'spk-frame', x: s.x, y: s.y, width: f1(s.w), height: s.h });
+
+			// ---- the graph
+			const y1 = H - 40;
+			const y0 = narrow ? 536 : 376;
+			const [x0, x1] = [16, W - 16];
+			const GX = (nm: number) => x0 + (nm / AXIS) * (x1 - x0);
+			const GY = (v: number) => y1 - v * (y1 - y0);
+			mk(svg, 'text', { class: 't-b', x: x0 - 4, y: y0 - 22 }, narrow ? 'Излучение трубки' : 'Какая мощность приходится на волны разной длины');
+			let ax = `M${x0} ${y0 - 6}V${y1}H${f1(x1)}`;
+			for (let i = 0; i <= 12; i++) ax += `M${f1(GX(i / 100))} ${y1}v${i % 2 ? 4 : 7}`;
+			mk(svg, 'path', { class: 'spk-tick', d: ax });
+			for (let i = 0; i <= 12; i += 2) mk(svg, 'text', { class: 't-num t-small', x: f1(GX(i / 100)), y: y1 + 20, 'text-anchor': 'middle' }, i ? fmt(i / 100, 2) : '0');
+			mk(svg, 'text', { x: f1(x1 + 4), y: y1 + 35, 'text-anchor': 'end' }, 'длина волны, нм');
+			const curve = (kV: number) => poly(Array.from({ length: 401 }, (_, i): [number, number] => [GX((AXIS * i) / 400), GY(braking((AXIS * i) / 400, kV))]));
+			const ref = mk(svg, 'g');
+			mk(ref, 'path', { class: 'spx__ref', d: curve(120) });
+			mk(ref, 'text', { class: 't-small t-num', x: f1(GX(0.034)), y: f1(GY(braking(0.034, 120)) - 8) }, 'при 120\u00a0кВ');
+			const area = mk(svg, 'path', { class: 'spx__area' });
+			const now = mk(svg, 'path', { class: 'spx__curve' });
+			const line = mk(svg, 'path', { class: 'spx__min' });
+			const label = mk(svg, 'text', { class: 't-l t-b t-num' });
+
+			const electrons = Array.from({ length: 9 }, () => {
+				const e = mk(g, 'g');
+				mk(e, 'circle', { class: 'spx__el', r: 5 });
+				mk(e, 'path', { class: 'spx__minus', d: 'M-2.6 0H2.6' });
+				return e;
+			});
+			paint = () => {
+				const u = U();
+				const p = passes(u);
+				const gray = (v: number) => `rgb(${Array(3).fill(Math.round(255 * (1 - v))).join(' ')})`;
+				svg.style.setProperty('--spx-soft', gray(p.soft));
+				svg.style.setProperty('--spx-bone', gray(p.bone));
+				uText.textContent = `${u}\u00a0кВ`;
+				hot.setAttribute('opacity', (0.45 + (0.55 * u) / 120).toFixed(2));
+				now.setAttribute('d', curve(u));
+				area.setAttribute('d', `${curve(u)}V${y1}H${x0}Z`);
+				ref.style.visibility = u >= 105 ? 'hidden' : '';
+				const lm = shortest(u);
+				line.setAttribute('d', `M${f1(GX(lm))} ${y0 - 6}V${y1}`);
+				label.textContent = `самая короткая волна ${fmt(lm, 3)}\u00a0нм`;
+				label.setAttribute('x', f1(GX(lm) + 6));
+				label.setAttribute('y', String(y0 - 5));
+				step(clock);
+			};
+			step = (t) => {
+				const u = U();
+				// electrons start slowly and gain speed: x ~ t²
+				const T = 1.7 / Math.sqrt(u / 50);
+				electrons.forEach((e, i) => {
+					const f = (t / T + i / electrons.length) % 1;
+					const x = 64 + (f * (0.25 + 0.75 * f)) * 146;
+					e.setAttribute('transform', `translate(${f1(x)} ${f1(58 + ((i * 5) % 9) - 4)})`);
+				});
+				const p = passes(u);
+				const wl = 640 * shortest(u); // px
+				waves.forEach(({ i, e }) => {
+					const [ex, ey] = [cx - half * 0.86 + (half * 0.86 * i) / 3, film];
+					const [dx, dy] = [ex - spot.x, ey - spot.y - 10];
+					const way = Math.hypot(dx, dy);
+					const len = 40;
+					const f = (t * 0.55 + i * 0.37) % 1;
+					const at = f * (way - len);
+					e.setAttribute('d', wave(len, wl, 4.2));
+					e.setAttribute('transform', `translate(${f1(spot.x + (dx * at) / way)} ${f1(spot.y + 10 + (dy * at) / way)}) rotate(${f1((Math.atan2(dy, dx) * 180) / Math.PI)})`);
+					const inHand = ex > wrist.x - 60 && ex < wrist.x + Lh;
+					e.setAttribute('opacity', (Math.min(1, f * 8, (1 - f) * 8) * (inHand && at + len > way - 26 ? 0.25 + 0.6 * p.soft : 0.95)).toFixed(2));
+				});
+			};
+			paint();
+		});
+
+		const read = () => {
+			const u = U();
+			const p = passes(u);
+			const pc = (v: number) => `${v >= 0.0995 ? fmt(100 * v, 0) : fmt(100 * v, 1)}\u00a0%`;
+			q('[data-o="U"]').textContent = `${u}\u00a0кВ`;
+			q('[data-o="lmin"]').textContent = `${fmt(shortest(u), 3)}\u00a0нм`;
+			q('[data-o="eff"]').textContent = `${fmt(100 * efficiency(u), 1)}\u00a0%`;
+			q('[data-o="soft"]').textContent = pc(p.soft);
+			q('[data-o="bone"]').textContent = pc(p.bone);
+			paint();
+		};
+		read();
+		loop(root, (dt) => {
+			clock += dt;
+			step(clock);
+			return true;
+		});
+	}
+</script>

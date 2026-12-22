@@ -1,0 +1,218 @@
+---
+/**
+ * «Какие элементы есть в веществе?», the task: an unknown spectrum over the strips of nine elements on one axis 380–760 нм, a line
+ * over all of them and a magnifier, 24 нм around the line, with the unknown spectrum and up to five marked elements (of more than five the first four). Six cases on a
+ * button; the unknown strip is the sum of the lines of its elements, the last one is the light of the Sun with its dark lines on
+ * the spectrum of 5770 К. Lines, cases and the check: spectra.ts. Nothing tells which elements are right before «Проверить».
+ */
+import SpStyles from './SpStyles.astro';
+---
+
+<SpStyles />
+<figure class="g7 g7--stack spk spa fs2 fs2--wide not-content" data-spa>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 538px; --hm: 588px; --ar: 1.17" role="group" aria-label="Спектр неизвестного вещества и спектры девяти элементов" data-draw></svg>
+		<div class="g7__side">
+			<div class="g7__row spk-full">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другой спектр</button>
+			</div>
+			<p class="g7__msg spk-full spa__msg" aria-live="polite" data-msg></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Элемент есть в веществе, только если в спектре видны все его яркие линии. Двигайте черту: лупа внизу увеличивает участок около неё.</figcaption>
+</figure>
+
+<style is:global>
+	.spa .spa__msg {
+		min-height: calc(2lh + 0.9rem);
+	}
+	@container (max-width: 34rem) {
+		.spa .spa__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+	.spa .spa__row {
+		cursor: pointer;
+		outline: none;
+	}
+	.spa .spa__bg {
+		fill: transparent;
+	}
+	.spa .spa__row:hover .spa__bg {
+		fill: var(--sl-color-gray-6);
+	}
+	.spa .spa__row[aria-checked='true'] .spa__bg {
+		fill: color-mix(in oklab, var(--sl-color-accent) 24%, var(--g7-paper));
+	}
+	.spa .spa__row:focus-visible .spa__bg {
+		stroke: var(--sl-color-white);
+		stroke-width: 1.5;
+	}
+	.spa .spa__tick {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.spa .spa__row[aria-checked='true'] .spa__tick {
+		fill: var(--sl-color-accent);
+		stroke: var(--sl-color-accent);
+	}
+	.spa .spa__v {
+		fill: none;
+		stroke: var(--sl-color-black);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		visibility: hidden;
+	}
+	.spa .spa__row[aria-checked='true'] .spa__v {
+		visibility: visible;
+	}
+	.spa .spa__around {
+		fill: none;
+		stroke: #fff;
+		stroke-width: 1.3;
+	}
+	.spa .spa__around.is-under {
+		stroke: hsl(220, 30%, 12%);
+		stroke-width: 3.6;
+	}
+</style>
+
+<script>
+	import { CASES, ELEMENTS, gas, judge, ORDER, spectrumOf, type ElementId } from './spectra';
+	import { axis, cursor, cursorLook, ruler, strip, type StripBox } from './strip';
+	import { f1, fmt, mk, scheme, wrap } from './ui';
+	const SPAN = 12; // нм on each side of the line in the magnifier
+	const ROWS = 5;
+	const START = 'Отметьте элементы, линии которых есть в спектре наверху, и нажмите «Проверить».';
+	for (const root of document.querySelectorAll<HTMLElement>('[data-spa]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-draw]');
+		const msg = q<HTMLElement>('[data-msg]');
+		let n = 0;
+		let nm = 550;
+		let marked = new Set<ElementId>();
+		let b: StripBox = { x: 0, y: 0, w: 100, h: 30 };
+		let glass = { x: 0, y: 0, w: 100, row: 12, name: 60 };
+		const back = mk(svg, 'g');
+		const rows = ORDER.map((id) => {
+			const g = mk(svg, 'g', { class: 'spa__row', role: 'checkbox', tabindex: 0, 'aria-checked': 'false', 'aria-label': ELEMENTS[id].name });
+			g.addEventListener('keydown', (e) => {
+				if (e.key !== ' ' && e.key !== 'Enter') return;
+				e.preventDefault();
+				toggle(id);
+			});
+			return { id, g, y: 0, h: 0 };
+		});
+		const lens = mk(svg, 'g');
+		const area = mk(svg, 'rect', { fill: 'transparent', style: 'cursor: pointer' });
+		const handle = mk(svg, 'g', { class: 'spk-move', 'aria-label': 'Черта на всех спектрах: двигайте мышью, пальцем или стрелками', 'aria-valuemin': 380, 'aria-valuemax': 760 });
+
+		const say = (s: string, right = false) => {
+			msg.textContent = s;
+			msg.classList.toggle('is-right', right);
+		};
+		const toggle = (id: ElementId) => {
+			if (!marked.delete(id)) marked.add(id);
+			rows.find((r) => r.id === id)!.g.setAttribute('aria-checked', String(marked.has(id)));
+			say(START);
+			magnify();
+		};
+		/** The magnifier: the unknown spectrum and the marked elements around the line. */
+		const magnify = () => {
+			handle.setAttribute('transform', `translate(${f1(axis(b)(nm))} 0)`);
+			handle.setAttribute('aria-valuenow', String(nm));
+			handle.setAttribute('aria-valuetext', `${fmt(nm, 1)} нанометра`);
+			lens.replaceChildren();
+			const { x, y, w, row, name } = glass;
+			const z: StripBox = { x, y, w, h: 26, from: nm - SPAN, to: nm + SPAN, line: 3 };
+			const X = axis(b);
+			const [l, r] = [Math.max(b.x, X(nm - SPAN)), Math.min(b.x + b.w, X(nm + SPAN))];
+			for (const cls of ['spa__around is-under', 'spa__around']) mk(lens, 'rect', { class: cls, x: f1(l), y: b.y - 3, width: f1(r - l), height: b.h + 6, rx: 2 });
+			mk(lens, 'text', { class: 't-b t-l t-num', x, y: y - 11 }, `λ = ${fmt(nm, 1)}\u00a0нм`);
+			mk(lens, 'text', { class: 't-small', x: x + w, y: y - 11, 'text-anchor': 'end' }, name > 80 ? 'лупа: 24\u00a0нм около черты' : 'лупа');
+			const inside = (v: number) => v >= 379.9 && v <= 760.1;
+			const s = spectrumOf(CASES[n]);
+			strip(lens, s.all ? { ...s, all: (v: number) => (inside(v) ? s.all!(v) : 0) } : s, z);
+			mk(lens, 'text', { class: 't-small', x: x - name + 2, y: y + 17 }, name > 80 ? 'неизвестный' : 'спектр');
+			const on = ORDER.filter((id) => marked.has(id));
+			for (let i = 0; i < ROWS; i++) {
+				const at = { ...z, y: y + 29 + i * (row + 1), h: row - 1 };
+				const rest = i === ROWS - 1 && on.length > ROWS; // the last row then only counts the others
+				strip(lens, on[i] && !rest ? gas(on[i]) : {}, at);
+				if (on[i]) mk(lens, 'text', { class: 't-small', x: x - name + 2, y: f1(at.y + row - 2.5) }, rest ? `и ещё ${on.length - ROWS + 1}` : ELEMENTS[on[i]].name);
+			}
+			if (!on.length) mk(lens, 'text', { class: 't-small t-onblack', x: x + w / 2, y: y + 29 + (ROWS * (row + 1)) / 2 + 4, 'text-anchor': 'middle' }, 'здесь встанут отмеченные элементы');
+			const end = y + 29 + ROWS * (row + 1);
+			ruler(lens, z, end, 1, 5);
+			// the line itself would hide the spectral line under it: two marks show its place
+			mk(lens, 'path', { class: 'spk-grip', d: `M${f1(x + w / 2)} ${y - 1}l-5 -8h10zM${f1(x + w / 2)} ${end + 1}l-5 8h10z` });
+		};
+		const lines = () => {
+			const s = spectrumOf(CASES[n]);
+			return [...(s.bright ?? []), ...(s.dark ?? [])].map((l) => l.nm);
+		};
+		cursor(svg, area, handle, {
+			box: () => b,
+			get: () => nm,
+			set: (v) => ((nm = v), magnify()),
+			stick: lines,
+			tap: (y) => {
+				const r = rows.find((o) => y >= o.y && y < o.y + o.h);
+				if (r) toggle(r.id);
+			},
+		});
+
+		let render = () => {};
+		scheme(svg, (W, _H, narrow) => {
+			render = () => {
+				back.replaceChildren();
+				const name = narrow ? 0 : 112;
+				b = { x: 12 + name, y: narrow ? 42 : 28, w: W - 24 - name, h: 34 };
+				const c = CASES[n];
+				wrap(back, `Спектр ${n + 1} из ${CASES.length}. ${c.name}`, 12, 17, W - 24, 16, { class: 't-b' });
+				if (!narrow) mk(back, 'text', { class: 't-small', x: 14, y: b.y + 21 }, 'неизвестный');
+				strip(back, spectrumOf(c), b);
+				const y0 = b.y + b.h + 8;
+				const h = narrow ? 34 : 30;
+				rows.forEach((r, i) => {
+					Object.assign(r, { y: y0 + i * h, h });
+					r.g.replaceChildren();
+					mk(r.g, 'rect', { class: 'spa__bg', x: 4, y: r.y + 0.5, width: f1(W - 8), height: h - 1, rx: 5 });
+					const [tx, ty] = narrow ? [12, r.y + 1.5] : [14, r.y + 8.5];
+					mk(r.g, 'rect', { class: 'spa__tick', x: tx, y: ty, width: 13, height: 13, rx: 3 });
+					mk(r.g, 'path', { class: 'spa__v', d: `M${tx + 3} ${ty + 6.5}l2.6 3l4.6 -6` });
+					mk(r.g, 'text', { x: tx + 19, y: ty + 11 }, ELEMENTS[r.id].name);
+					strip(r.g, gas(r.id), { ...b, y: narrow ? r.y + 16 : r.y + 5, h: narrow ? 16 : 20 });
+				});
+				const y1 = y0 + ORDER.length * h;
+				ruler(back, b, y1, narrow ? 50 : 10, narrow ? 100 : 50);
+				for (const [k, v] of Object.entries({ x: 4, y: b.y - 4, width: W - 8, height: y1 - b.y + 4 })) area.setAttribute(k, f1(v));
+				cursorLook(handle, [[b.y - 4, y1]], y1 + 34);
+				const nameL = narrow ? 62 : name;
+				glass = { x: 12 + nameL, y: y1 + 68, w: W - 24 - nameL, row: 14, name: nameL };
+				magnify();
+			};
+			render();
+		});
+		const open = (i: number) => {
+			n = i;
+			marked = new Set();
+			for (const r of rows) r.g.setAttribute('aria-checked', 'false');
+			say(START);
+			render();
+		};
+		q('[data-next]').addEventListener('click', () => open((n + 1) % CASES.length));
+		q('[data-check]').addEventListener('click', () => {
+			const c = CASES[n];
+			if (!marked.size) return say('Сначала отметьте хотя бы один элемент.');
+			const a = judge(c, ORDER.filter((id) => marked.has(id)));
+			if ('right' in a) say(`Верно: ${c.has.map((id) => ELEMENTS[id].name.toLowerCase()).join(', ')}. ${c.say}`, true);
+			else if ('extra' in a) say(`Лишний элемент: ${ELEMENTS[a.extra].name.toLowerCase()}. Его линии ${fmt(a.nm, 1)}\u00a0нм в спектре нет.`);
+			else say(`Не все линии объяснены. Посмотрите на ${fmt(a.missing, 1)}\u00a0нм.`);
+		});
+		say(START);
+	}
+</script>

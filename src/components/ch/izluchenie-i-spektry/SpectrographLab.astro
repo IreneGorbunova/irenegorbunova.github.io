@@ -1,0 +1,247 @@
+---
+/**
+ * «Спектрограф», the model: the scheme from above (slit in the focus of the first lens, parallel beam, prism, parallel beams of different
+ * colors, second lens, screen in its focal plane), the screen in millimeters and a part of it enlarged. Physics: devices.ts.
+ * Every image is as wide as the slit; the light of overlapping images is added; the brightness of a line does not depend on the
+ * slit (exposure as for a line, spectra.ts). The filament lamp (2800 К): every place of the screen gets the mean of the light of all
+ * wavelengths that the slit lets there, with the exposure of the other strips of the chapter (that the prism spreads short waves
+ * wider and so makes them dimmer is left out). On the scheme the refraction is computed with differences of n enlarged SPREAD times, and
+ * the slit and its images with one scale.
+ */
+import SpStyles from './SpStyles.astro';
+import { SLITS } from './devices';
+---
+
+<SpStyles />
+<figure class="g7 g7--stack spk spg fs2 fs2--wide not-content" data-spg>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 474px; --hm: 388px; --ar: 1.34" role="img" aria-label="Схема спектрографа: источник, щель, линза, призма, вторая линза, экран; под ней экран с изображениями щели разного цвета и его увеличенная часть" data-draw></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Ширина щели</span><output data-o="slit"></output><input type="range" min="0" max={SLITS.length - 1} step="1" value={SLITS.indexOf(0.5)} aria-label="Ширина щели" data-in="slit" /></label>
+			<div class="g7__seg spk-full" role="group" aria-label="Источник света" data-source>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="hg">Ртутная лампа</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="lamp">Лампа накаливания</button>
+			</div>
+			<ul class="g7__read spk-full">
+				<li><span>Ширина линии на экране</span><b data-o="width"></b></li>
+				<li><span>Линий видно отдельно</span><b data-o="count"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Каждая линия — изображение щели в свете одной длины волны. Углы между пучками на схеме увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.spg .spg__part {
+		fill: none;
+		stroke: var(--spk-in);
+		stroke-width: 1.8;
+	}
+	.spg .spg__beam {
+		opacity: 0.42;
+	}
+	.spg .spg__axis {
+		fill: none;
+		stroke-width: 1.3;
+		opacity: 0.95;
+	}
+	.spg .spg__plate {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 4;
+		fill: none;
+	}
+	.spg .spg__screen {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 7;
+		stroke-linecap: round;
+		fill: none;
+	}
+	.spg .spg__face {
+		stroke: #05070c;
+		stroke-width: 4;
+		fill: none;
+	}
+</style>
+
+<script>
+	import { css, ofSpectrum, ofWave, plus, times, type Rgb } from '../interferenciya-sveta/light';
+	import { bulb, tube } from './draw';
+	import { apart, drawnIndex, GREEN, HG_LINES, INCIDENCE, meet, place, PRISM, refract, SLITS, waveAt } from './devices';
+	import { visibleShape } from './thermal';
+	import { ELEMENTS, gasColor, LAMP_T, lamp, lineLight, pieces, shown } from './spectra';
+	import { f1, fmt, fmtTrim, mk, press, scheme, slider, uid } from './ui';
+	type P = [number, number];
+	const TILT = INCIDENCE - PRISM / 2; // the beam climbs to the prism and goes down behind it by this angle
+	const HG = HG_LINES.map(([nm, I]) => ({ nm, b: shown(I, ELEMENTS.Hg.top) }));
+	/** Colors drawn on the scheme. */
+	const BEAMS = { hg: [435.8, 546.1, 577], lamp: [420, 450, 480, 510, 546.1, 580, 620, 660] };
+	const FULL: [number, number] = [-10, 3];
+	const PART: [number, number] = [-0.9, 2];
+	const lampLight = visibleShape(LAMP_T);
+	const lampAt = Array.from({ length: 1601 }, (_, i) => -11 + i / 100).map((x) => {
+		const nm = waveAt(x);
+		return nm < 380 || nm > 760 ? ([0, 0, 0] as Rgb) : times(ofWave(nm), lampLight(nm));
+	});
+	/** The light of the lamp at the place x, мм, with the slit s: the mean over its width. */
+	const lampMean = (x: number, s: number) => {
+		const n = Math.max(1, Math.round(s * 100));
+		let sum: Rgb = [0, 0, 0];
+		for (let j = 0; j < n; j++) sum = plus(sum, lampAt[Math.min(1600, Math.max(0, Math.round((x + 11) * 100 - (n - 1) / 2 + j)))]);
+		return times(sum, 1 / n);
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-spg]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-draw]');
+		let source: 'hg' | 'lamp' = 'hg';
+		let render = () => {};
+		const input = slider(root, 'slit', () => read());
+		const slit = () => SLITS[Number(input.value)];
+
+		scheme(svg, (W, H, narrow) => {
+			/** One strip of the screen in millimeters with its ruler. */
+			const screen = (range: [number, number], y: number, h: number, least: number, big: number, small: number) => {
+				const [x, w] = [14, W - 28];
+				const X = (mm: number) => x + ((mm - range[0]) / (range[1] - range[0])) * w;
+				const s = slit();
+				mk(svg, 'rect', { class: 'spk-black', x, y, width: f1(w), height: h });
+				if (source === 'lamp') {
+					const id = uid('lamp');
+					const g = mk(svg, 'linearGradient', { id });
+					for (let i = 0; i <= 90; i++) mk(g, 'stop', { offset: (i / 90).toFixed(4), 'stop-color': css(lampMean(range[0] + ((range[1] - range[0]) * i) / 90, s)) });
+					mk(svg, 'rect', { x, y, width: f1(w), height: h, fill: `url(#${id})` });
+				} else {
+					const px = Math.max(least, X(s) - X(0));
+					for (const p of pieces({ bright: HG }, (nm) => X(place(nm)), px)) {
+						const [l, r] = [Math.max(x, p.a), Math.min(x + w, p.b)];
+						if (r > l) mk(svg, 'rect', { x: l.toFixed(2), y, width: (r - l).toFixed(2), height: h, fill: css(p.c) });
+					}
+				}
+				mk(svg, 'rect', { class: 'spk-frame', x: x - 0.5, y: y - 0.5, width: f1(w + 1), height: h + 1 });
+				let d = '';
+				for (let i = Math.ceil(range[0] / small - 1e-6); i * small <= range[1] + 1e-6; i++) d += `M${f1(X(i * small))} ${y + h + 1}v${Math.abs((i * small) / big - Math.round((i * small) / big)) < 1e-6 ? 8 : 4.5}`;
+				mk(svg, 'path', { class: 'spk-tick', d });
+				const last = Math.floor(range[1] / big + 1e-6);
+				for (let i = Math.ceil(range[0] / big - 1e-6); i <= last; i++) {
+					const t = mk(svg, 'text', { class: 't-num', x: f1(X(i * big)), y: y + h + 21, 'text-anchor': 'middle' }, fmtTrim(i * big, 1) + (i === last ? '\u00a0мм' : ''));
+					if (i === last) t.setAttribute('x', f1(Math.min(X(i * big), W - 3 - t.getComputedTextLength() / 2)));
+				}
+				return X;
+			};
+			render = () => {
+				svg.replaceChildren();
+				// ---- the scheme; lengths in units of k px
+				const k = Math.min((W - 26) / 345, 1.72);
+				const [c, s] = [Math.cos(TILT), Math.sin(TILT)];
+				const S = 80 * k; // the side of the prism
+				const cx = W / 2 + 8 * k;
+				const cy = 26 + 0.433 * S; // the ray crosses the prism at half its height
+				const top: P = [cx, cy - 0.433 * S];
+				const L: P = [cx - S / 2, cy + 0.433 * S];
+				const R: P = [cx + S / 2, cy + 0.433 * S];
+				const E: P = [cx - S / 4, cy];
+				const X0: P = [cx + S / 4, cy];
+				const inDir: P = [c, -s];
+				const outDir: P = [c, s];
+				const at = (p: P, u: P, d: number, o = 0): P => [p[0] + u[0] * d - u[1] * o, p[1] + u[1] * d + u[0] * o];
+				const m1: P = [-Math.cos(PRISM / 2), -Math.sin(PRISM / 2)]; // outward normals of the two faces
+				const m2: P = [Math.cos(PRISM / 2), -Math.sin(PRISM / 2)];
+				const [toLens, f, toSource] = [50 * k, 86 * k, 36 * k];
+				const [l2, f2] = [52 * k, 100 * k];
+				const half = 9 * k;
+				const lens1 = at(E, inDir, -toLens);
+				const hole = at(lens1, inDir, -f);
+				const src = at(hole, inDir, -toSource);
+				const lens2 = at(X0, outDir, l2);
+				const film = at(lens2, outDir, f2);
+				const mm = 2.9 * k; // px of the scheme for 1 мм of the slit
+				const gap = Math.max(1.2, slit() * mm);
+				const lampColor = css(source === 'hg' ? gasColor('Hg') : ofSpectrum(lamp().all!));
+				const poly = (ps: P[]) => `M${ps.map((p) => `${f1(p[0])} ${f1(p[1])}`).join('L')}Z`;
+				const line = (a: P, b: P) => `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}`;
+				mk(svg, 'path', { class: 'spk-glass', d: poly([top, L, R]) });
+				// from the source to the prism
+				const edge = [-1, 1].map((o) => meet(at(lens1, inDir, 0, o * half), inDir, top, L));
+				mk(svg, 'path', { class: 'spg__beam', d: poly([hole, at(lens1, inDir, 0, -half), edge[0], edge[1], at(lens1, inDir, 0, half)]), fill: lampColor });
+				mk(svg, 'path', { class: 'spg__beam', d: poly([at(src, inDir, 0, -5 * k), at(hole, inDir, 0, -gap / 2), at(hole, inDir, 0, gap / 2), at(src, inDir, 0, 5 * k)]), fill: lampColor });
+				// each color on its own way
+				const lands: { nm: number; x: number }[] = [];
+				const wide = BEAMS[source].map((nm) => refract(inDir, m1, 1 / drawnIndex(nm)));
+				const back = [meet(edge[0], wide[wide.length - 1], top, R), meet(edge[1], wide[0], top, R)];
+				mk(svg, 'path', { class: 'spg__beam', d: poly([edge[0], back[0], back[1], edge[1]]), fill: lampColor });
+				for (const nm of BEAMS[source]) {
+					const n = drawnIndex(nm);
+					const color = css(ofWave(nm));
+					const inner = refract(inDir, m1, 1 / n);
+					const outs = edge.map((p) => meet(p, inner, top, R));
+					const u = refract(inner, [-m2[0], -m2[1]], n);
+					const cross: P[] = outs.map((p) => meet(p, u, lens2, at(lens2, outDir, 0, 1)));
+					const focus = meet(lens2, u, film, at(film, outDir, 0, 1));
+					mk(svg, 'path', { class: 'spg__beam', d: poly([outs[0], cross[0], focus, cross[1], outs[1]]), fill: color });
+					mk(svg, 'path', { class: 'spg__axis', d: line(outs[0], cross[0]) + line(outs[1], cross[1]) + line(cross[0], focus) + line(cross[1], focus), stroke: color });
+					lands.push({ nm, x: (focus[0] - film[0]) * -outDir[1] + (focus[1] - film[1]) * outDir[0] });
+				}
+				// lenses, slit, screen
+				const glass = (p: P, u: P, h: number) => {
+					const [a, b] = [at(p, u, 0, -h), at(p, u, 0, h)];
+					const w = 5.5 * k;
+					const [q1, q2] = [at(p, u, -w), at(p, u, w)];
+					mk(svg, 'path', { class: 'spk-glass', d: `M${f1(a[0])} ${f1(a[1])}Q${f1(q1[0])} ${f1(q1[1])} ${f1(b[0])} ${f1(b[1])}Q${f1(q2[0])} ${f1(q2[1])} ${f1(a[0])} ${f1(a[1])}Z`, 'fill-opacity': 0.6 });
+				};
+				glass(lens1, inDir, 19 * k);
+				glass(lens2, outDir, 27 * k);
+				mk(svg, 'path', { class: 'spg__plate', d: line(at(hole, inDir, 0, -17 * k), at(hole, inDir, 0, -gap / 2)) + line(at(hole, inDir, 0, gap / 2), at(hole, inDir, 0, 17 * k)) });
+				mk(svg, 'path', { class: 'spg__screen', d: line(at(film, outDir, 3, -17 * k), at(film, outDir, 3, 30 * k)) });
+				mk(svg, 'path', { class: 'spg__face', d: line(at(film, outDir, 0, -16 * k), at(film, outDir, 0, 29 * k)) });
+				for (const l of lands) mk(svg, 'path', { d: line(at(film, outDir, 0, l.x - gap / 2), at(film, outDir, 0, l.x + gap / 2)), stroke: css(ofWave(l.nm)), 'stroke-width': 4 });
+				const z = narrow ? 0.4 : 0.62;
+				if (source === 'hg') tube(svg, src[0] - 2 * k, src[1], z, gasColor('Hg'));
+				else bulb(svg, src[0] - 2 * k, src[1] + 2, z * 1.1, lampColor);
+				// names
+				const name = (s: string, p: P, anchor = 'middle') => mk(svg, 'text', { class: 't-small', x: f1(p[0]), y: f1(p[1]), 'text-anchor': anchor }, s);
+				const low = (p: P, h: number, u: P): P => {
+					const e = at(p, u, 0, h);
+					return [e[0], e[1] + 14];
+				};
+				name('источник', [Math.max(28, src[0] - 2 * k), src[1] + 56 * z + 13]);
+				name('щель', low(hole, 17 * k, inDir));
+				name('линза 1', low(lens1, 19 * k, inDir));
+				name('призма', [cx, cy + 0.433 * S + 14]);
+				name('линза 2', [at(lens2, outDir, 0, -27 * k)[0] + 4, at(lens2, outDir, 0, -27 * k)[1] - 5], 'start');
+				name('экран', [W - 6, at(film, outDir, 0, -17 * k)[1] - 9], 'end');
+
+				// ---- the screen, seen from the front, and its part under a magnifier
+				const y1 = H - (narrow ? 196 : 208);
+				const h1 = narrow ? 36 : 42;
+				const X = screen(FULL, y1, h1, 2, narrow ? 2 : 1, 1);
+				mk(svg, 'text', { x: f1(X(-3)), y: y1 - 8, class: 't-b', 'text-anchor': 'middle' }, 'Экран');
+				if (source === 'hg')
+					for (const [nm, s] of [[404.7, '404,7'], [435.8, '435,8'], [546.1, '546,1'], [578, narrow ? '577; 579' : '577 и 579\u00a0нм']] as [number, string][]) {
+						const t = mk(svg, 'text', { class: 't-small t-l t-num', y: y1 - 7, 'text-anchor': 'middle' }, s);
+						t.setAttribute('x', f1(nm > 570 ? Math.max(X(place(546.1)) + 22 + t.getComputedTextLength() / 2, X(place(nm))) : X(place(nm))));
+					}
+				const y2 = H - (narrow ? 72 : 76);
+				const [a, b] = PART.map(X);
+				mk(svg, 'path', { class: 'spg__part', d: `M${f1(a)} ${y1 - 3}H${f1(b)}V${y1 + h1 + 3}H${f1(a)}Z` });
+				mk(svg, 'path', { class: 'spk-thin', d: `M${f1(a)} ${y1 + h1 + 26}L14 ${y2 - 2}M${f1(b)} ${y1 + h1 + 26}L${f1(W - 14)} ${y2 - 2}`, 'stroke-dasharray': '4 4' });
+				screen(PART, y2, narrow ? 42 : 46, 3, 0.5, 0.1);
+				mk(svg, 'text', { x: f1(X(-3)), y: y2 - 8, class: 't-b', 'text-anchor': 'middle' }, 'Под лупой');
+			};
+			render();
+		});
+		const read = () => {
+			const s = slit();
+			q('[data-o="slit"]').textContent = q('[data-o="width"]').textContent = `${fmtTrim(s, 2)}\u00a0мм`;
+			q('[data-o="count"]').textContent = source === 'hg' ? String(apart(s)) : 'нет';
+			input.setAttribute('aria-valuetext', `${fmt(s, 2)} миллиметра`);
+			render();
+		};
+		q('[data-source]').addEventListener('click', (e) => {
+			const v = (e.target as Element).closest('button')?.dataset.v;
+			if (!v) return;
+			press(q('[data-source]'), v);
+			source = v as 'hg' | 'lamp';
+			read();
+		});
+		read();
+	}
+</script>
