@@ -1,0 +1,180 @@
+---
+/**
+ * Annual parallax. The scheme: the Earth on its orbit (seen from the side), a near star, the line of sight through it to the far stars; the angle p between the
+ * directions to the Sun and to the farthest point of the orbit. The view in a telescope: the near star goes round an ellipse against the far stars, in step
+ * with the scheme, its swing is p = 1/d (″, пк) in one scale for all distances: 1″ = 0,82 of the radius of the field, about 3000 times larger than life.
+ * On the scheme the star goes away with lg d, its angle is hundreds of thousands of times too large. A year lasts 7 с.
+ * Checks: 1,302 пк 0,768″; 2,64 пк 0,379″; 5,28 пк 0,19″; 7,69 пк 0,130″; 133 пк 0,0075″.
+ */
+import ZvStyles from './ZvStyles.astro';
+const NEAR: [string, number][] = [['Проксима Центавра', 0.768], ['Сириус', 0.379], ['Вега', 0.13], ['Арктур', 0.089], ['Полярная', 0.0075]];
+---
+
+<ZvStyles />
+<figure class="g7 g7--stack zv zv-px fs2 fs2--wide not-content" style="--h: 306px; --hm: 456px; --ar: 1.5; --fs2-pic: 1.7fr" data-zv-parallax>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Земля обращается вокруг Солнца. Прямая от Земли через близкую звезду указывает то на одни, то на другие далёкие звёзды. Рядом вид в телескоп: близкая звезда за год описывает маленький овал среди далёких звёзд"></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Расстояние до звезды</span><output data-out></output><input type="range" min="0.11" max="2.18" step="0.0005" data-in="d" aria-label="Расстояние до звезды" /></label>
+			<div class="g7__row" role="group" aria-label="Звёзды" data-near>
+				{NEAR.map(([n, p]) => <button type="button" class="g7__btn" data-v={p} aria-pressed="false">{n}</button>)}
+			</div>
+			<ul class="g7__read zv-read" style="--n: 3; --nm: 1; --nf: 1" aria-live="polite">
+				<li>Параллакс <b data-p></b></li>
+				<li>Расстояние <b data-d></b></li>
+				<li>Свет идёт <b data-ly></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Угол <i>p</i> на схеме увеличен в сотни тысяч раз. Настоящие параллаксы всех звёзд меньше одной секунды дуги.</figcaption>
+</figure>
+
+<style is:global>
+	.zv-px .g7__row {
+		gap: 0.35rem;
+	}
+	.zv-px .g7__row .g7__btn {
+		padding-inline: 0.65rem;
+	}
+	.zv-px .px-field {
+		fill: hsl(230, 48%, 4%);
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.5;
+	}
+	.zv-px .px-sight {
+		fill: none;
+		stroke: var(--zv-earth);
+		stroke-width: 1.4;
+	}
+	.zv-px .px-ray {
+		fill: none;
+		stroke: var(--zv-sun);
+		stroke-width: 1.2;
+		stroke-dasharray: 4 4;
+	}
+	.zv-px .px-angle {
+		fill: none;
+		stroke: var(--zv-sun);
+		stroke-width: 2;
+	}
+	.zv-px .px-path {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+		stroke-dasharray: 2 4;
+	}
+</style>
+
+<script>
+	import { dust, f1, fmt, label, loop, mk, moveTo, part, press, rng, scheme, sig, slider, star, sym } from './draw';
+	import { LY_IN_PC } from './stars';
+
+	const FLAT = 0.24; // the orbit is seen from the side, and the oval in the sky has the same shape
+	const pc = (d: number) => fmt(d, d < 9.995 ? 2 : d < 99.95 ? 1 : 0);
+	const years = (y: number) => {
+		const s = fmt(y, y < 9.995 ? 1 : 0);
+		return `${s}\u00a0св.\u00a0${s.includes(',') ? 'года' : /1.$/.test(s) ? 'лет' : /1$/.test(s) ? 'год' : /[234]$/.test(s) ? 'года' : 'лет'}`;
+	};
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-parallax]')) {
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const near = q('[data-near]');
+		let d = 1 / 0.768;
+		let f = 0.35; // the place of the Earth on the orbit, turns
+		let paint = () => {};
+		const tell = () => {
+			const p = 1 / d;
+			q('[data-out]').textContent = `${pc(d)}\u00a0пк`;
+			q('[data-p]').innerHTML = `<i>p</i> = ${p >= 0.01 ? fmt(p, 3) : sig(p, 2)}″`;
+			q('[data-d]').innerHTML = `<i>d</i> = 1/<i>p</i> = ${pc(d)}\u00a0пк`;
+			q('[data-ly]').textContent = years(d * LY_IN_PC);
+			press(near, [...near.querySelectorAll('button')].find((b) => Math.abs(+b.dataset.v! * d - 1) < 0.002)?.dataset.v ?? '');
+		};
+		const input = slider(fig, 'd', () => {
+			d = 10 ** +input.value;
+			tell();
+			paint();
+		});
+		near.addEventListener('click', (e) => {
+			const b = (e.target as Element).closest('button');
+			if (!b) return;
+			d = 1 / +b.dataset.v!;
+			input.value = String(Math.log10(d));
+			tell();
+			paint();
+		});
+		scheme(q<SVGSVGElement>('.zv-draw'), (W, H, narrow) => {
+			const svg = q<SVGSVGElement>('.zv-draw');
+			svg.replaceChildren();
+			const sw = narrow ? W : W * 0.54; // the scheme takes this width
+			const sh = narrow ? 236 : H;
+			const [cx, cy, rx] = [sw / 2, sh - 46, Math.min(76, sw * 0.24)];
+			const ry = rx * FLAT;
+			const sky = 24; // the height of the far stars
+			dust(svg, 6, 6, sw - 12, 34, 42, 8);
+			label(svg, 'далёкие звёзды', 12, 58, 't-small t-halo', 'start');
+			mk(svg, 'ellipse', { class: 'zv-orbit', cx: f1(cx), cy: f1(cy), rx: f1(rx), ry: f1(ry) });
+			const back = mk(svg, 'g');
+			const sun = star(svg, 9);
+			sun.to(cx, cy);
+			label(svg, 'Солнце', cx - 14, cy + 4, 't-small t-halo', 'end');
+			const base = mk(svg, 'path', { class: 'px-ray' });
+			const angle = mk(svg, 'path', { class: 'px-angle' });
+			const letter = label(svg, sym('p'), 0, 0, 't-halo');
+			label(svg, '1 а.е.', cx + rx / 2 + 6, cy - 6, 't-small t-halo');
+			const sight = mk(svg, 'path', { class: 'px-sight' });
+			const mark = mk(svg, 'circle', { class: 'px-sight', r: 5 });
+			const one = star(svg, 5, 5000, 2.2);
+			const name = label(svg, 'звезда', 0, 0, 't-halo', 'end');
+			const front = mk(svg, 'g');
+			const earth = mk(front, 'circle', { class: 'zv-earth', r: 5 });
+			const planet = label(svg, 'Земля', 0, 0, 't-small t-halo');
+			// the field of the telescope
+			const R = narrow ? Math.min(98, W / 2 - 16) : Math.min(H / 2 - 20, (W - sw) / 2 - 12);
+			const [tx, ty] = narrow ? [W / 2, sh + R + 4] : [sw + (W - sw) / 2, H / 2 - 9];
+			mk(svg, 'circle', { class: 'px-field', cx: f1(tx), cy: f1(ty), r: f1(R) });
+			const r = rng(12);
+			for (let i = 0; i < 26; i++) {
+				const [a, s] = [2 * Math.PI * r(), R * 0.93 * Math.sqrt(r())];
+				mk(svg, 'circle', { class: 'zv-dust', cx: f1(tx + s * Math.cos(a)), cy: f1(ty + s * Math.sin(a)), r: (0.7 + 1.1 * r() ** 2).toFixed(2), opacity: 0.85 });
+			}
+			label(svg, 'вид в телескоп', tx, ty + R + 16, 't-small');
+			const path = mk(svg, 'ellipse', { class: 'px-path', cx: f1(tx), cy: f1(ty) });
+			const seen = star(svg, 5, 5000, 2.4);
+			paint = () => {
+				const low = narrow ? 80 : 88;
+				const y = cy - low - (cy - low - 76) * ((Math.log10(d) - 0.11) / 2.07) ** 0.8;
+				const a = 2 * Math.PI * f;
+				const [ex, ey] = [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+				earth.setAttribute('cx', f1(ex));
+				earth.setAttribute('cy', f1(ey));
+				(Math.sin(a) < 0 ? back : front).append(earth);
+				moveTo(planet, cx + (rx + 32) * Math.cos(a), cy + (ry + 17) * Math.sin(a) + 4);
+				planet.setAttribute('opacity', part(Math.sin(a), -0.5, -0.1).toFixed(2)); // behind the Sun the name would cover the angle
+				base.setAttribute('d', `M${f1(cx)} ${f1(cy)}L${f1(cx)} ${f1(y)}L${f1(cx + rx)} ${f1(cy)}Z`);
+				const full = Math.atan2(rx, cy - y);
+				const q0 = 42;
+				angle.setAttribute('d', `M${f1(cx)} ${f1(y + q0)}A${q0} ${q0} 0 0 0 ${f1(cx + q0 * Math.sin(full))} ${f1(y + q0 * Math.cos(full))}`);
+				moveTo(letter, cx + (q0 + 13) * Math.sin(full / 2) + 1, y + (q0 + 13) * Math.cos(full / 2) + 4);
+				const k = (ey - sky) / (ey - y);
+				const px = ex + (cx - ex) * k;
+				sight.setAttribute('d', `M${f1(ex)} ${f1(ey)}L${f1(px)} ${sky}`);
+				mark.setAttribute('cx', f1(px));
+				mark.setAttribute('cy', String(sky));
+				one.to(cx, y);
+				moveTo(name, cx - 12, y + 4);
+				const swing = (0.82 * R) / d;
+				path.setAttribute('rx', f1(swing));
+				path.setAttribute('ry', f1(swing * FLAT));
+				seen.to(tx - swing * Math.cos(a), ty - swing * FLAT * Math.sin(a));
+			};
+			paint();
+		}, 590);
+		input.value = String(Math.log10(d));
+		tell();
+		loop(fig, (dt) => {
+			f = (f + dt / 7) % 1;
+			paint();
+			return true;
+		});
+	}
+</script>

@@ -1,0 +1,200 @@
+---
+/**
+ * A double star on the sky: both stars go round their center of mass, and the center drifts uniformly across the sky, so the stars draw waves. With the
+ * companion hidden this is what Bessel saw. Circular orbits seen from above: r₁ = a·m₂/(m₁ + m₂), T = √(a³/(m₁ + m₂)) (stars.ts, pair).
+ * Sirius: m₁ = 2,06, m₂ = 1,02, a = 19,78 а.е. (7,50″ at 2,637 пк; Bond et al. 2017), proper motion 1,339″ a year = 3,53 а.е. a year; the true orbit is an
+ * ellipse, e = 0,59, seen at an angle. The swing is SWING times larger against the drift than on the sky; 10 years a second = 3,2·10⁸ times faster.
+ * Checks: 50,1 года; equal masses 43,3 года; m₂ = 0,2: r₁ = 1,8, r₂ = 18,0 а.е.
+ */
+import ZvStyles from './ZvStyles.astro';
+---
+
+<ZvStyles />
+<figure class="g7 g7--stack zv zv-bi fs2 fs2--wide not-content" style="--h: 262px; --hm: 240px; --ar: 1.45; --fs2-pic: 1.7fr" data-zv-binary>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Сириус A движется по небу среди далёких звёзд по волнистой линии. Если включить спутник, видно, что обе звезды обращаются вокруг общего центра масс, а он движется по прямой"></svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-on="b" aria-pressed="false">Показать спутник</button>
+				<button type="button" class="g7__btn" data-on="c" aria-pressed="false">Центр масс</button>
+				<button type="button" class="g7__btn" data-on="trail" aria-pressed="true">Следы</button>
+				<button type="button" class="g7__btn bi-play" data-play>Пауза</button>
+			</div>
+			<label class="g7__slider"><span>Масса спутника</span><output data-out></output><input type="range" min="0.1" max="2.06" step="0.01" value="1.02" data-in="m" aria-label="Масса спутника в массах Солнца" /></label>
+			<div class="g7__row" role="group" aria-label="Масса спутника" data-pick>
+				<button type="button" class="g7__btn" data-v="1.02" aria-pressed="true">Сириус</button>
+				<button type="button" class="g7__btn" data-v="2.06" aria-pressed="false">Равные массы</button>
+			</div>
+			<ul class="g7__read zv-read" style="--n: 3; --nm: 1; --nf: 1">
+				<li>Сириус&nbsp;A <b data-r1></b></li>
+				<li>Спутник <b data-r2></b></li>
+				<li>Период <b data-t></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Размах качаний увеличен втрое по сравнению с движением по небу, а время ускорено: 10&nbsp;лет за секунду.</figcaption>
+</figure>
+
+<style is:global>
+	.zv-bi {
+		--bi-a: hsl(210, 95%, 80%);
+		--bi-b: hsl(24, 95%, 72%);
+	}
+	.zv-bi .bi-play {
+		min-width: 6.2rem;
+	}
+	.zv-bi .bi-trail {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+		opacity: 0.85;
+	}
+	.zv-bi .bi-way {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.2;
+		stroke-dasharray: 5 5;
+		opacity: 0.8;
+	}
+	.zv-bi .bi-c {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2;
+	}
+	.zv-bi .bi-link {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+</style>
+
+<script>
+	import { clamp, dust, f1, fmt, label, loop, mk, moveTo, poly, press, scheme, slider, star } from './draw';
+	import { pair } from './stars';
+
+	const M1 = 2.06;
+	const A = 19.78; // а.е.
+	const DRIFT = 3.53; // а.е. a year
+	const SWING = 3;
+	const PACE = 10; // years a second
+	const TILT = (5 * Math.PI) / 180;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-binary]')) {
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.zv-draw');
+		const play = q<HTMLButtonElement>('[data-play]');
+		const pick = q('[data-pick]');
+		const show = { b: false, c: false, trail: true };
+		let m = 1.02;
+		let run = true;
+		let t = 0; // years since the pair came into the picture
+		let end = 160; // years until it leaves
+		let paint = () => {};
+		const tell = () => {
+			const o = pair(M1, m, A);
+			q('[data-out]').textContent = `${fmt(m, 2)} массы Солнца`;
+			q('[data-r1]').innerHTML = `<i>r</i><sub>1</sub> = ${fmt(o.r1, 1)}\u00a0а.е.`;
+			q('[data-r2]').innerHTML = `<i>r</i><sub>2</sub> = ${fmt(o.r2, 1)}\u00a0а.е.`;
+			q('[data-t]').innerHTML = `<i>T</i> = ${fmt(o.T, 1)}\u00a0года`;
+			press(pick, [...pick.querySelectorAll('button')].find((b) => Math.abs(+b.dataset.v! - m) < 0.004)?.dataset.v ?? '');
+		};
+		const input = slider(fig, 'm', () => {
+			m = +input.value;
+			tell();
+			paint();
+		});
+		pick.addEventListener('click', (e) => {
+			const b = (e.target as Element).closest('button');
+			if (!b) return;
+			m = +b.dataset.v!;
+			input.value = String(m);
+			tell();
+			paint();
+		});
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-on]'))
+			b.addEventListener('click', () => {
+				const k = b.dataset.on as keyof typeof show;
+				show[k] = !show[k];
+				b.setAttribute('aria-pressed', String(show[k]));
+				paint();
+			});
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			dust(svg, 4, 4, W - 8, H - 8, Math.round((W * H) / 2300), 7);
+			const S = Math.min((H / 2 - W * 0.5 * Math.tan(TILT) - 26) / (A * 0.955), narrow ? 5 : 9); // px per а.е. of the swing; the lightest companion is 0,955a away
+			const v = (S * DRIFT) / SWING; // px a year
+			// the center goes from `edge` to W − edge: Сириус A never leaves the picture
+			const line = (x: number) => H / 2 + (x - W / 2) * Math.tan(TILT);
+			const way = mk(svg, 'path', { class: 'bi-way' });
+			const [tb, ta] = ['b', 'a'].map((c) => mk(svg, 'path', { class: 'bi-trail', style: `--c:var(--bi-${c})` }));
+			const link = mk(svg, 'path', { class: 'bi-link' });
+			const b = star(svg, 4, 25000, 2.4);
+			const a = star(svg, 8, 9850, 2);
+			const c = mk(svg, 'path', { class: 'bi-c' });
+			const text = (s: string, k: string) => label(svg, s, 0, 0, `${k ? 't-c' : ''} t-halo`);
+			const [na, nb, nc] = [text('Сириус A', 'a'), text('Сириус B', 'b'), text('центр масс', '')];
+			na.style.setProperty('--c', 'var(--bi-a)');
+			nb.style.setProperty('--c', 'var(--bi-b)');
+			paint = () => {
+				const o = pair(M1, m, A);
+				const edge = S * o.r1 + 12;
+				end = (W - 2 * edge) / (v * Math.cos(TILT));
+				t = Math.min(t, end);
+				const at = (y: number) => {
+					const x = edge + v * y * Math.cos(TILT);
+					return { x, y: line(x) };
+				};
+				const place = (y: number) => {
+					const w = (2 * Math.PI * y) / o.T - 0.6;
+					const p = at(y);
+					const [ux, uy] = [Math.cos(w), Math.sin(w)];
+					return { p, a: [p.x - S * o.r1 * ux, p.y - S * o.r1 * uy] as [number, number], b: [p.x + S * o.r2 * ux, p.y + S * o.r2 * uy] as [number, number], ux, uy };
+				};
+				const now = place(t);
+				const trail: ReturnType<typeof place>[] = [];
+				if (show.trail) for (let y = 0; y < t; y += o.T / 60) trail.push(place(y));
+				trail.push(now);
+				ta.setAttribute('d', poly(trail.map((k) => k.a)));
+				tb.setAttribute('d', show.b ? poly(trail.map((k) => k.b)) : '');
+				way.setAttribute('d', show.c ? `M0 ${f1(line(0))}L${f1(W)} ${f1(line(W))}` : '');
+				c.setAttribute('d', show.c ? `M${f1(now.p.x - 6)} ${f1(now.p.y)}h12m-6 -6v12` : '');
+				link.setAttribute('d', show.b ? `M${now.a.map(f1).join(' ')}L${now.b.map(f1).join(' ')}` : '');
+				a.to(...now.a);
+				b.to(...now.b);
+				b.g.style.display = nb.style.display = show.b ? '' : 'none';
+				nc.style.display = show.c ? '' : 'none';
+				nb.textContent = Math.abs(m - 1.02) < 0.004 ? 'Сириус B' : 'спутник';
+				// the names stand outside, the name of the center across the line of the stars
+				const put = (e: SVGTextElement, x: number, y: number) => {
+					const half = e.getComputedTextLength() / 2 + 4;
+					moveTo(e, clamp((x - half) / (W - 2 * half)) * (W - 2 * half) + half, clamp((y - 14) / (H - 20)) * (H - 20) + 14);
+				};
+				// near the edges, where the pair comes in and goes out, only the names that have room
+				const inside = (x: number, by: number) => (x > by && x < W - by ? '1' : '0');
+				na.setAttribute('opacity', inside(now.a[0], 8));
+				nb.setAttribute('opacity', inside(now.b[0], 8));
+				nc.setAttribute('opacity', inside(now.p.x, 86));
+				put(na, now.a[0] - 46 * now.ux, now.a[1] - 20 * now.uy + 4);
+				put(nb, now.b[0] + 44 * now.ux, now.b[1] + 17 * now.uy + 4);
+				put(nc, now.p.x - 50 * now.uy, now.p.y + 18 * now.ux + 4);
+			};
+			paint();
+			if (!t) {
+				t = end * 0.42;
+				paint();
+			}
+		});
+		play.addEventListener('click', () => {
+			run = !run;
+			play.textContent = run ? 'Пауза' : 'Пуск';
+			wake();
+		});
+		tell();
+		const wake = loop(fig, (dt) => {
+			if (!run) return false;
+			t += dt * PACE;
+			if (t > end) t = 0;
+			paint();
+			return true;
+		});
+	}
+</script>

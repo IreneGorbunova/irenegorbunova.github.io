@@ -1,0 +1,122 @@
+---
+/**
+ * Why a star keeps its size: one layer (a curved brick) with the force of the pressure from below F₁, of the pressure from above F₂ and of gravity F.
+ * At rest F₁ = F₂ + F in the lengths of the arrows. Loop 9 с: rest; 2–3,5 с the star is squeezed by 6 % (drawn 10 %), the gas becomes hotter and
+ * F₁ grows; 3,5–5,5 с it expands back; rest. The dots are particles of the gas, faster toward the center and while the star is squeezed. A scheme, the star
+ * in the color of the Sun.
+ */
+import ZvStyles from './ZvStyles.astro';
+---
+
+<ZvStyles />
+<figure class="g7 g7--pic zv zv-ba not-content" style="--h: 292px; --hm: 300px" data-zv-balance>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Звезда в разрезе и один её слой. Снизу на слой действует сила давления, сверху — меньшая сила давления и сила тяготения. Звезда немного сжимается, сила давления снизу растёт и возвращает её к прежнему размеру"></svg>
+	</div>
+	<figcaption class="g7__caption">Если звезда чуть сожмётся, её газ нагреется, давление вырастет и вернёт звезду к прежнему размеру.</figcaption>
+</figure>
+
+<style is:global>
+	.zv-ba .ba-brick {
+		fill: color-mix(in srgb, var(--sl-color-white) 30%, transparent);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+	}
+	.zv-ba .ba-dot {
+		fill: hsl(40, 100%, 88%);
+	}
+	.zv-ba .ba-under {
+		fill: none;
+		stroke: hsl(230, 45%, 10%);
+		stroke-width: 3.2;
+		opacity: 0.55;
+	}
+	.zv-ba .ba-rim {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1;
+		stroke-dasharray: 3 4;
+	}
+</style>
+
+<script>
+	import { arrow, cycle, f1, label, mk, moveTo, part, rng, scheme, uid } from './draw';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-balance]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.zv-draw')!;
+		let paint = (_: number, __: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const R = narrow ? Math.min(H / 2 - 16, (W - 124) / 2) : H / 2 - 16;
+			const [cx, cy] = [narrow ? R + 6 : W * 0.33, H / 2 + 4];
+			mk(svg, 'circle', { class: 'ba-rim', cx: f1(cx), cy: f1(cy), r: f1(R) });
+			const id = uid('gas');
+			const grad = mk(svg, 'radialGradient', { id });
+			// denser and hotter toward the center
+			for (const [o, c] of [[0, 'hsl(36, 95%, 44%)'], [0.35, 'hsl(38, 88%, 50%)'], [1, 'hsl(43, 88%, 66%)']]) mk(grad, 'stop', { offset: o, 'stop-color': c });
+			const ball = mk(svg, 'g');
+			mk(ball, 'circle', { r: f1(R), fill: `url(#${id})` });
+			const dice = rng(4);
+			const dots = Array.from({ length: 90 }, () => {
+				const [a, s] = [2 * Math.PI * dice(), Math.sqrt(dice())];
+				return { x: s * Math.cos(a), y: s * Math.sin(a), s, p: 6.28 * dice(), q: 6.28 * dice(), f: 0.7 + 0.6 * dice(), e: mk(ball, 'circle', { class: 'ba-dot', r: 1.5 }) };
+			});
+			const [r1, r2, w] = [0.56 * R, 0.74 * R, 0.2];
+			const top = -Math.PI / 2;
+			const dir = 0.72; // the layer stands up and to the side
+			const P = (r: number, a: number) => `${f1(r * Math.cos(top + dir + a))} ${f1(r * Math.sin(top + dir + a))}`;
+			const brick = mk(svg, 'path', { class: 'ba-brick', d: `M${P(r1, -w)}A${f1(r1)} ${f1(r1)} 0 0 1 ${P(r1, w)}L${P(r2, w)}A${f1(r2)} ${f1(r2)} 0 0 0 ${P(r2, -w)}Z` });
+			const up = arrow(svg, 'var(--ig-vx)', 11, 5.5);
+			const down = arrow(svg, 'var(--ig-vx)', 11, 5.5);
+			const pull = arrow(svg, 'var(--ig-vy)', 11, 5.5);
+			const lab = (s: string, c: string) => {
+				const under = mk(svg, 'path', { class: 'ba-under' });
+				const line = mk(svg, 'path', { class: 'zv-line' });
+				const t = label(svg, s, 0, 0, 't-c', 'start');
+				t.style.setProperty('--c', c);
+				// the name stands beside the star, a line leads to the arrow
+				return (x: number, y: number, ty: number) => {
+					const tx = cx + R + (narrow ? 10 : 34);
+					for (const e of [under, line]) e.setAttribute('d', `M${f1(x)} ${f1(y)}L${f1(tx - 5)} ${f1(ty)}`);
+					moveTo(t, tx, ty + 4);
+				};
+			};
+			const [l1, l2, l3] = [lab('давление снизу', 'var(--ig-vx)'), lab('давление сверху', 'var(--ig-vx)'), lab('тяготение', 'var(--ig-vy)')];
+			const F = narrow ? 52 : 56; // px of the pressure from below at rest
+			const [ux, uy] = [Math.cos(top + dir), Math.sin(top + dir)];
+			let heat = 0;
+			paint = (t, dt) => {
+				const s = part(t, 2, 3.5) * (1 - part(t, 3.9, 5.5)); // squeezed
+				const k = 1 - 0.1 * s;
+				ball.setAttribute('transform', `translate(${f1(cx)} ${f1(cy)}) scale(${k.toFixed(4)})`);
+				brick.setAttribute('transform', `translate(${f1(cx)} ${f1(cy)}) scale(${k.toFixed(4)})`);
+				heat += dt * (1 + 2.2 * s);
+				for (const d of dots) {
+					const z = heat * (2.2 + 5 * (1 - d.s)) * d.f;
+					d.e.setAttribute('cx', f1(R * 0.96 * d.x + 4 * Math.sin(z + d.p)));
+					d.e.setAttribute('cy', f1(R * 0.96 * d.y + 4 * Math.sin(1.31 * z + d.q)));
+				}
+				const at = (r: number, side: number): [number, number] => [cx + k * r * ux - side * uy, cy + k * r * uy + side * ux];
+				const low = at(r1, 0);
+				const f1p = F * (1 + 0.42 * s);
+				up(low[0] - f1p * ux, low[1] - f1p * uy, low[0], low[1]);
+				const high = at(r2, -9);
+				const f2p = F * 0.58 * (1 + 0.12 * s);
+				down(high[0] + f2p * ux, high[1] + f2p * uy, high[0], high[1]);
+				const mid = at((r1 + r2) / 2, 9);
+				const fg = F * 0.42 * (1 + 0.1 * s);
+				pull(mid[0], mid[1], mid[0] - fg * ux, mid[1] - fg * uy);
+				l2(high[0] + 0.8 * f2p * ux, high[1] + 0.8 * f2p * uy, cy - 0.62 * R);
+				l3(mid[0] - 0.75 * fg * ux, mid[1] - 0.75 * fg * uy, cy - 0.12 * R);
+				l1(low[0] - 0.75 * f1p * ux, low[1] - 0.75 * f1p * uy, cy + 0.3 * R);
+			};
+			paint(0, 0);
+		});
+		let was = 0;
+		cycle(fig, 9, (t) => {
+			paint(t, (t - was + 9) % 9);
+			was = t;
+		});
+	}
+</script>

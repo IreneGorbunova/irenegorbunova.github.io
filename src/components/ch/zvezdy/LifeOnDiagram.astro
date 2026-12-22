@@ -1,0 +1,338 @@
+---
+/**
+ * What will become of a star: its way over the diagram (tracks.ts) from the hydrogen in its core to the remnant, and beside it the star, cut in half, with the
+ * layers that burn. The size of the star grows with lg R (38 px for R☉, 100 px for 1600 R☉ at most), the bar under it gives the true scale at every moment;
+ * the core of a giant is drawn many times larger than life (about 0,1 of the radius instead of 0,001). Every stage takes 2,5 с; the bar of
+ * the life shows the true shares of the stages.
+ * Checks: 1 M☉ 10 млрд лет on hydrogen, greatest R 260; 3 M☉ 323 млн лет, 320; 9 M☉ 26,5 млн лет, 540; 15 M☉ 11,1 млн лет, 740; 40 M☉ 4,5 млн лет, 1600.
+ */
+import ZvStyles from './ZvStyles.astro';
+const MASSES = [0.3, 1, 3, 9, 15, 40];
+---
+
+<ZvStyles />
+<figure class="g7 g7--stack zv zv-li fs2 fs2--wide not-content" style="--h: 376px; --hm: 560px; --ar: 1.42; --fs2-pic: 2fr" data-zv-life>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Слева на диаграмме точка показывает температуру и светимость звезды и оставляет след, рядом сама звезда в разрезе с горящими слоями. Внизу полоса: вся жизнь звезды и доли её этапов"></svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<span class="g7__label" id="zv-li-m">Масса звезды, масс Солнца</span>
+				<div class="g7__seg" role="group" aria-labelledby="zv-li-m" data-mass>
+					{MASSES.map((m) => <button type="button" class="g7__btn" data-v={m} aria-pressed={String(m === 1)}>{String(m).replace('.', ',')}</button>)}
+				</div>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go li-go" data-go>Зажечь звезду</button>
+				<button type="button" class="g7__btn" data-wipe>Стереть путь</button>
+			</div>
+			<p class="g7__msg" data-say aria-live="polite"></p>
+			<ul class="g7__read zv-read">
+				<li>Возраст <b data-age></b></li>
+				<li><i>T</i> = <b data-t></b></li>
+				<li><i>L</i> = <b data-l></b></li>
+				<li><i>R</i> = <b data-r></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Путь построен по расчётам астрофизиков. На каждый этап отведено одинаковое время, хотя первый длится дольше всех остальных вместе.</figcaption>
+</figure>
+
+<style is:global>
+	.zv-li .zv-read {
+		grid-template-columns: 1.4fr 0.9fr 1fr 1.65fr;
+	}
+	@container (max-width: 36rem) {
+		.zv-li .zv-read {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.zv-li .zv-read li:is(:first-child, :last-child) {
+			grid-column: 1 / -1;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.zv-li .zv-read {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.zv-li .li-go {
+		min-width: 9.4rem;
+	}
+	.zv-li .g7__msg {
+		min-height: calc(2lh + 0.9rem);
+	}
+	@container (max-width: 18.5rem) {
+		.zv-li .g7__msg {
+			min-height: calc(3lh + 0.9rem);
+		}
+	}
+	@container (min-width: 34rem) {
+		.zv-li .g7__msg {
+			min-height: calc(1lh + 0.9rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .zv-li .g7__msg {
+			min-height: calc(3lh + 0.9rem);
+		}
+	}
+	.zv-li .li-way {
+		fill: none;
+		stroke: var(--sl-color-accent);
+		stroke-width: 2;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.zv-li .li-way.is-old {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+		opacity: 0.75;
+	}
+	.zv-li .li-earth {
+		fill: none;
+		stroke: var(--zv-earth);
+		stroke-width: 1.8;
+		stroke-dasharray: 5 4;
+	}
+	.zv-li .li-beam {
+		fill: hsl(205, 90%, 82%);
+		opacity: 0.6;
+	}
+	.zv-li .li-hole {
+		fill: #000;
+		stroke: hsl(36, 100%, 76%);
+		stroke-width: 2.4;
+	}
+	.zv-li .li-flash {
+		fill: white;
+	}
+	.zv-li .li-late {
+		fill: hsl(8, 78%, 58%);
+	}
+	.zv-li .li-track {
+		fill: var(--sl-color-gray-5);
+	}
+	.zv-li .li-now {
+		fill: var(--sl-color-white);
+	}
+</style>
+
+<script>
+	import { diagram, plotIn } from './diagram';
+	import { bar, cutaway, dust, f1, fmt, kelvin, label, loop, mk, nebula, part, poly, press, roundStep, scheme, sig, star, type Layer } from './draw';
+	import { AU_IN_RSUN, radius } from './stars';
+	import { LIVES, NOW, SHED, greatest, knotsOf, sharesOf, stagesOf, stateAt, type Life, type StageId } from './tracks';
+
+	const STAGE = 2.5; // с
+	/** Hotter than this the envelope carries its energy by radiation, К. */
+	const HOT = 7000;
+	const layersOf = (l: Life, id: StageId, T: number): Layer[] => {
+		const flow = (r: number, n = 5): Layer => ({ r, is: 'conv', by: 'conv', n });
+		const envelope: Layer = T > HOT ? { r: 1, is: 'rad', by: 'rad', n: 9 } : flow(1);
+		if (id === 'hydrogen') {
+			if (l.M < 0.35) return [{ r: 0.2, is: 'fire-h' }, flow(1, 3)];
+			if (l.M < 1.5) return [{ r: 0.25, is: 'fire-h' }, { r: 0.71, is: 'rad', by: 'rad', n: 7 }, flow(1, 7)];
+			return [{ r: 0.12, is: 'fire-h' }, flow(0.21, 3), { r: 1, is: 'rad', by: 'rad', n: 9 }];
+		}
+		if (id === 'shell') return [{ r: 0.13, is: 'he' }, { r: 0.19, is: 'fire-h' }, envelope];
+		if (id === 'helium') return [{ r: 0.12, is: 'fire-he' }, { r: 0.18, is: 'he' }, { r: 0.23, is: 'fire-h' }, envelope];
+		return [{ r: 0.1, is: 'co' }, { r: 0.15, is: 'fire-he' }, { r: 0.2, is: 'he' }, { r: 0.25, is: 'fire-h' }, envelope];
+	};
+	const FILL: Record<StageId, string> = { hydrogen: 'zv-fire-h', shell: 'zv-conv', helium: 'zv-fire-he', late: 'li-late', end: '' };
+	const ageText = (t: number) => (t >= 999.5 ? `${fmt(t / 1000, 1)}\u00a0млрд\u00a0лет` : `${sig(t, 3)}\u00a0млн\u00a0лет`);
+	const SUNS = (s: string) => `\u00a0<i>${s}</i><sub>☉</sub>`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-life]')) {
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.zv-draw');
+		const go = q<HTMLButtonElement>('[data-go]');
+		const mass = q('[data-mass]');
+		let life = LIVES[1];
+		let t = 0; // с of the run
+		let on = false;
+		/** the finished ways and the present one: [T, L] */
+		let ways: { M: number; pts: [number, number][] }[] = [];
+		let live: (typeof ways)[number] | null = null;
+		let peak = 0; // the greatest radius so far, R☉
+		let paint = () => {};
+		const length = () => STAGE * stagesOf(life).length;
+		const now = (at = t) => {
+			const ids = stagesOf(life);
+			const k = Math.min(ids.length - 1, Math.floor(at / STAGE));
+			const u = Math.min(1, at / STAGE - k);
+			return { id: ids[k], u, ...stateAt(life, ids[k], u) };
+		};
+		const tell = () => {
+			const s = now();
+			go.textContent = on ? 'Пауза' : t > 0 && t < length() ? 'Продолжить' : 'Зажечь звезду';
+			const early = life.end !== 'dwarf' && s.id === 'end' && !s.gone;
+			q('[data-say]').textContent = t === 0 ? 'Звезда готова: в её ядре сейчас загорится водород.' : early ? 'Ядро обрушилось.' : life.say[s.id];
+			q('[data-age]').textContent = t === 0 ? '0' : ageText(s.age);
+			q('[data-t]').textContent = s.gone ? '—' : `${kelvin(s.T)}\u00a0К`;
+			q('[data-l]').innerHTML = s.gone ? '—' : `${sig(s.L)}${SUNS('L')}`;
+			q('[data-r]').innerHTML = `${s.gone ? '—' : sig(radius(s.L, s.T)) + SUNS('R')}, наибольший ${sig(peak)}`;
+		};
+		/** The way from the time `from` till now; every point of the track belongs to it, however short it is on the screen. */
+		const mark = (from = t) => {
+			const knots = stagesOf(life).flatMap((id, i) => knotsOf(life, id).map((u) => (i + Math.min(u, 1 - 1e-6)) * STAGE));
+			const times = [...knots.filter((v) => v > from && v < t), t];
+			for (const at of times) {
+				const s = now(at);
+				if (s.gone) return;
+				peak = Math.max(peak, radius(s.L, s.T));
+				live?.pts.push([s.T, s.L]);
+			}
+		};
+		const keep = () => {
+			if (live && live.pts.length > 1) ways = [...ways, live].slice(-2);
+			live = null;
+		};
+		const reset = () => {
+			keep();
+			t = 0;
+			on = false;
+			peak = 0;
+			mark();
+			tell();
+			paint();
+		};
+		mass.addEventListener('click', (e) => {
+			const b = (e.target as Element).closest('button');
+			if (!b) return;
+			press(mass, b.dataset.v!);
+			keep();
+			life = LIVES.find((l) => l.M === +b.dataset.v!)!;
+			reset();
+		});
+		q('[data-wipe]').addEventListener('click', () => {
+			ways = [];
+			if (live) live.pts = [];
+			mark();
+			paint();
+		});
+		go.addEventListener('click', () => {
+			if (t >= length()) reset();
+			on = !on;
+			if (on && !live) {
+				live = { M: life.M, pts: [] };
+				mark();
+			}
+			tell();
+			wake();
+		});
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const low = H - 46; // the bar of the life stands under this height
+			const pane = narrow ? { x: 0, y: 0, w: W, h: 216 } : { x: W * 0.58, y: 0, w: W * 0.42, h: low };
+			dust(svg, pane.x + 6, 6, pane.w - 12, pane.h - 12, 40, 17);
+			const box = narrow ? plotIn(0, pane.h, W, low - pane.h) : plotIn(0, 4, W * 0.58, low - 4);
+			const d = diagram(svg, box);
+			const old = mk(d.plot, 'g');
+			const way = mk(d.plot, 'path', { class: 'li-way' });
+			const dot = star(svg, 6, 5772, 2);
+
+			const [cx, cy] = narrow ? [W / 2, 97] : [pane.x + pane.w / 2, 138];
+			const most = narrow ? 78 : 104;
+			const size = (R: number) => (most / 2.63) * R ** 0.131;
+			const body = mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)})` });
+			let key = '';
+			let cut: ReturnType<typeof cutaway> | null = null;
+			const extra = mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)})` });
+			const orbit = mk(extra, 'circle', { class: 'li-earth' });
+			const orbitName = label(svg, 'орбита Земли', narrow ? W - 8 : pane.x + pane.w - 8, 16, 't-small t-c t-halo', 'end');
+			orbitName.style.setProperty('--c', 'var(--zv-earth)');
+			const orbitLine = mk(svg, 'path', { class: 'zv-line', style: 'stroke:var(--zv-earth)' });
+			const shell = nebula(extra);
+			const flash = mk(extra, 'circle', { class: 'li-flash' });
+			const beams = mk(extra, 'path', { class: 'li-beam', d: 'M0 0L-13 -96H13ZM0 0L-13 96H13Z' });
+			const rest = star(extra, 9, 40000, 2);
+			const hole = mk(extra, 'circle', { class: 'li-hole', r: 15 });
+			const scale = bar(svg);
+
+			// the bar of the whole life
+			const [x0, x1, y] = [14, W - 14, low + 8];
+			const shares = mk(svg, 'g');
+			const cursor = mk(svg, 'path', { class: 'li-now', d: 'M-5 -7h10l-5 7z' });
+			const [first, last] = [label(svg, '', x0, y + 28, 't-small', 'start'), label(svg, '', x1, y + 28, 't-small', 'end')];
+			let shown = -1;
+			const lifeBar = () => {
+				if (shown === life.M) return;
+				shown = life.M;
+				shares.replaceChildren();
+				mk(shares, 'rect', { class: 'li-track', x: x0, y: f1(y), width: f1(x1 - x0), height: 12, rx: 2 });
+				let x = x0;
+				const all = sharesOf(life);
+				for (const [id, s] of all) {
+					const w = life.end ? s * (x1 - x0) : x1 - x0;
+					mk(shares, 'rect', { class: FILL[id], x: x.toFixed(2), y: f1(y), width: w.toFixed(2), height: 12, opacity: life.end ? 1 : 0.35 });
+					x += w;
+				}
+				first.textContent = 'горит водород';
+				last.textContent = life.end ? `вся жизнь: ${ageText(stateAt(life, 'end', 0).age)}` : 'вся жизнь: сотни млрд лет';
+			};
+			paint = () => {
+				const s = now();
+				lifeBar();
+				old.replaceChildren();
+				for (const w of ways) {
+					const pts = w.pts.map(([T, L]) => [d.X(T), d.Y(L)] as [number, number]);
+					mk(old, 'path', { class: 'li-way is-old', d: poly(pts) });
+				}
+				way.setAttribute('d', live ? poly(live.pts.map(([T, L]) => [d.X(T), d.Y(L)])) : '');
+				const inside = s.T <= 50000;
+				dot.g.style.display = s.gone || !inside ? 'none' : '';
+				dot.set(6, s.T);
+				dot.to(d.X(s.T), d.Y(s.L));
+
+				const R = radius(s.L, s.T);
+				const dwarf = life.end === 'dwarf' && s.id === 'end';
+				const shed = dwarf ? s.u / SHED : 0; // the envelope flies away
+				const shape = `${s.gone ? 'none' : dwarf ? 'dwarf' : s.id === 'end' ? 'late' : s.id} ${life.M} ${s.T > HOT}`;
+				if (shape !== key) {
+					key = shape;
+					body.replaceChildren();
+					cut = s.gone ? null : cutaway(body, dwarf ? [{ r: 1, is: 'co' }] : layersOf(life, s.id === 'end' ? 'late' : s.id, s.T));
+				}
+				const r = s.gone ? 0 : size(R) * (s.id === 'end' && !dwarf ? 1 - 0.5 * part(s.u, 0, 0.12) : 1);
+				cut?.set(r, s.T);
+				shell(size(greatest(life, radius)) * (0.95 + 0.42 * Math.min(1, shed)), dwarf ? 0.95 * part(shed, 0, 0.3) * (1 - 0.35 * part(s.u, SHED, 1)) : 0);
+				// the explosion and what is left
+				const boom = s.gone ? (s.u - 0.12) / 0.88 : 0;
+				flash.setAttribute('r', f1(most * (0.5 + 0.7 * part(boom, 0, 0.25))));
+				flash.setAttribute('opacity', (s.gone ? 0.95 * (1 - part(boom, 0.08, 0.5)) : 0).toFixed(2));
+				const left = s.gone && boom > 0.2;
+				hole.style.display = left && life.end === 'hole' ? '' : 'none';
+				rest.g.style.display = beams.style.display = left && life.end === 'neutron' ? '' : 'none';
+				beams.setAttribute('transform', `rotate(${f1(28 + 260 * boom)})`);
+				if (left && life.end === 'neutron') {
+					shell(most * (0.8 + 0.4 * boom), 0.8, true);
+				}
+				// the orbit of the Earth in the scale of the star
+				const px = r / R;
+				const re = AU_IN_RSUN * px;
+				const seen = s.gone || shed > 0.05 ? 0 : part(-re, -(most * 1.2), -(most * 1.02));
+				orbit.setAttribute('r', f1(Math.min(re, 400)));
+				for (const e of [orbit, orbitName, orbitLine]) e.setAttribute('opacity', seen.toFixed(2));
+				orbitLine.setAttribute('d', `M${f1((narrow ? W : pane.x + pane.w) - 46)} 21L${f1(cx + re * 0.64)} ${f1(cy - re * 0.768)}`);
+				const u = s.gone ? 0 : roundStep(px, 100);
+				const len = u * px;
+				if (s.gone) scale(-200, -200, 10, '');
+				else scale(cx, cy + most * 1.1 + 12, len, `${sig(u, 1)}\u00a0<tspan class="t-i">R</tspan><tspan class="t-sub" dy="3">☉</tspan>`);
+				const all = life.end ? stateAt(life, 'end', 0).age : NOW / 0.05;
+				cursor.setAttribute('transform', `translate(${f1(x0 + ((x1 - x0) * s.age) / all)} ${f1(y - 1)})`);
+			};
+			paint();
+		});
+		mark();
+		tell();
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			const from = t;
+			t = Math.min(length(), t + dt);
+			if (t >= length()) on = false;
+			mark(from);
+			tell();
+			paint();
+			return on;
+		});
+	}
+</script>

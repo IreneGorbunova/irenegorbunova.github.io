@@ -1,0 +1,88 @@
+---
+/**
+ * I = L/(4πd²): the light that goes through one square at the distance d covers 4 equal squares at 2d and 9 at 3d. The distances and the frames are to scale
+ * (oblique view); every square is lit by its true share of the light, 1, 1/4, 1/9 (linear light, coded for the screen by light.ts).
+ */
+import ZvStyles from './ZvStyles.astro';
+---
+
+<ZvStyles />
+<figure class="g7 g7--pic zv zv-br not-content" style="--h: 244px; --hm: 236px" data-zv-bright>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Свет звезды проходит сквозь один квадрат на расстоянии d, сквозь четыре таких же квадрата на расстоянии 2d и сквозь девять на расстоянии 3d. Чем дальше, тем слабее освещён каждый квадрат"></svg>
+	</div>
+	<figcaption class="g7__caption">Одна и та же энергия на вдвое большем расстоянии распределяется по вчетверо большей площади.</figcaption>
+</figure>
+
+<style is:global>
+	.zv-br .br-cone {
+		fill: color-mix(in srgb, var(--zv-sun) 9%, transparent);
+		stroke: color-mix(in srgb, var(--zv-sun) 55%, transparent);
+		stroke-width: 1;
+	}
+	.zv-br .br-cell {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.zv-br .br-run {
+		fill: none;
+		stroke: var(--zv-sun);
+		stroke-width: 2;
+		stroke-linecap: round;
+		opacity: 0.9;
+	}
+</style>
+
+<script>
+	import { css, times, type Rgb } from '../interferenciya-sveta/light';
+	import { cycle, f1, label, mk, scheme, star, sym } from './draw';
+
+	const LIGHT: Rgb = [1, 0.74, 0.3];
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-bright]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.zv-draw')!;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			// oblique projection: a frame at the distance k·D has the half side k·a, its horizontal side is shown shortened and slanted
+			const x0 = narrow ? 26 : 44;
+			const a = 24;
+			const D = (W - x0 - (narrow ? 34 : 60)) / 3.2;
+			const y0 = H / 2 - 10;
+			const [sx, sy] = [0.46, 0.2];
+			const P = (k: number, u: number, v: number) => `${f1(x0 + k * D + k * a * u * sx)} ${f1(y0 + k * a * (v - u * sy))}`;
+			const corners: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+			const S = `${f1(x0)} ${f1(y0)}`;
+			// behind the frames
+			mk(svg, 'path', { class: 'br-cone', d: `M${S}L${P(3, 1, -1)}L${P(3, 1, 1)}Z` });
+			for (const k of [3, 2, 1]) {
+				const g = mk(svg, 'g');
+				const c = css(times(LIGHT, 1 / k ** 2));
+				for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) {
+					const [u, v, s] = [-1 + (2 * i) / k, -1 + (2 * j) / k, 2 / k];
+					mk(g, 'path', { class: 'br-cell', fill: c, d: `M${P(k, u, v)}L${P(k, u + s, v)}L${P(k, u + s, v + s)}L${P(k, u, v + s)}Z` });
+				}
+				mk(svg, 'path', { class: 'br-cone', d: `M${S}L${P(k, -1, -1)}L${P(k, -1, 1)}ZM${S}L${P(k, -1, -1)}L${P(k, 1, -1)}Z` });
+			}
+			const runs = corners.map(([u, v]) => ({ u, v, e: mk(svg, 'path', { class: 'br-run' }) }));
+			const s = star(svg, narrow ? 9 : 13, 5772, 1.9);
+			s.to(x0, y0);
+			const yl = y0 + 3 * a + 24;
+			for (const k of [1, 2, 3]) {
+				const x = x0 + k * D;
+				mk(svg, 'path', { class: 'zv-thin zv-dash', d: `M${f1(x)} ${f1(y0 + k * a + 6 + k * 3)}V${f1(yl - 14)}` });
+				label(svg, `${k > 1 ? k : ''}${sym('d')}`, x, yl, 't-halo');
+				label(svg, String(k * k), x + k * a * sx * 0.4, y0 - k * a * (1 + sy) - 8, 't-strong t-halo');
+			}
+			paint = (t) => {
+				const u = t / 3.4; // light on its way to the last frame
+				for (const r of runs) {
+					const [p, q] = [Math.max(0.12, 3 * u - 0.22), Math.min(3, 3 * u)];
+					r.e.setAttribute('d', q > p ? `M${P(p, r.u, r.v)}L${P(q, r.u, r.v)}` : '');
+				}
+			};
+			paint(1.4);
+		});
+		cycle(fig, 4, (t) => paint(t));
+	}
+</script>

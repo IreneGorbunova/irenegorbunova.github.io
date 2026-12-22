@@ -1,0 +1,256 @@
+---
+/**
+ * Where the stars lie on the diagram (diagram.ts): a point that the pupil moves gives T and L, the radius follows from L = 4πR²σT⁴ (stars.ts), and the star
+ * stands beside the Sun in one scale. When one of the two would be smaller than 2 px, it is shown as a point of 2 px. Named stars: STARS; the small
+ * points without names are drawn at random round the main sequence and among the giants (4000–5000 К, 30–300 L☉).
+ * Checks, R/R☉: Сириус A 1,7; Сириус B 0,0081; Ригель 79; Арктур 24; Бетельгейзе 760; Проксима 0,16; Полярная 46; Канопус 78; 5772 К and 100 L☉ → 10.
+ */
+import ZvStyles from './ZvStyles.astro';
+---
+
+<ZvStyles />
+<figure class="g7 g7--stack zv zv-hr fs2 fs2--wide not-content" style="--h: 400px; --hm: 500px; --ar: 1.36; --fs2-pic: 2fr" data-zv-hr>
+	<div class="g7__grid">
+		<svg class="g7__svg zv-draw" role="img" aria-label="Диаграмма: по горизонтали температура звёзд, она растёт справа налево, по вертикали светимость. Точку можно двигать. Рядом звезда с такими температурой и светимостью и Солнце в одном масштабе"></svg>
+		<div class="g7__side">
+			<ul class="g7__read zv-read" style="--n: 4; --nm: 2; --nf: 1" data-read aria-live="polite">
+				<li>Температура <b data-t></b></li>
+				<li><span data-cw>Класс</span> <b data-c></b></li>
+				<li><i>L</i> = <b data-l></b></li>
+				<li><i>R</i> = <b data-r></b></li>
+			</ul>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-sun>Солнце</button>
+				<button type="button" class="g7__btn" data-on="radii" aria-pressed="false">Линии равных радиусов</button>
+				<button type="button" class="g7__btn" data-on="names" aria-pressed="true">Названия звёзд</button>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Температура растёт справа налево, как принято у астрономов. Шкалы логарифмические: каждое деление светимости&nbsp;— в сто раз.</figcaption>
+</figure>
+
+<style is:global>
+	@container (min-width: 36rem) {
+		.zv-hr .zv-read {
+			grid-template-columns: 1.25fr 1.05fr 1fr 1fr;
+		}
+	}
+	@container (max-width: 36rem) {
+		.zv-hr .zv-read {
+			grid-template-columns: 1.3fr 1fr;
+		}
+	}
+	@container (max-width: 18.5rem) {
+		.zv-hr .zv-read li {
+			gap: 0.3rem;
+			padding-inline: 0.4rem;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.zv-hr .zv-read {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.zv-hr .hr-area {
+		fill: transparent;
+		cursor: crosshair;
+	}
+	.zv-hr .hr-point {
+		cursor: grab;
+		touch-action: none;
+	}
+	.zv-hr .hr-point:focus-visible {
+		outline: none;
+	}
+	.zv-hr .hr-ring {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.2;
+	}
+	.zv-hr .hr-point:focus-visible .hr-ring {
+		stroke: var(--sl-color-accent);
+		stroke-width: 3;
+	}
+	.zv-hr .hr-guide {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1;
+		stroke-dasharray: 3 4;
+		opacity: 0.6;
+	}
+	.zv-hr .g7__svg .hr-name {
+		font-size: 11.5px;
+		fill: var(--sl-color-gray-1);
+		pointer-events: none;
+	}
+</style>
+
+<script>
+	import { diagram, plotIn, L_RANGE, T_RANGE, type Axes } from './diagram';
+	import { bar, clamp, f1, kelvin, label, mk, moveTo, rng, roundStep, scheme, sig, star, svgPoint } from './draw';
+	import { MS, STARS, classOf, isDwarf, radius, type Star } from './stars';
+
+	const lg = Math.log10;
+	const SUN = STARS[0];
+	/** Points without names: [T, L]. */
+	const CROWD = (() => {
+		const r = rng(31);
+		const bell = () => (r() + r() + r() - 1.5) / 1.5;
+		const out: [number, number][] = [];
+		for (let i = 0; i < 90; i++) {
+			const q = (MS.length - 2.4) * r() ** 1.5;
+			const k = Math.floor(q);
+			const mix = (j: 1 | 2) => 10 ** (lg(MS[k][j]) + (q - k) * lg(MS[k + 1][j] / MS[k][j]));
+			out.push([mix(2) * 10 ** (0.012 * bell()), mix(1) * 10 ** (0.3 * bell())]);
+		}
+		for (let i = 0; i < 16; i++) out.push([4000 + 1000 * r(), 30 * 10 ** r()]);
+		return out;
+	})();
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zv-hr]')) {
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.zv-draw');
+		const show = { radii: false, names: true };
+		let now: { T: number; L: number; name?: string } = SUN;
+		let paint = () => {};
+		const unit = '\u00a0<i>L</i><sub>☉</sub>';
+		const go = (s: typeof now) => {
+			now = s;
+			q('[data-t]').textContent = `${kelvin(s.T)}\u00a0К`;
+			const dwarf = isDwarf(s.L, s.T);
+			q('[data-cw]').hidden = dwarf;
+			q('[data-c]').textContent = dwarf ? 'белый карлик' : classOf(s.T);
+			q('[data-l]').innerHTML = `${sig(s.L, 3)}${unit}`;
+			q('[data-r]').innerHTML = `${sig(radius(s.L, s.T))}${unit.replace('L', 'R')}`;
+			paint();
+		};
+		q('[data-sun]').addEventListener('click', () => go(SUN));
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-on]'))
+			b.addEventListener('click', () => {
+				const k = b.dataset.on as keyof typeof show;
+				show[k] = !show[k];
+				b.setAttribute('aria-pressed', String(show[k]));
+				paint();
+			});
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const w = narrow ? W : W * 0.67;
+			const h = narrow ? 352 : H;
+			const box = plotIn(0, 4, w, h - 4);
+			const d = diagram(svg, box);
+			const a: Axes = d;
+			d.regions();
+			const radii = d.radii([0.01, 0.1, 1, 10, 100, 1000]);
+			for (const [T, L] of CROWD) mk(d.plot, 'circle', { class: 'zv-dust', cx: f1(a.X(T)), cy: f1(a.Y(L)), r: 1.2, opacity: 0.55 });
+			d.groups();
+			const names = mk(svg, 'g');
+			const taken: DOMRect[] = [];
+			for (const s of STARS) {
+				const [x, y] = [a.X(s.T), a.Y(s.L)];
+				star(d.plot, 3.4, s.T, 1.9).to(x, y);
+				if (narrow && s.wide) continue;
+				const [dx, dy, an] = { r: [8, 4, 'start'], l: [-8, 4, 'end'], t: [0, -8, 'middle'], b: [0, 16, 'middle'] }[(narrow && s.narrow) || (s.at ?? 'r')] as [number, number, 'start'];
+				const t = label(names, s.name, x + dx, y + dy, 'hr-name t-halo', an);
+				if (an === 'start') moveTo(t, Math.min(x + dx, w - 3 - t.getComputedTextLength()), y + dy);
+				if (!narrow) continue;
+				// on the narrowest screens a name gives way to one that stands there already
+				const q = t.getBBox();
+				if (taken.some((r) => Math.min(r.x + r.width, q.x + q.width) - Math.max(r.x, q.x) > 3 && Math.min(r.y + r.height, q.y + q.height) - Math.max(r.y, q.y) > 7)) t.remove();
+				else taken.push(q);
+			}
+			const guide = mk(svg, 'path', { class: 'hr-guide' });
+			const area = mk(svg, 'rect', { class: 'hr-area', x: f1(box.x), y: f1(box.y), width: f1(box.w), height: f1(box.h) });
+			const point = mk(svg, 'g', { class: 'hr-point', tabindex: 0, role: 'slider', 'aria-label': 'Точка на диаграмме: стрелки влево и вправо меняют температуру, вверх и вниз — светимость' });
+			mk(point, 'circle', { r: 18, fill: 'transparent' });
+			mk(point, 'circle', { class: 'hr-ring', r: 8 });
+
+			// the star and the Sun in one scale
+			const pane = narrow ? { x: 0, y: h, w: W, h: H - h } : { x: w, y: 0, w: W - w, h: H };
+			const [star1, sun] = [star(svg, 10, 5772, 1.2), star(svg, 10, 5772, 1.2)];
+			const [n1, n2] = [label(svg, '', 0, 0, 't-strong t-halo'), label(svg, 'Солнце', 0, 0, 't-halo')];
+			const scale = bar(svg);
+
+			const put = (x: number, y: number) => go({ T: a.T(box.x + clamp((x - box.x) / box.w) * box.w), L: a.L(box.y + clamp((y - box.y) / box.h) * box.h) });
+			const nearest = (x: number, y: number) => {
+				const far = (s: Star) => Math.hypot(a.X(s.T) - x, a.Y(s.L) - y);
+				const s = STARS.reduce((p, c) => (far(c) < far(p) ? c : p));
+				return far(s) < 15 ? s : undefined;
+			};
+			for (const e of [area, point]) {
+				let held = false;
+				let from = { x: 0, y: 0 };
+				let moved = false;
+				e.addEventListener('pointerdown', (ev) => {
+					from = svgPoint(svg, ev);
+					held = e === point || ev.pointerType === 'mouse';
+					moved = false;
+					if (held) e.setPointerCapture(ev.pointerId);
+				});
+				e.addEventListener('pointermove', (ev) => {
+					if (!held) return;
+					const p = svgPoint(svg, ev);
+					if (Math.hypot(p.x - from.x, p.y - from.y) > 4) moved = true;
+					if (moved) put(p.x, p.y);
+				});
+				e.addEventListener('pointerup', () => (held = false));
+				e.addEventListener('pointercancel', () => (held = false));
+				e.addEventListener('click', () => {
+					if (moved) return;
+					const s = nearest(from.x, from.y);
+					if (s) go(s);
+					else if (e === area) put(from.x, from.y);
+				});
+			}
+			point.addEventListener('keydown', (e) => {
+				const s = { ArrowLeft: [0.01, 0], ArrowRight: [-0.01, 0], ArrowUp: [0, 0.01], ArrowDown: [0, -0.01] }[e.key];
+				if (!s) return;
+				e.preventDefault();
+				const k = e.shiftKey ? 10 : 1;
+				const hold = (v: number, [lo, hi]: number[]) => Math.min(hi, Math.max(lo, v));
+				go({ T: hold(now.T * 10 ** (k * s[0]), [T_RANGE[1], T_RANGE[0]]), L: hold(now.L * 10 ** (k * s[1]), L_RANGE) });
+			});
+			paint = () => {
+				radii.style.display = show.radii ? '' : 'none';
+				names.style.display = show.names ? '' : 'none';
+				const [x, y] = [a.X(now.T), a.Y(now.L)];
+				point.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				point.setAttribute('aria-valuetext', `${kelvin(now.T)} К, ${sig(now.L)} светимости Солнца`);
+				guide.setAttribute('d', `M${f1(box.x)} ${f1(y)}H${f1(x - 9)}M${f1(x)} ${f1(y + 9)}V${f1(box.y + box.h)}`);
+				const R = radius(now.L, now.T);
+				const alone = now.name === 'Солнце';
+				// the larger one touches the room for it; the names stand under the bodies
+				const room = narrow ? 88 : 172;
+				const side = narrow ? W - 150 : pane.w - 24;
+				const S = Math.min(room / 2 / Math.max(R, 1), (side - 18) / (2 * R + (alone ? 0 : 2)));
+				const [r1, r2] = [Math.max(1, S * R), Math.max(1, S)];
+				const cy = narrow ? pane.y + 50 : 128;
+				const whole = 2 * r1 + (alone ? 0 : 2 * r2 + 18);
+				const x0 = (narrow ? 14 + side / 2 : pane.x + pane.w / 2) - whole / 2;
+				star1.set(r1, now.T);
+				star1.to(x0 + r1, cy);
+				sun.g.style.display = n2.style.display = alone ? 'none' : '';
+				sun.set(r2, 5772);
+				sun.to(x0 + 2 * r1 + 18 + r2, cy);
+				n1.textContent = now.name ?? 'звезда';
+				if (narrow) {
+					// the names under the bodies, the scale at the right edge
+					const under = (t: SVGTextElement, x: number, y: number) => {
+						const half = t.getComputedTextLength() / 2 + 6;
+						moveTo(t, Math.min(W - 128 - half, Math.max(half, x)), y);
+					};
+					under(n1, x0 + r1, pane.y + 113);
+					under(n2, x0 + 2 * r1 + 18 + r2, pane.y + 131);
+					scale(W - 74, pane.y + 62, roundStep(S, 96) * S, `${sig(roundStep(S, 96), 1)}\u00a0<tspan class="t-i">R</tspan><tspan class="t-sub" dy="3">☉</tspan>`);
+				} else {
+					const half = n1.getComputedTextLength() / 2 + 6;
+					moveTo(n1, Math.min(pane.x + pane.w - half, Math.max(pane.x + half, x0 + r1)), 250);
+					moveTo(n2, Math.min(pane.x + pane.w - 28, x0 + 2 * r1 + 18 + r2), alone ? 250 : 272);
+					const u = roundStep(S, 130);
+					scale(pane.x + pane.w / 2, 316, u * S, `${sig(u, 1)}\u00a0<tspan class="t-i">R</tspan><tspan class="t-sub" dy="3">☉</tspan>`);
+				}
+			};
+			paint();
+		}, 570);
+		go(SUN);
+	}
+</script>
