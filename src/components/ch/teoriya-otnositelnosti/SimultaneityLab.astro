@@ -1,0 +1,200 @@
+---
+/**
+ * «Относительность одновременности»: a flash in the middle of a long carriage opens the doors at its two ends.
+ *
+ * The carriage's proper length is 600 м. In its own frame it stands and the platform runs to the left; in the platform's
+ * frame it moves to the right and is 600·root м long. Both frames in one scale, 960 м across the drawing. The light runs at c
+ * in both; the times are flash() of rel.ts: 0,5c: 1,00 and 1,00 мкс in the carriage's frame, 0,58 and 1,73 мкс in the
+ * platform's. 1 мкс lasts 3 с, 3 million times slower. The lamp posts stand every 100 м of the platform (contracted when it moves).
+ * The heights are not to scale.
+ */
+import More from '@components/More.astro';
+import RelStyles from './RelStyles.astro';
+import RelControls from './RelControls.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel sim fs2 fs2--wide not-content" style="--rel-h: 208px; --rel-hm: 208px; --rel-ar: 2.1; --fs2-pic: 1.9fr" data-rel-sim>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Длинный вагон у платформы. В середине вагона вспыхивает лампа, свет бежит к дверям на обоих концах, над каждой дверью секундомер"></svg>
+		<div class="g7__side">
+			<RelControls frames={[['car', 'Система вагона'], ['ground', 'Система платформы']]} />
+			<label class="g7__slider rel-full"><span>Скорость вагона <i>υ</i></span><output data-o="v"></output><input type="range" min="0" max="0.6" step="0.1" value="0.5" data-in="v" /></label>
+			<ul class="g7__read rel-read rel-full sim-read" aria-live="polite">
+				<li><span>Задняя дверь открылась</span><b data-r="rear"></b></li>
+				<li><span>Передняя дверь открылась</span><b data-r="front"></b></li>
+				<li class="is-key"><span>Разница</span><b data-r="diff"></b></li>
+				<li><span><More term="Длина вагона">В системе платформы вагон короче. Об этом — раздел <a href="#относительность-расстояний">«Относительность расстояний»</a>.</More></span><b data-r="len"></b></li>
+			</ul>
+			<p class="rel-foot rel-full">Свет в обеих системах летит со скоростью <i>c</i>.</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Вспышка в середине длинного вагона. Над дверями&nbsp;— время по часам выбранной системы. Движение замедлено в миллионы раз.</figcaption>
+</figure>
+
+<style is:global>
+	.sim .sim-door {
+		fill: var(--sl-color-gray-2);
+	}
+	.sim .sim-door.is-open {
+		fill: var(--rel-own);
+	}
+	.sim .sim-post {
+		fill: none;
+		stroke: color-mix(in oklab, var(--sl-color-gray-3) 60%, var(--g7-paper));
+		stroke-width: 1.6;
+	}
+	.sim .sim-lampf {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 60%, var(--g7-paper));
+	}
+	.sim .sim-wheel {
+		fill: var(--g7-steel-dark);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { root as rt, flash, C } from './rel';
+	import { stage, mk, f1, slider, segment, fmt, speedHtml, restMark, velocity, player, clamp, type Player } from './ui';
+
+	const L0 = 600; // м
+	const WIN = 960; // м across the drawing
+	const SLOW = 3 / 1e-6; // с of the screen for a second of the model
+	const us = (s: number) => `${fmt(s * 1e6, 2)}\u00a0мкс`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-sim]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let frame: 'car' | 'ground' = 'car';
+		let paint = (_t: number) => {};
+		let run: Player | undefined;
+		const iv = slider(fig, 'v', () => change());
+		const now = () => flash(L0, frame === 'car' ? 0 : +iv.value);
+
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const s = W / WIN;
+			const top = 76; // the carriage's roof
+			const slab = H - 34;
+			const bot = slab - 36;
+			const mid = (top + bot) / 2 + 5; // the lamp and the way of the light
+			const title = mk(svg, 'text', { class: 't-title', x: 10, y: 20 });
+			const posts = mk(svg, 'path', { class: 'sim-post' });
+			const lamps = mk(svg, 'path', { class: 'sim-lampf' });
+			const ground = mk(svg, 'g');
+			mk(ground, 'rect', { class: 'rel-ground', x: 0, y: slab, width: W, height: 34 });
+			mk(ground, 'path', { class: 'rel-line', d: `M0 ${slab}H${f1(W)}` });
+			const joints = mk(ground, 'path', { class: 'rel-thin' });
+			const plat = mk(ground, 'text', { class: 't-small', x: f1(W - 10), y: H - 9, 'text-anchor': 'end' }, 'платформа');
+			const xp = W - 20 - plat.getComputedTextLength(); // left of the word: the hatch or the velocity
+			const restG = restMark(svg, xp - 56, xp, slab + 17);
+			const vG = velocity(svg, 'end');
+			const mark = mk(svg, 'g');
+			mk(mark, 'path', { class: 'rel-ray', style: 'stroke-width:3.5', d: `M0 ${slab - 7}V${slab + 7}` });
+			mk(mark, 'text', { class: 't-small t-light', 'text-anchor': 'middle', y: slab + 20 }, 'место вспышки');
+			// the carriage
+			const wheels = mk(svg, 'g');
+			const w4 = [0, 1, 2, 3].map(() => mk(wheels, 'circle', { class: 'sim-wheel', cy: bot + 9, r: 6 }));
+			const body = mk(svg, 'rect', { class: 'rel-glass', y: top, height: bot - top, rx: 5 });
+			const glow = mk(svg, 'rect', { class: 'rel-glow', y: top + 2, height: bot - top - 4 });
+			const wave = mk(svg, 'path', { class: 'rel-ray', style: 'stroke-width:3' });
+			const cord = mk(svg, 'path', { class: 'rel-line' });
+			const lamp = mk(svg, 'circle', { class: 'rel-lightf', cy: mid, r: 5.5 });
+			const restC = mk(svg, 'g');
+			const vC = velocity(svg, 'end');
+			const ends = [0, 1].map(() => {
+				const door = mk(svg, 'rect', { class: 'sim-door', width: 6, rx: 1.5 });
+				const link = mk(svg, 'path', { class: 'rel-thin' });
+				const box = mk(svg, 'rect', { class: 'rel-box', y: 30, width: 74, height: 23, rx: 6 });
+				const text = mk(svg, 'text', { class: 't-num', 'text-anchor': 'middle', y: 46, style: 'font-weight:700' });
+				return { door, link, box, text };
+			});
+
+			paint = (t) => {
+				const b = +iv.value;
+				const own = frame === 'car';
+				const time = t / SLOW;
+				const { rear, front, length } = now();
+				const x0 = own ? WIN / 2 : 330; // м, the place of the flash
+				const xc = x0 + (own ? 0 : b * C * time); // the carriage's middle now
+				const [a, z] = [(xc - length / 2) * s, (xc + length / 2) * s];
+				title.textContent = own ? 'Система вагона' : 'Система платформы';
+				restG.style.display = own && b ? 'none' : '';
+				restC.style.display = own || !b ? '' : 'none';
+				if (!restC.childNodes.length || restC.dataset.a !== f1(a)) {
+					restC.replaceChildren();
+					restMark(restC, a + 34, z - 34, bot + 8);
+					restC.dataset.a = f1(a);
+				}
+				// the platform: a post every 100 м, contracted while it runs
+				const step = 100 * (own ? rt(b) : 1);
+				const shift = own ? -b * C * time : 0;
+				const from = x0 + shift - Math.ceil((x0 + shift) / step) * step;
+				let d = '';
+				let l = '';
+				let j = '';
+				for (let x = from; x < WIN + step; x += step) {
+					const X = x * s;
+					d += `M${f1(X)} ${slab}V62`;
+					l += `M${f1(X - 4)} 62a4 4 0 0 1 8 0Z`;
+					j += `M${f1(X)} ${slab}V${slab + 6}`;
+				}
+				posts.setAttribute('d', d);
+				lamps.setAttribute('d', l);
+				joints.setAttribute('d', j);
+				mark.style.display = own ? 'none' : '';
+				mark.setAttribute('transform', `translate(${f1(x0 * s)} 0)`);
+				vG(xp, slab + 20, own && b ? -(30 + 60 * b) : 0);
+				// the carriage
+				body.setAttribute('x', f1(a));
+				body.setAttribute('width', f1(z - a));
+				[a + 16, a + 32, z - 32, z - 16].forEach((x, i) => w4[i].setAttribute('cx', f1(x)));
+				vC(xc * s - 38, bot + 16, own || !b ? 0 : 30 + 60 * b);
+				lamp.setAttribute('cx', f1(xc * s));
+				cord.setAttribute('d', `M${f1(xc * s)} ${top}V${mid - 5}`);
+				// the light: from the place of the flash at c both ways, inside the carriage
+				const r = C * time;
+				const lo = Math.max(xc - length / 2, x0 - r) * s;
+				const hi = Math.min(xc + length / 2, x0 + r) * s;
+				glow.setAttribute('x', f1(lo));
+				glow.setAttribute('width', f1(Math.max(0, hi - lo)));
+				const arc = (x: number, dir: number) => `M${f1(x - dir * 7)} ${mid - 20}Q${f1(x + dir * 7)} ${mid} ${f1(x - dir * 7)} ${mid + 20}`;
+				const [hitR, hitF] = [time >= rear - 1e-12, time >= front - 1e-12];
+				wave.setAttribute('d', time ? (hitR ? '' : arc((x0 - r) * s, -1)) + (hitF ? '' : arc((x0 + r) * s, 1)) : [0, 45, 90, 135, 180, 225, 270, 315].map((g) => `M${f1(x0 * s + 9 * Math.cos((g * Math.PI) / 180))} ${f1(mid + 9 * Math.sin((g * Math.PI) / 180))}l${f1(6 * Math.cos((g * Math.PI) / 180))} ${f1(6 * Math.sin((g * Math.PI) / 180))}`).join(''));
+				ends.forEach((e, i) => {
+					const hit = i ? hitF : hitR;
+					const x = i ? z : a;
+					const h = hit ? 14 : bot - top - 16;
+					e.door.classList.toggle('is-open', hit);
+					e.door.setAttribute('x', f1(x - 3));
+					e.door.setAttribute('y', f1(top + 8));
+					e.door.setAttribute('height', f1(h));
+					const c = clamp((x - 40) / (W - 80)) * (W - 80) + 40;
+					e.box.setAttribute('x', f1(c - 37));
+					e.box.classList.toggle('is-own', hit);
+					e.text.setAttribute('x', f1(c));
+					e.text.textContent = us(Math.min(time, i ? front : rear));
+					e.link.setAttribute('d', `M${f1(c)} 53L${f1(x)} ${top}`);
+				});
+				q('[data-r="rear"]').textContent = hitR ? us(rear) : '—';
+				q('[data-r="front"]').textContent = hitF ? us(front) : '—';
+				q('[data-r="diff"]').textContent = hitR && hitF ? us(front - rear) : '—';
+			};
+			paint(run?.now() ?? 0);
+		}, 560);
+
+		run = player(fig, () => now().front * SLOW, (t) => paint(t));
+		const change = () => {
+			const b = +iv.value;
+			q('[data-o="v"]').innerHTML = speedHtml(b, 1);
+			q('[data-r="len"]').textContent = `${fmt(now().length, 0)}\u00a0м`;
+			run!.reset();
+		};
+		segment(q('[data-frame]'), (b) => {
+			frame = b.dataset.v as typeof frame;
+			change();
+		});
+		change();
+	}
+</script>

@@ -1,0 +1,106 @@
+---
+/**
+ * Own time: a carriage passes a platform at 0,8c. In it a lamp lights up over the platform's clock A and goes out over clock Б,
+ * 12 м away. The platform's clocks go 0 → 50 нс, the carriage's clock 0 → 30 нс (rel.ts: 50·root(0,8)); a tag under each clock of
+ * the platform keeps the moment of its event. 4 с of motion, that is
+ * 80 million times slower, then 2 с of rest. The carriage is drawn as long as it is in the platform's frame, 6 м.
+ */
+import RelStyles from './RelStyles.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--pic rel ptp not-content" style="--rel-h: 206px; --rel-hm: 206px" data-rel-ptp>
+	<svg class="g7__svg rel-draw" role="img" aria-label="Вагон с лампой и часами проезжает мимо платформы. Лампа зажигается у часов А и гаснет у часов Б. Часы в вагоне показали 30 наносекунд, часы платформы 50"></svg>
+	<figcaption class="g7__caption">Лампа зажглась и погасла. В вагоне оба события произошли в одной точке: одни часы показали собственное время 30&nbsp;нс. На платформе события произошли в разных точках, и понадобилось двое часов: 50&nbsp;нс.</figcaption>
+</figure>
+
+<style is:global>
+	.ptp .ptp-bulb {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.ptp .ptp-bulb.is-on {
+		fill: var(--rel-light);
+	}
+	.ptp .ptp-halo {
+		fill: var(--rel-light);
+		opacity: 0;
+	}
+	.ptp .ptp-halo.is-on {
+		opacity: 0.28;
+	}
+	.ptp .rel-draw .ptp-digit {
+		font-size: 15px;
+		font-weight: 700;
+	}
+</style>
+
+<script>
+	import { root as rt } from './rel';
+	import { stage, mk, f1, cycle, restMark, velocity, clamp } from './ui';
+
+	const B = 0.8;
+	const T = 50; // нс between the events in the platform's frame
+	const PRE = 0.8;
+	const GO = 4;
+	const HOLD = 2.6;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-ptp]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.rel-draw')!;
+		let paint = (_t: number) => {};
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const xa = W * 0.2;
+			const xb = W * 0.8;
+			const s = (xb - xa) / 12; // px per м
+			const cw = Math.max(6 * s, 104);
+			const [top, bot] = [30, 98];
+			const slab = H - 26;
+			mk(svg, 'rect', { class: 'rel-ground', y: slab, width: W, height: 26 });
+			mk(svg, 'path', { class: 'rel-line', d: `M0 ${slab}H${f1(W)}` });
+			mk(svg, 'text', { class: 't-title', x: 8, y: 18 }, 'Система платформы');
+			restMark(svg, W / 2 - 34, W / 2 + 34, slab + 10);
+			const box = (p: Element, y: number, cls: string, w = 62) => {
+				mk(p, 'rect', { class: `rel-box is-${cls}`, x: -w / 2, y, width: w, height: 25, rx: 6 });
+				return mk(p, 'text', { class: `ptp-digit t-num t-${cls}`, y: y + 18, 'text-anchor': 'middle' });
+			};
+			const posts = [xa, xb].map((x, i) => {
+				const g = mk(svg, 'g', { transform: `translate(${f1(x)} 0)` });
+				mk(g, 'path', { class: 'rel-line', d: `M0 ${bot + 14}V${slab}` });
+				mk(g, 'path', { class: 'rel-line', d: `M-5 ${bot + 14}H5` });
+				const t = box(g, 124, 'mov');
+				mk(g, 'text', { class: 't-title', x: i ? 38 : -38, y: 142, 'text-anchor': i ? 'start' : 'end' }, i ? 'Б' : 'А');
+				const tag = mk(g, 'text', { class: 't-small t-halo', y: 168, 'text-anchor': 'middle', style: 'font-weight:700' }, i ? `погасла: ${T}\u00a0нс` : 'зажглась: 0\u00a0нс');
+				return { t, tag };
+			});
+			const car = mk(svg, 'g');
+			mk(car, 'rect', { class: 'rel-glass', x: -cw / 2, y: top, width: cw, height: bot - top, rx: 6 });
+			for (const x of [-cw / 2 + 14, cw / 2 - 14]) mk(car, 'circle', { class: 'rel-metal', cx: f1(x), cy: bot + 6, r: 5.5 });
+			const halo = mk(car, 'circle', { class: 'ptp-halo', cy: top + 16, r: 14 });
+			mk(car, 'path', { class: 'rel-line', d: `M0 ${top}v7` });
+			const bulb = mk(car, 'circle', { class: 'ptp-bulb', cy: top + 15, r: 7 });
+			const own = box(car, bot - 33, 'own');
+			const v = velocity(car, 'end');
+			v(cw / 2 + 6, (top + bot) / 2, 36);
+			paint = (now) => {
+				const u = clamp((now - PRE) / GO);
+				const over = u >= 1;
+				car.setAttribute('transform', `translate(${f1(xa + (xb - xa) * u)} 0)`);
+				const on = now >= PRE && !over;
+				bulb.classList.toggle('is-on', on);
+				halo.classList.toggle('is-on', on);
+				const n = (x: number) => `${Math.round(x)}\u00a0нс`;
+				own.textContent = n(T * rt(B) * u);
+				for (const p of posts) p.t.textContent = n(T * u);
+				posts[0].tag.style.visibility = now >= PRE ? '' : 'hidden';
+				posts[1].tag.style.visibility = over ? '' : 'hidden';
+				v(cw / 2 + 6, (top + bot) / 2, xa + (xb - xa) * u + cw / 2 + 58 > W ? 0 : 30);
+				const fade = clamp(Math.min(now / 0.3, (PRE + GO + HOLD - now) / 0.3));
+				car.setAttribute('opacity', fade.toFixed(2));
+			};
+			paint(PRE);
+		});
+		cycle(fig, PRE + GO + HOLD, (t) => paint(t));
+	}
+</script>

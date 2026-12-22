@@ -1,0 +1,220 @@
+---
+/**
+ * «Опытная проверка: мюоны»: 1000 muons born together at 10 км fly down at 0,995c, counted in three ways (rel.ts, muonCase).
+ *   По Ньютону: 10 км, 33,5 мкс, half-life 1,52 мкс, 22 half-lives: 0 arrive.
+ *   Система Земли: 10 км, 33,5 мкс, half-life 15,2 мкс, 2,2 half-lives: 217 arrive.
+ *   Система мюона: the muons rest, the air is 1,0 км thick and the ground runs up to them for 3,35 мкс; half-life 1,52 мкс: 217.
+ * Muon i lives T·log₂(1000/(i + 0,5)) (rel.ts, lives), so each run gives these counts. Heights have one scale in the three cases.
+ * A run lasts 8 с; by Newton it ends when the last muon has decayed. The spread of the dots in height is only for the eye.
+ */
+import RelStyles from './RelStyles.astro';
+import RelControls from './RelControls.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel mul fs2 fs2--wide not-content" style="--rel-h: 246px; --rel-hm: 250px; --rel-ar: 1.35; --fs2-pic: 1.5fr" data-rel-mul>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Столб атмосферы высотой 10 километров. Вверху тысяча мюонов, внизу на земле счётчик. По дороге часть мюонов распадается"></svg>
+		<div class="g7__side">
+			<RelControls label="Как считаем" frames={[['newton', 'По Ньютону'], ['earth', 'Система Земли'], ['muon', 'Система мюона']]} />
+			<ul class="g7__read rel-read rel-full">
+				<li><span>Путь</span><b data-r="way"></b></li>
+				<li><span>Время</span><b data-r="time"></b></li>
+				<li><span>Период полураспада</span><b data-r="half"></b></li>
+				<li><span>Прошло периодов</span><b data-r="n"></b></li>
+				<li class="is-key mul-big rel-full" aria-live="polite"><span data-n="big"></span><b data-r="big"></b></li>
+			</ul>
+			<p class="rel-foot rel-full mul-foot"><span data-foot="law">За каждый период полураспада остаётся половина мюонов.</span><span data-foot="count"></span></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Мюоны рождаются на высоте около 10&nbsp;км и летят со скоростью 0,995<i>c</i>. Для наглядности все 1000 родились одновременно.</figcaption>
+</figure>
+
+<style is:global>
+	.mul .mul-big b {
+		font-size: 1.15em;
+	}
+	@container (max-width: 34rem) {
+		.mul .mul-foot {
+			min-height: 2lh;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .mul .mul-foot {
+			min-height: 3lh;
+		}
+	}
+	.mul .mul-air {
+		fill: color-mix(in oklab, var(--ig-vx) 20%, var(--g7-paper));
+	}
+	.mul .mul-dots {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+	}
+	.mul .mul-pop {
+		fill: none;
+		stroke: hsl(18, 95%, 60%);
+		stroke-width: 5;
+		stroke-linecap: round;
+		opacity: 0.8;
+	}
+	/* the law before a run, the count after it, one over the other: the height stays */
+	.mul .mul-foot {
+		display: grid;
+	}
+	@container (max-width: 19.5rem) {
+		.mul .mul-foot {
+			min-height: 3lh;
+		}
+	}
+	.mul .mul-foot > span {
+		grid-area: 1 / 1;
+	}
+	.mul .mul-foot > .is-off {
+		visibility: hidden;
+	}
+	.mul .mul-plate {
+		fill: var(--rel-own);
+	}
+</style>
+
+<script>
+	import { muonCase, lives } from './rel';
+	import { stage, mk, f1, segment, fmt, fmtTrim, rng, restMark, vecArrows, player, type Player } from './ui';
+
+	const N = 1000;
+	const TOP = 10e3; // м
+	const B = 0.995;
+	const RUN = 8; // с of the screen
+	const POP = 0.18; // с of the screen that the flash of a decay lasts
+	type Kind = 'newton' | 'earth' | 'muon';
+	const TITLE: Record<Kind, string> = { newton: 'По Ньютону', earth: 'Система Земли', muon: 'Система мюона' };
+
+	// the places of the dots, the same in every run: random over the width, a small spread in height
+	const dice = rng(5);
+	const PLACE = Array.from({ length: N }, () => ({ x: dice(), y: dice() + dice() - 1 }));
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-mul]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let kind: Kind = 'newton';
+		let paint = (_t: number) => {};
+		let run: Player | undefined;
+		const now = () => muonCase(kind, TOP, B);
+		let life = lives(N, now().half); // с, of every muon in the chosen way of counting
+		/** The end of the run in the model's time: the ground, or the last decay. */
+		const last = () => Math.min(now().time, life[0]);
+
+		/** с of the screen: 8 for the whole way, less when nobody is left. */
+		const length = () => (RUN * last()) / now().time;
+
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const left = 58; // the scale of heights
+			const y10 = 44; // the height 10 км
+			const y0 = H - 30; // the ground
+			const s = (y0 - y10) / TOP; // px per м
+			const air = mk(svg, 'rect', { class: 'mul-air', x: left, width: f1(W - left) });
+			const title = mk(svg, 'text', { class: 't-title', x: 10, y: 20 });
+			const ground = mk(svg, 'g');
+			mk(ground, 'rect', { class: 'rel-ground', x: 0, y: 0, width: W, height: H });
+			mk(ground, 'path', { class: 'rel-line', d: `M0 0H${f1(W)}` });
+			mk(ground, 'rect', { class: 'mul-plate', x: left + 6, y: -4, width: f1(W - left - 12), height: 5, rx: 2 });
+			mk(ground, 'text', { class: 't-small', x: f1(left + 10), y: 19 }, 'счётчик на земле');
+			const restE = restMark(ground, W - 72, W - 14, 11);
+			const scale = mk(svg, 'g');
+			const pop = mk(svg, 'path', { class: 'mul-pop' });
+			const dots = mk(svg, 'path', { class: 'mul-dots' });
+			const restM = restMark(svg, left + 6, W - 8, 0);
+			let was = '';
+			paint = (t) => {
+				const c = now();
+				const u = t / length();
+				const time = last() * u;
+				const own = kind === 'muon';
+				const h = c.way * s; // the thickness of the air on the drawing
+				const ym = own ? (y10 + y0) / 2 - 10 : y10 + B * 3e8 * time * s;
+				const yg = own ? ym + h - B * 3e8 * time * s : y0;
+				if (was !== kind) {
+					was = kind;
+					title.textContent = TITLE[kind];
+					scale.replaceChildren();
+					mk(scale, 'path', { class: 'rel-line', d: `M${left - 6} ${f1(-h)}V0M${left - 11} ${f1(-h)}H${left - 1}M${left - 11} 0H${left - 1}` });
+					mk(scale, 'text', { class: own ? 't-mov' : '', x: left - 14, y: f1(own ? -h / 2 + 5 : -h + 5), 'text-anchor': 'end', style: 'font-weight:700' }, own ? '1,0\u00a0км' : '10\u00a0км');
+					if (!own) {
+						mk(scale, 'text', { x: left - 14, y: 4, 'text-anchor': 'end' }, '0');
+						mk(scale, 'text', { x: left - 14, y: f1(-h / 2 + 5), 'text-anchor': 'end' }, '5');
+						mk(scale, 'path', { class: 'rel-line', d: `M${left - 10} ${f1(-h / 2)}h7` });
+					}
+				}
+				ground.setAttribute('transform', `translate(0 ${f1(yg)})`);
+				scale.setAttribute('transform', `translate(0 ${f1(yg)})`);
+				air.setAttribute('y', f1(yg - h));
+				air.setAttribute('height', f1(h));
+				restE.style.display = own ? 'none' : '';
+				restM.style.display = own ? '' : 'none';
+				restM.setAttribute('transform', `translate(0 ${f1(ym - 16)})`);
+				upright(vMuon, own || ym + 48 > y0 ? 0 : 1, left + 24, ym + 12);
+				upright(vEarth, own && u < 1 ? -1 : 0, left + 24, Math.min(H - 12, yg + 60));
+				const spread = own ? 5 : 8;
+				let d = '';
+				let p = '';
+				let n = 0;
+				const fresh = (POP / length()) * last();
+				for (let i = 0; i < N; i++) {
+					const alive = life[i] > time;
+					if (alive) n++;
+					else if (time - life[i] > fresh || u >= 1) continue;
+					const x = left + 8 + PLACE[i].x * (W - left - 16);
+					const y = (alive ? ym : own ? ym : y10 + B * 3e8 * life[i] * s) + PLACE[i].y * spread;
+					const m = `M${f1(x)} ${f1(Math.min(y, yg - 5))}h0.01`;
+					if (alive) d += m;
+					else p += m;
+				}
+				dots.setAttribute('d', d);
+				pop.setAttribute('d', p);
+				const done = u >= 1;
+				q('[data-n="big"]').textContent = done ? 'Долетело' : 'Ещё не распалось';
+				q('[data-r="big"]').textContent = `${n} из 1000`;
+				q('[data-foot="law"]').classList.toggle('is-off', done);
+				q('[data-foot="count"]').classList.toggle('is-off', !done);
+			};
+			// the vertical velocity arrows of the muons and of the Earth: dir 1 down, −1 up, 0 none
+			const [vMuon, vEarth] = [0, 1].map(() => mk(svg, 'g', { class: 'rel-vel' }));
+			const upright = (g: SVGGElement, dir: number, x: number, y: number) => {
+				g.style.display = dir ? '' : 'none';
+				if (!dir) return;
+				if (!g.childNodes.length) {
+					mk(g, 'path', { class: 'rel-vs', d: `M0 0V${dir * 22}` });
+					mk(g, 'path', { class: 'rel-vh', d: `M0 ${dir * 32}L-5 ${dir * 21}H5Z` });
+					const t = mk(g, 'text', { class: 'rel-vt', x: 10, y: dir * 16 + 5 });
+					mk(t, 'tspan', { class: 't-i t-vec' }, 'υ');
+					vecArrows(g);
+				}
+				g.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+			};
+			paint(run?.now() ?? 0);
+		}, 460);
+
+		run = player(fig, length, (t) => paint(t));
+		const change = () => {
+			const c = now();
+			life = lives(N, c.half);
+			const us = (v: number, d: number) => `${fmt(v * 1e6, d)}\u00a0мкс`;
+			q('[data-r="way"]').textContent = `${kind === 'muon' ? fmt(c.way / 1e3, 1) : fmtTrim(c.way / 1e3, 1)}\u00a0км`;
+			q('[data-r="time"]').textContent = us(c.time, kind === 'muon' ? 2 : 1);
+			q('[data-r="half"]').textContent = us(c.half, kind === 'earth' ? 1 : 2);
+			const n = fmtTrim(c.periods, 1);
+			q('[data-r="n"]').textContent = n;
+			q('[data-foot="count"]').textContent = `За каждый период полураспада остаётся половина мюонов: за ${n}\u00a0периода — ${life.filter((v) => v > c.time).length} из 1000.`;
+			run!.reset();
+		};
+		segment(q('[data-frame]'), (b) => {
+			kind = b.dataset.v as Kind;
+			change();
+		});
+		change();
+	}
+</script>

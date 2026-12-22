@@ -1,0 +1,140 @@
+---
+/**
+ * The momentum p in units of mc against the speed: by Newton β, truly β/root (rel.ts, momentum). The line at the chosen speed is
+ * moved by the slider, by a mouse or a finger on the graph and by the arrow keys, 0 … 0,98c.
+ * Checks: 0,8c: 1,33 mc, 1,67 times mυ; 0,98c: 4,92 and 5,03.
+ */
+import RelStyles from './RelStyles.astro';
+import SpeedSlider from './SpeedSlider.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel mom fs2 fs2--wide not-content" style="--rel-h: 234px; --rel-hm: 234px; --rel-ar: 1.5; --fs2-pic: 1.7fr" data-rel-mom>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="График импульса от скорости: по Ньютону прямая, на самом деле кривая, которая круто растёт вблизи скорости света"></svg>
+		<div class="g7__side">
+			<SpeedSlider label="Скорость" value={0.8} />
+			<ul class="g7__read rel-full" aria-live="polite"><li class="is-key mom-says"><span data-r="line"></span></li></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Импульс электрона или любого другого тела. Чем ближе скорость к <i>c</i>, тем круче растёт импульс. Линию на графике можно двигать.</figcaption>
+</figure>
+
+<style is:global>
+	.mom .rel-draw {
+		cursor: ew-resize;
+		touch-action: pan-y;
+	}
+	@container (max-width: 34rem) {
+		.mom .mom-says {
+			min-height: calc(2lh + 0.6rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .mom .mom-says {
+			min-height: calc(3lh + 0.6rem);
+		}
+	}
+	.mom .mom-pt {
+		fill: var(--rel-true);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.mom .mom-po {
+		fill: var(--sl-color-gray-2);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.mom .mom-lim {
+		fill: none;
+		stroke: var(--rel-light);
+		stroke-width: 1.6;
+		stroke-dasharray: 6 4;
+	}
+</style>
+
+<script>
+	import { momentum, root as rt } from './rel';
+	import { stage, mk, f1, slider, fmt, speedHtml, speedSvg, svgPoint, clamp } from './ui';
+
+	const PMAX = 5;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-mom]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let place = () => {};
+		let toBeta = (_x: number) => 0;
+		const iv = slider(fig, 'v', () => change());
+
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const [L, R, T, B] = [40, W - 30, 24, H - 34];
+			const X = (b: number) => L + (R - L) * b;
+			const Y = (p: number) => B - ((B - T) * p) / PMAX;
+			toBeta = (x) => (x - L) / (R - L);
+			let grid = '';
+			for (let p = 1; p <= PMAX; p++) {
+				grid += `M${L} ${f1(Y(p))}H${f1(R)}`;
+				mk(svg, 'text', { class: 't-small', x: L - 7, y: f1(Y(p) + 4), 'text-anchor': 'end' }, String(p));
+			}
+			for (let i = 1; i <= 4; i++) {
+				grid += `M${f1(X(i / 5))} ${T}V${B}`;
+				mk(svg, 'text', { class: 't-small', x: f1(X(i / 5)), y: B + 17, 'text-anchor': 'middle' }).innerHTML = speedSvg(i / 5, 1);
+			}
+			mk(svg, 'path', { class: 'rel-grid', d: grid });
+			mk(svg, 'path', { class: 'rel-line', d: `M${L} ${T - 12}V${B}H${f1(W - 8)}M${L - 4} ${T - 5}L${L} ${T - 13}L${L + 4} ${T - 5}M${f1(W - 15)} ${B - 4}L${f1(W - 7)} ${B}L${f1(W - 15)} ${B + 4}` });
+			mk(svg, 'text', { class: 't-small', x: L - 7, y: B + 17, 'text-anchor': 'end' }, '0');
+			mk(svg, 'text', { x: L + 9, y: T - 6 }).innerHTML = '<tspan class="t-i">p</tspan>, в единицах <tspan class="t-i">mc</tspan>';
+			mk(svg, 'text', { x: f1(W - 8), y: B - 9, 'text-anchor': 'end' }).innerHTML = '<tspan class="t-i">υ</tspan>';
+			mk(svg, 'path', { class: 'mom-lim', d: `M${f1(X(1))} ${T - 6}V${B}` });
+			mk(svg, 'text', { class: 't-light', x: f1(X(1)), y: B + 18, 'text-anchor': 'middle', style: 'font-weight:700' }).innerHTML = '<tspan class="t-i">c</tspan>';
+			mk(svg, 'path', { class: 'rel-old', d: `M${L} ${B}L${f1(X(1))} ${f1(Y(1))}` });
+			let d = `M${L} ${B}`;
+			const last = PMAX / Math.hypot(1, PMAX); // the speed at which p = 5mc
+			for (let i = 1; i <= 160; i++) {
+				const b = last * Math.sin((i / 160) * (Math.PI / 2));
+				d += `L${f1(X(b))} ${f1(Y(momentum(b)))}`;
+			}
+			mk(svg, 'path', { class: 'rel-true', d });
+			const line = mk(svg, 'path', { class: 'rel-cursor' });
+			// the key stands in the empty corner over the curves
+			const [kx, k1, k2] = [L + 14, Y(4.5), Y(3.9)];
+			mk(svg, 'path', { class: 'rel-true', d: `M${kx} ${f1(k1)}h24` });
+			mk(svg, 'text', { class: 't-true t-halo', x: kx + 31, y: f1(k1 + 4), style: 'font-weight:700' }, 'на самом деле');
+			mk(svg, 'path', { class: 'rel-old', d: `M${kx} ${f1(k2)}h24` });
+			mk(svg, 'text', { class: 't-old t-halo', x: kx + 31, y: f1(k2 + 4) }).innerHTML = 'по Ньютону: <tspan class="t-i">p</tspan> = <tspan class="t-i">mυ</tspan>';
+			const po = mk(svg, 'circle', { class: 'mom-po', r: 5 });
+			const pt = mk(svg, 'circle', { class: 'mom-pt', r: 6 });
+			place = () => {
+				const b = +iv.value;
+				line.setAttribute('d', `M${f1(X(b))} ${T}V${B}`);
+				for (const [c, p] of [[po, b], [pt, momentum(b)]] as const) {
+					c.setAttribute('cx', f1(X(b)));
+					c.setAttribute('cy', f1(Y(p)));
+				}
+			};
+			place();
+		}, 560);
+
+		const change = () => {
+			const b = +iv.value;
+			q('[data-o="v"]').innerHTML = speedHtml(b);
+			q('[data-r="line"]').innerHTML = `<i>υ</i> = ${speedHtml(b)}: импульс <b>${b ? `в ${fmt(1 / rt(b), 2)}\u00a0раза больше, чем <i>mυ</i>` : 'равен нулю'}</b>`;
+			place();
+		};
+		// the line follows a mouse or a finger on the graph
+		let held = false;
+		const to = (e: PointerEvent) => {
+			iv.value = String(clamp(toBeta(svgPoint(svg, e).x)));
+			change();
+		};
+		svg.addEventListener('pointerdown', (e) => {
+			held = true;
+			svg.setPointerCapture(e.pointerId);
+			iv.focus({ preventScroll: true });
+			to(e);
+		});
+		svg.addEventListener('pointermove', (e) => held && to(e));
+		for (const n of ['pointerup', 'pointercancel'] as const) svg.addEventListener(n, () => (held = false));
+		change();
+	}
+</script>

@@ -1,0 +1,228 @@
+---
+/**
+ * «Энергия и масса»: electrons accelerated by a voltage U fly through a tube of 8,4 м (W. Bertozzi, 1964).
+ *
+ * E_к = eU; the speed from it and by Newton: rel.ts, speedOfEnergy and newtonSpeedOfEnergy, E₀ = 0,511 МэВ; times of flight with
+ * c = 3·10⁸ м/с, 28,0 нс at c. Checks: 0,5 МВ: 0,86c, 1,40c, 32,5 and 20,0 нс; 15 МВ: 0,9995c, 28,0 нс.
+ * The measured points υ/c (Am. J. Phys. 32, 551, 1964): 0,867; 0,910; 0,960; 0,987; 1,00 at 0,5; 1; 1,5; 4,5; 15 МВ.
+ * The race above the graph: 28 нс last 3 с of the screen, 100 million times slower.
+ */
+import RelStyles from './RelStyles.astro';
+import RelControls from './RelControls.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel elb fs2 fs2--wide not-content" style="--rel-h: 294px; --rel-hm: 294px; --rel-ar: 1.35; --fs2-pic: 1.6fr" data-rel-elb>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Вверху электроны летят по трубе длиной 8,4 метра. Ниже график скорости от напряжения: по Ньютону она превышает скорость света, на самом деле только приближается к ней"></svg>
+		<div class="g7__side">
+			<RelControls label="Напряжение на графике" frames={[['2', 'до 2 МВ'], ['16', 'до 16 МВ']]} />
+			<label class="g7__slider rel-full"><span>Ускоряющее напряжение <i>U</i></span><output data-o="U"></output><input type="range" min="0.05" max="2" step="0.05" value="0.5" data-in="U" /></label>
+			<div class="elb-table rel-full" aria-live="polite">
+				<span class="elb-h"><i>E</i><sub>к</sub> = <i>eU</i> = <b data-r="E"></b></span><span class="elb-h is-old">По Ньютону</span><span class="elb-h is-true">На самом деле</span>
+				<span>Скорость электронов</span><b data-r="vo"></b><b data-r="vt"></b>
+				<span>Время полёта</span><b data-r="to"></b><b data-r="tt"></b>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Электроны разгоняют напряжением <i>U</i> и измеряют время, за которое они пролетают 8,4&nbsp;м. Движение замедлено в 100 миллионов раз.</figcaption>
+</figure>
+
+<style is:global>
+	.elb .elb-table {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: 0.3rem 0.6rem;
+		padding: 0.45rem 0.7rem;
+		border-radius: 0.5rem;
+		background: var(--sl-color-gray-6);
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+		align-items: baseline;
+	}
+	.elb .elb-table b {
+		color: var(--sl-color-white);
+		font-variant-numeric: tabular-nums;
+	}
+	.elb .elb-h.is-true {
+		color: var(--rel-true);
+		font-weight: 600;
+	}
+	.elb .elb-tube {
+		fill: color-mix(in srgb, var(--ig-vx) 9%, transparent);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.elb .elb-e {
+		fill: var(--g7-blue);
+		stroke: var(--sl-color-white);
+		stroke-width: 1;
+	}
+	.elb .elb-g {
+		fill: color-mix(in srgb, var(--sl-color-gray-3) 30%, var(--g7-paper));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+		stroke-dasharray: 2.6 2;
+	}
+	.elb .elb-lim {
+		fill: none;
+		stroke: var(--rel-light);
+		stroke-width: 1.8;
+		stroke-dasharray: 6 4;
+	}
+	.elb .elb-m {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+	}
+	.elb .elb-pt {
+		fill: var(--rel-true);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.elb .elb-po {
+		fill: var(--sl-color-gray-2);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+</style>
+
+<script>
+	import { C, E0_ELECTRON, speedOfEnergy, newtonSpeedOfEnergy } from './rel';
+	import { stage, mk, f1, slider, segment, fmt, fmtTrim, speedHtml, player, type Player } from './ui';
+
+	const LEN = 8.4; // м
+	const SLOW = 3 / 28e-9;
+	const YMAX = 3;
+	const MEASURED = [[0.5, 0.867], [1, 0.91], [1.5, 0.96], [4.5, 0.987], [15, 1]] as const;
+	const RANGE = { '2': { min: 0.05, max: 2, step: 0.05, tick: 0.5 }, '16': { min: 0.5, max: 16, step: 0.5, tick: 4 } };
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-elb]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let range: keyof typeof RANGE = '2';
+		let build = () => {};
+		let place = () => {};
+		let paint = (_t: number) => {};
+		let run: Player | undefined;
+		const iv = slider(fig, 'U', () => change());
+		const now = () => {
+			const U = +iv.value; // МВ, and E_к in МэВ
+			const [real, old] = [speedOfEnergy(E0_ELECTRON, U), newtonSpeedOfEnergy(E0_ELECTRON, U)];
+			return { U, real, old, tReal: LEN / (real * C), tOld: LEN / (old * C) };
+		};
+
+		stage(svg, (W, H) => {
+			build = () => {
+				svg.replaceChildren();
+				// ---- the race
+				const x1 = 64;
+				const x2 = W - 76;
+				mk(svg, 'rect', { class: 'elb-tube', x: x1, y: 8, width: x2 - x1, height: 50, rx: 4 });
+				mk(svg, 'rect', { class: 'rel-metal', x: 8, y: 14, width: x1 - 8, height: 38, rx: 5 });
+				mk(svg, 'text', { x: (8 + x1) / 2, y: 39, 'text-anchor': 'middle', style: 'font-weight:700;font-size:15px' }).innerHTML = '<tspan class="t-i">U</tspan>';
+				mk(svg, 'rect', { class: 'rel-metal', x: x2, y: 6, width: 7, height: 54, rx: 1.5 });
+				mk(svg, 'text', { class: 't-small', x: (x1 + x2) / 2, y: 73, 'text-anchor': 'middle' }, '8,4\u00a0м');
+				mk(svg, 'path', { class: 'rel-thin', d: `M${x1} 69H${f1((x1 + x2) / 2 - 24)}M${f1((x1 + x2) / 2 + 24)} 69H${x2}M${x1} 65v8M${x2} 65v8` });
+				const ys = [22, 45];
+				const balls = [mk(svg, 'g'), mk(svg, 'g')];
+				mk(balls[0], 'circle', { class: 'elb-e', r: 7 });
+				mk(balls[0], 'path', { d: 'M-3.4 0H3.4', style: 'stroke:#fff;stroke-width:1.8' });
+				mk(balls[1], 'circle', { class: 'elb-g', r: 6.5 });
+				const tag = [0, 1].map((i) => mk(svg, 'text', { class: `t-small t-num ${i ? 't-old' : 't-true'}`, x: x2 + 13, y: ys[i] + 4, style: 'font-weight:700' }));
+				const who = mk(svg, 'text', { class: 't-small t-old t-halo', x: x1 + 19, y: ys[1] + 4 }, 'по Ньютону');
+				paint = (t) => {
+					const n = now();
+					const time = t / SLOW;
+					[n.tReal, n.tOld].forEach((T, i) => {
+						const u = Math.min(1, time / T);
+						balls[i].setAttribute('transform', `translate(${f1(x1 + 7 + (x2 - x1 - 14) * u)} ${ys[i]})`);
+						tag[i].textContent = u >= 1 ? `${fmt(T * 1e9, 1)}\u00a0нс` : '';
+					});
+					who.style.display = t ? 'none' : '';
+				};
+				// ---- the graph
+				const r = RANGE[range];
+				const [L, R, T, B] = [34, W - 14, 104, H - 40];
+				const X = (u: number) => L + ((R - L) * u) / r.max;
+				const Y = (v: number) => B - ((B - T) * v) / YMAX;
+				let g = '';
+				for (let v = 1; v <= YMAX; v++) {
+					if (v !== 1) g += `M${L} ${f1(Y(v))}H${f1(R)}`;
+					mk(svg, 'text', { class: `t-small ${v === 1 ? 't-light' : ''}`, x: L - 6, y: f1(Y(v) + 4), 'text-anchor': 'end', style: v === 1 ? 'font-weight:700' : '' }).innerHTML = `${v === 1 ? '' : v}<tspan class="t-i">c</tspan>`;
+				}
+				for (let u = r.tick; u <= r.max; u += r.tick) {
+					g += `M${f1(X(u))} ${T}V${B}`;
+					mk(svg, 'text', { class: 't-small', x: f1(u === r.max ? R : X(u)), y: B + 17, 'text-anchor': u === r.max ? 'end' : 'middle' }, u === r.max ? `${u}\u00a0МВ` : fmtTrim(u, 1));
+				}
+				mk(svg, 'path', { class: 'rel-grid', d: g });
+				mk(svg, 'path', { class: 'rel-line', d: `M${L} ${T - 14}V${B}H${f1(R)}` });
+				mk(svg, 'text', { class: 't-small', x: L - 6, y: B + 15, 'text-anchor': 'end' }, '0');
+				mk(svg, 'text', { x: L + 7, y: T - 8 }).innerHTML = 'скорость <tspan class="t-i">υ</tspan>';
+				mk(svg, 'text', { x: f1((L + R) / 2 + 10), y: B + 33, 'text-anchor': 'middle' }).innerHTML = 'ускоряющее напряжение <tspan class="t-i">U</tspan>';
+				mk(svg, 'path', { class: 'elb-lim', d: `M${L} ${f1(Y(1))}H${f1(R)}` });
+				const curve = (f: (u: number) => number) => {
+					let d = `M${L} ${B}`;
+					for (let i = 1; i <= 200; i++) {
+						const u = r.max * (i / 200) ** 2;
+						const v = f(u);
+						if (v > YMAX) {
+							d += `L${f1(X((YMAX * YMAX * E0_ELECTRON) / 2))} ${T}`;
+							break;
+						}
+						d += `L${f1(X(u))} ${f1(Y(v))}`;
+					}
+					return d;
+				};
+				mk(svg, 'path', { class: 'rel-old', d: curve((u) => newtonSpeedOfEnergy(E0_ELECTRON, u)) });
+				mk(svg, 'path', { class: 'rel-true', d: curve((u) => speedOfEnergy(E0_ELECTRON, u)) });
+				const cur = mk(svg, 'path', { class: 'rel-cursor' });
+				const near = range === '2';
+				mk(svg, 'text', { class: 't-old t-halo', x: f1(near ? X(0.98) : X(2.6) + 8), y: f1(Y(near ? 2.12 : 2.6)), 'text-anchor': near ? 'end' : 'start' }, 'по Ньютону');
+				mk(svg, 'text', { class: 't-true t-halo', x: f1(R - 4), y: f1(Y(0.62)), 'text-anchor': 'end', style: 'font-weight:700' }, 'на самом деле');
+				for (const [u, v] of MEASURED) if (u <= r.max) mk(svg, 'circle', { class: 'elb-m', cx: f1(X(u)), cy: f1(Y(v)), r: 4.6 });
+				// the key stands over the axes, so its circle is not taken for a point
+				const key = mk(svg, 'text', { class: 't-small', x: f1(R), y: T - 8, 'text-anchor': 'end' }, 'опыт 1964\u00a0года');
+				mk(svg, 'circle', { class: 'elb-m', cx: f1(R - key.getComputedTextLength() - 11), cy: T - 12, r: 4.6 });
+				const po = mk(svg, 'circle', { class: 'elb-po', r: 5 });
+				const pt = mk(svg, 'circle', { class: 'elb-pt', r: 6.5 });
+				place = () => {
+					const n = now();
+					cur.setAttribute('d', `M${f1(X(n.U))} ${T}V${B}`);
+					pt.setAttribute('cx', f1(X(n.U)));
+					pt.setAttribute('cy', f1(Y(n.real)));
+					po.setAttribute('cx', f1(X(n.U)));
+					po.setAttribute('cy', f1(Y(n.old)));
+					po.style.display = n.old <= YMAX ? '' : 'none';
+				};
+				place();
+				paint(run?.now() ?? 0);
+			};
+			build();
+		}, 520);
+
+		run = player(fig, () => Math.max(now().tReal, now().tOld) * SLOW, (t) => paint(t));
+		const change = () => {
+			const n = now();
+			q('[data-o="U"]').textContent = `${fmtTrim(n.U, 2)}\u00a0МВ`;
+			q('[data-r="E"]').textContent = `${fmt(n.U, 2)}\u00a0МэВ`;
+			q('[data-r="vt"]').innerHTML = speedHtml(n.real, n.real > 0.985 ? 4 : 2);
+			q('[data-r="vo"]').innerHTML = speedHtml(n.old);
+			const ns = (s: number) => `${fmt(s * 1e9, 1)}\u00a0нс`;
+			q('[data-r="tt"]').textContent = ns(n.tReal);
+			q('[data-r="to"]').textContent = ns(n.tOld);
+			place();
+			run!.reset();
+		};
+		segment(q('[data-frame]'), (b) => {
+			range = b.dataset.v as keyof typeof RANGE;
+			const { min, max, step } = RANGE[range];
+			const U = +iv.value;
+			Object.assign(iv, { min: String(min), max: String(max), step: String(step) });
+			iv.value = String(U);
+			build();
+			change();
+		});
+		change();
+	}
+</script>

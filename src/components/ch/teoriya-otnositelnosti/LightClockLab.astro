@@ -1,0 +1,222 @@
+---
+/**
+ * «Относительность промежутков времени»: two equal light clocks, one rests in the chosen frame, the other moves along it.
+ *
+ * The mirrors are 1,5 м apart, so one tick (there and back) is 10 нс for the clock that rests. A run lasts 5 ticks of
+ * the resting clock, 50 нс = 10 с of the screen, 200 million times slower. In the drawing heights and lengths have one scale: the
+ * moving clock covers 10β distances of the mirrors, its light runs the slanted way at the same c, so its tick lasts
+ * 10/root нс (rel.ts, lightClock): 0,8c: 16,7 нс, 3 ticks in 50 нс, a way of 5,0 м instead of 3,0 м.
+ * Clock 1 always has the upper lane and clock 2 the lower one; both start side by side, at the left edge in the frame of clock 1
+ * and at the right edge in the frame of clock 2, where clock 1 moves to the left.
+ */
+import RelStyles from './RelStyles.astro';
+import RelControls from './RelControls.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel lcl fs2 fs2--wide not-content" style="--rel-h: 224px; --rel-hm: 196px; --rel-ar: 2.3; --fs2-pic: 2.1fr" data-rel-lcl>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Двое одинаковых световых часов: в каждых вспышка света бегает между двумя зеркалами. У неподвижных часов свет ходит вверх и вниз, у движущихся его путь — ломаная линия"></svg>
+		<div class="g7__side">
+			<RelControls frames={[['1', 'Система часов 1'], ['2', 'Система часов 2']]} />
+			<label class="g7__slider rel-full"><span>Скорость <i>υ</i></span><output data-o="v"></output><input type="range" min="0" max="0.9" step="0.1" value="0.8" data-in="v" /></label>
+			<ul class="g7__read rel-read rel-full" aria-live="off">
+				<li class="lcl-1"><span>Часы 1</span><b data-r="n1"></b></li>
+				<li class="lcl-2"><span>Часы 2</span><b data-r="n2"></b></li>
+			</ul>
+			<ul class="g7__read rel-full">
+				<li><span>Один такт движущихся часов длится</span><b><span data-r="tick"></span> вместо 10&nbsp;нс</b></li>
+				<li class="is-light"><span>Путь света за один такт движущихся часов</span><b><span data-r="way"></span> вместо 3,0&nbsp;м</b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Световые часы: вспышка бегает между двумя зеркалами, расстояние между ними 1,5&nbsp;м. Движение замедлено в 200 миллионов раз.</figcaption>
+</figure>
+
+<style is:global>
+	.lcl .lcl-1 {
+		box-shadow: inset 3px 0 0 var(--lcl-1);
+	}
+	.lcl .lcl-2 {
+		box-shadow: inset 3px 0 0 var(--lcl-2);
+	}
+	.lcl {
+		--lcl-1: var(--g7-violet);
+		--lcl-2: hsl(180, 55%, 55%);
+	}
+	:root[data-theme='light'] .lcl {
+		--lcl-2: hsl(185, 80%, 28%);
+	}
+	.lcl .lcl-case {
+		fill: color-mix(in srgb, var(--c) 16%, transparent);
+		stroke: var(--c);
+		stroke-width: 1.4;
+	}
+	.lcl .lcl-mir {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.lcl .rel-draw .lcl-name {
+		fill: var(--c);
+		font-weight: 700;
+	}
+	.lcl .lcl-trail {
+		fill: none;
+		stroke: var(--rel-light);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+		opacity: 0.75;
+	}
+	.lcl .lcl-tri {
+		fill: color-mix(in srgb, var(--rel-light) 20%, transparent);
+		stroke: none;
+	}
+	.lcl .lcl-leg {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+		stroke-dasharray: 3 3;
+	}
+	.lcl .g7__read li {
+		flex-wrap: wrap;
+	}
+	/* the two lines with a long text keep the room of two rows where they can wrap */
+	@container (max-width: 34rem) {
+		.lcl .g7__read:not(.rel-read) li {
+			min-height: calc(2lh + 0.6rem);
+			align-content: start;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .lcl .g7__read:not(.rel-read) li {
+			min-height: calc(2lh + 0.8rem);
+			align-content: start;
+		}
+	}
+</style>
+
+<script>
+	import { root as rt, lightClock } from './rel';
+	import { stage, mk, f1, slider, segment, fmt, fmtTrim, speedHtml, restMark, velocity, player, ticks, type Player } from './ui';
+
+	const GAP = 1.5; // м
+	const N = 5; // ticks of the resting clock in a run
+	const SCREEN = 10; // с of the screen for them
+	const NS = 1e9;
+
+	/** The height of the flash above the lower mirror, in parts of the gap, after u ticks. */
+	const height = (u: number) => {
+		const p = u - Math.floor(u);
+		return p < 0.5 ? 2 * p : 2 - 2 * p;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-lcl]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let rest = 0; // the clock that rests: 0 or 1
+		let paint = (_t: number) => {};
+		let run: Player | undefined;
+		const iv = slider(fig, 'v', () => change());
+
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const LAB = 21; // the name above the upper mirror
+			const FOOT = 15; // room for the hatch and the length of the run
+			const lane = H / 2;
+			const h = Math.min((W - 14) / 10.2, lane - LAB - FOOT - 8);
+			const half = 0.42 * h; // half the width of a mirror
+			const L = Math.max(half + 6, (W - 9 * h) / 2 - half * 0.2);
+			mk(svg, 'path', { class: 'rel-grid', d: `M0 ${f1(lane)}H${f1(W)}` });
+			const parts = [0, 1].map((i) => {
+				const g = mk(svg, 'g', { style: `--c: var(--lcl-${i + 1})` });
+				const y0 = i * lane + LAB + 5 + h; // the lower mirror
+				const tri = mk(g, 'path', { class: 'lcl-tri' });
+				const trail = mk(g, 'path', { class: 'lcl-trail' });
+				const legs = mk(g, 'path', { class: 'lcl-leg' });
+				const body = mk(g, 'g');
+				mk(body, 'rect', { class: 'lcl-case', x: -half, y: -h, width: 2 * half, height: h });
+				mk(body, 'path', { class: 'lcl-mir', d: `M${f1(-half)} ${f1(-h - 2.5)}H${f1(half)}M${f1(-half)} 2.5H${f1(half)}` });
+				const stand = mk(body, 'g');
+				restMark(stand, -half - 4, half + 8, 7);
+				const slant = mk(g, 'path', { class: 'rel-ray' });
+				const dot = mk(g, 'circle', { class: 'rel-lightf', r: 5 });
+				const name = mk(g, 'text', { class: 'lcl-name t-num', y: f1(y0 - h - 10) });
+				const v = velocity(g, 'end');
+				const labs = [0, 1, 2].map((k) => mk(g, 'text', { class: `t-small t-halo${k ? '' : ' t-light'}`, style: 'font-weight:700' }));
+				return { g, y0, tri, trail, legs, body, stand, slant, dot, name, v, labs };
+			});
+
+			paint = (t) => {
+				const b = +iv.value;
+				const dir = rest ? -1 : 1; // the moving clock runs right in the frame of clock 1, left in that of clock 2
+				const x0 = rest ? W - L : L;
+				const u = (t / SCREEN) * N; // ticks of the resting clock
+				const end = u >= N - 1e-9;
+				parts.forEach((p, i) => {
+					const own = i === rest;
+					const speed = own ? 0 : b;
+					const m = u * rt(speed); // its own ticks
+					// there and back is 2 gaps of light, so in u ticks a clock covers 2u·β gaps
+					const at = (k: number) => x0 + dir * ((2 * k) / rt(speed)) * speed * h;
+					const x = at(m);
+					const yOf = (k: number) => p.y0 - height(k) * h;
+					p.body.setAttribute('transform', `translate(${f1(x)} ${f1(p.y0)})`);
+					p.stand.style.display = speed ? 'none' : '';
+					let d = `M${f1(at(0))} ${f1(p.y0)}`;
+					for (let k = 0.5; k < m - 1e-9; k += 0.5) d += `L${f1(at(k))} ${f1(yOf(k))}`;
+					d += `L${f1(x)} ${f1(yOf(m))}`;
+					p.trail.setAttribute('d', d);
+					p.dot.setAttribute('cx', f1(x));
+					p.dot.setAttribute('cy', f1(yOf(m)));
+					const ns = m * 10;
+					const text = `Часы ${i + 1}: ${end ? fmtTrim(ns, 1) : fmt(Math.floor(ns + 1e-6), 0)}\u00a0нс`;
+					p.name.textContent = text;
+					const tw = p.name.getComputedTextLength();
+					p.name.setAttribute('x', f1(Math.min(W - tw - 6, Math.max(6, x - tw / 2))));
+					// υ⃗ ahead of the moving clock, on the side of the drawing that has room
+					const vx = dir > 0 ? Math.max(6, x - tw / 2) + tw : Math.min(W - tw - 6, x - tw / 2);
+					const room = dir > 0 ? W - vx : vx;
+					const len = 18 + 26 * b;
+					p.v(vx + dir * 8, p.y0 - h - 14, speed && room > len + 32 ? dir * len : 0);
+					// the first half tick, measured, at the end of the run
+					const bx = Math.abs(at(0.5) - at(0));
+					const show = end && speed > 0 && bx >= 26;
+					const [ax, cx] = [at(0), at(0.5)];
+					p.tri.setAttribute('d', show ? `M${f1(ax)} ${f1(p.y0)}L${f1(cx)} ${f1(p.y0 - h)}V${f1(p.y0)}Z` : '');
+					p.legs.setAttribute('d', show ? `M${f1(cx)} ${f1(p.y0 - h)}V${f1(p.y0)}H${f1(ax)}` : '');
+					p.slant.setAttribute('d', show ? `M${f1(ax)} ${f1(p.y0)}L${f1(cx)} ${f1(p.y0 - h)}` : '');
+					const one = lightClock(GAP, speed);
+					const put = (k: number, s: string, X: number, Y: number, anchor: string) => {
+						p.labs[k].textContent = show ? s : '';
+						p.labs[k].setAttribute('x', f1(X));
+						p.labs[k].setAttribute('y', f1(Y));
+						p.labs[k].setAttribute('text-anchor', anchor);
+					};
+					const m1 = (v: number) => `${fmt(v, 1)}\u00a0м`;
+					put(0, m1(one.way / 2), ax + dir * (0.36 * bx - 5), p.y0 - 0.6 * h, dir > 0 ? 'end' : 'start');
+					put(1, m1(GAP), cx + dir * 5, p.y0 - 0.22 * h, dir > 0 ? 'start' : 'end');
+					put(2, m1(one.run / 2), (ax + cx) / 2, p.y0 + 16, 'middle');
+					q(`[data-r="n${i + 1}"]`).textContent = `${end ? fmtTrim(ns, 1) : fmt(Math.floor(ns + 1e-6), 0)}\u00a0нс, ${ticks(end ? m : Math.floor(m + 1e-6))}`;
+				});
+			};
+			paint(run?.now() ?? 0);
+		}, 640);
+
+		run = player(fig, () => SCREEN, (t) => paint(t));
+		const change = () => {
+			const b = +iv.value;
+			const one = lightClock(GAP, b);
+			q('[data-o="v"]').innerHTML = speedHtml(b, 1);
+			q('[data-r="tick"]').textContent = b ? `${fmt(one.tick * NS, 1)}\u00a0нс` : '10\u00a0нс';
+			q('[data-r="way"]').textContent = `${fmt(one.way, 1)}\u00a0м`;
+			run!.reset();
+		};
+		segment(q('[data-frame]'), (b) => {
+			rest = +b.dataset.v! - 1;
+			change();
+		});
+		change();
+	}
+</script>

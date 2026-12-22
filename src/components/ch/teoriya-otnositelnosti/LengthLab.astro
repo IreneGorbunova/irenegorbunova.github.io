@@ -1,0 +1,211 @@
+---
+/**
+ * «Относительность расстояний»: a rocket with the proper length 100 м flies along a ruler 0–400 м.
+ *
+ * In the ruler's frame the rocket is l = 100·root м long (rel.ts); when its tail is over the mark 150 м, the nose and the
+ * tail drop two flags at the same moment of this frame: 150 м and 150 + l. In the rocket's frame the rocket rests, 100 м long,
+ * and the ruler is root times shorter and runs to the left; its piece of 100 м between the marks 150 and 250 is marked.
+ * One scale for all lengths, the height of the rocket is not to scale and never changes. A run lasts 5 с at every speed.
+ */
+import More from '@components/More.astro';
+import RelStyles from './RelStyles.astro';
+import RelControls from './RelControls.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel lnl fs2 fs2--wide not-content" style="--rel-h: 218px; --rel-hm: 218px; --rel-ar: 1.75; --fs2-pic: 1.9fr" data-rel-lnl>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Ракета летит вдоль длинной линейки с отметками в метрах. Вверху для сравнения контур той же ракеты, когда она стоит: 100 метров"></svg>
+		<div class="g7__side">
+			<RelControls frames={[['ruler', 'Система линейки'], ['ship', 'Система ракеты']]} />
+			<label class="g7__slider rel-full"><span>Скорость <i>υ</i></span><output data-o="v"></output><input type="range" min="0" max="10" step="1" value="8" data-in="v" aria-label="Скорость" /></label>
+			<ul class="g7__read rel-read rel-full lnl-read" aria-live="polite">
+				<li><span data-n="a"></span><b data-r="a"></b></li>
+				<li><span data-n="b"></span><b data-r="b"></b></li>
+				<li class="is-mov"><span data-n="c"></span><b data-r="c"></b></li>
+				<li class="is-own"><span>Собственная длина <i>l</i>₀</span><b>100&nbsp;м</b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Ракета летит вдоль линейки. Нос и хвост отмечают одновременно в той системе, где <More term="измеряют длину">Это измерение, а не фотография. На снимок попал бы свет, который вышел от разных частей ракеты в разное время, и картина была бы сложнее.</More>. Движение замедлено.</figcaption>
+</figure>
+
+<style is:global>
+	/* two columns at most: the longer names of the rocket's frame stay on one row */
+	.lnl .lnl-read {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	}
+	.lnl .lnl-ruler {
+		fill: color-mix(in oklab, var(--g7-wood) 45%, var(--g7-paper));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.lnl .lnl-tick {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1;
+	}
+	.lnl .lnl-ghost {
+		fill: color-mix(in srgb, var(--rel-own) 14%, transparent);
+		stroke: var(--rel-own);
+		stroke-width: 1.3;
+		stroke-dasharray: 4 3;
+	}
+	.lnl .lnl-flag {
+		fill: var(--rel-mov);
+		stroke: var(--rel-mov);
+		stroke-width: 1.6;
+	}
+	.lnl .lnl-flash {
+		fill: var(--rel-mov);
+	}
+</style>
+
+<script>
+	import { root as rt } from './rel';
+	import { stage, mk, f1, slider, segment, fmt, speedHtml, restMark, velocity, player, type Player } from './ui';
+
+	const STOPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95];
+	const L0 = 100; // м
+	const FLAG = 150; // м, the mark over which the tail is when the flags fall
+	const RUN = 5; // с of the screen
+	const m = (v: number, d = 0) => `${fmt(v, d)}\u00a0м`;
+
+	/** A rocket flying to the right, its tail at x = 0, `len` long, y from −14 to 14: only the length changes with the speed. */
+	const hull = (len: number) => {
+		const k = len / 100;
+		const p = (x: number, y: number) => `${f1(x * k)} ${y}`;
+		return {
+			body: `M${p(6, -10)}H${f1(66 * k)}Q${p(90, -9)} ${p(100, 0)}Q${p(90, 9)} ${p(66, 10)}H${f1(6 * k)}Z`,
+			fins: `M${p(26, -9)}L${p(4, -18)}H0L${p(5, -9)}ZM${p(26, 9)}L${p(4, 18)}H0L${p(5, 9)}Z`,
+			ports: [34, 50, 66].map((x) => [x * k, 3.6 * k] as const),
+		};
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-lnl]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		let frame: 'ruler' | 'ship' = 'ruler';
+		let paint = (_t: number) => {};
+		let run: Player | undefined;
+		const iv = slider(fig, 'v', () => change());
+		const beta = () => STOPS[+iv.value];
+
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const s = (W - 28) / 400;
+			const X0 = 14;
+			const yr = H - 48; // the ruler's upper edge
+			const yc = yr - 52; // the rocket's axis
+			const title = mk(svg, 'text', { class: 't-title', x: 10, y: 20 });
+			// the same rocket at rest, for comparison
+			const ghost = mk(svg, 'g', { transform: `translate(${f1(W - 12 - L0 * s)} 36)` });
+			const g0 = hull(L0 * s);
+			mk(ghost, 'path', { class: 'lnl-ghost', d: g0.fins + g0.body });
+			mk(ghost, 'path', { class: 'rel-ownl', d: `M0 24V32M${f1(L0 * s)} 24V32M0 28H${f1(L0 * s)}` });
+			mk(ghost, 'text', { class: 't-own t-halo', x: f1((L0 * s) / 2), y: 45, 'text-anchor': 'middle', style: 'font-weight:700' }, '100\u00a0м');
+			mk(ghost, 'text', { class: 't-small', x: -8, y: 4, 'text-anchor': 'end' }, 'стоит:');
+			const ruler = mk(svg, 'g');
+			const restR = mk(svg, 'g');
+			restMark(restR, 14, W - 14, yr + 31);
+			const vR = velocity(svg, 'end');
+			const flags = mk(svg, 'g');
+			const ship = mk(svg, 'g');
+			const fins = mk(ship, 'path', { class: 'rel-fin' });
+			const body = mk(ship, 'path', { class: 'rel-hull' });
+			const ports = [0, 1, 2].map(() => mk(ship, 'ellipse', { class: 'rel-port', ry: 3.6 }));
+			const restS = mk(svg, 'g');
+			const vS = velocity(svg, 'end');
+
+			const drawRuler = (k: number) => {
+				ruler.replaceChildren();
+				mk(ruler, 'rect', { class: 'lnl-ruler', x: -3, y: yr, width: f1(400 * s * k + 6), height: 27, rx: 2 });
+				let d = '';
+				const fine = 10 * s * k > 2.6 ? 10 : 50;
+				for (let x = 0; x <= 400; x += fine) d += `M${f1(x * s * k)} ${yr}v${x % 100 ? (x % 50 ? 5 : 7) : 10}`;
+				mk(ruler, 'path', { class: 'lnl-tick', d });
+				const every = 50 * s * k > 32 ? 50 : 100 * s * k > 26 ? 100 : 200;
+				for (let x = 0; x <= 400; x += every) mk(ruler, 'text', { class: 't-small', x: f1(x * s * k), y: yr + 22, 'text-anchor': x === 0 ? 'start' : x === 400 ? 'end' : 'middle' }, String(x));
+			};
+			const bracket = (p: Element, x1: number, x2: number, y: number, text: string, cls = 'mov') => {
+				mk(p, 'path', { class: `rel-${cls}l`, d: `M${f1(x1)} ${y - 4}V${y + 4}M${f1(x2)} ${y - 4}V${y + 4}M${f1(x1)} ${y}H${f1(x2)}` });
+				mk(p, 'text', { class: `t-${cls} t-halo`, x: f1((x1 + x2) / 2), y: y - 7, 'text-anchor': 'middle', style: 'font-weight:700;font-size:14px' }, text);
+			};
+			let key = '';
+			paint = (t) => {
+				const b = beta();
+				const k = rt(b);
+				const u = t / RUN;
+				const own = frame === 'ship';
+				const l = own ? L0 : L0 * k;
+				title.textContent = own ? 'Система ракеты' : 'Система линейки';
+				ghost.style.display = own ? 'none' : '';
+				restR.style.display = own && b ? 'none' : '';
+				if (key !== `${k} ${own}`) {
+					key = `${k} ${own}`;
+					const g = hull(l * s);
+					fins.setAttribute('d', g.fins);
+					body.setAttribute('d', g.body);
+					ports.forEach((e, i) => {
+						e.setAttribute('cx', f1(g.ports[i][0]));
+						e.setAttribute('rx', f1(g.ports[i][1]));
+					});
+					drawRuler(own ? k : 1);
+					restS.replaceChildren();
+				}
+				if (own) {
+					// the rocket stands in the middle, the ruler comes from the right and stops with its piece 150–250 м under it
+					const xt = W / 2 - (L0 * s) / 2;
+					ship.setAttribute('transform', `translate(${f1(xt)} ${yc - 14})`);
+					if (!restS.childNodes.length) restMark(restS, xt + 8, xt + L0 * s, yc + 6);
+					const shift = b ? 150 * (1 - u) : 0;
+					const x200 = W / 2 + shift * s; // the middle of the marked piece
+					ruler.setAttribute('transform', `translate(${f1(x200 - 200 * s * k)} 0)`);
+					flags.replaceChildren();
+					bracket(flags, x200 - 50 * s * k, x200 + 50 * s * k, yr - 9, m(L0 * k));
+					bracket(flags, xt, xt + L0 * s, yc - 40, m(L0), 'own');
+					vS(0, 0, 0);
+					vR(W / 2 - 20, yr + 38, b ? -(26 + 50 * b) : 0);
+				} else {
+					// the tail goes from the mark 10 м to 390 − l, without a jump in speed; the flags fall over 150 м
+					const tail = b ? 10 + (380 - l) * u : FLAG;
+					const down = t > 0 && tail >= FLAG;
+					ship.setAttribute('transform', `translate(${f1(X0 + tail * s)} ${yc})`);
+					const nose = X0 + (tail + l) * s;
+					vS(nose + 5, yc, b && nose + 47 + 34 * b < W ? 22 + 34 * b : 0);
+					vR(0, 0, 0);
+					ruler.setAttribute('transform', `translate(${X0} 0)`);
+					flags.replaceChildren();
+					if (down) {
+						const [x1, x2] = [X0 + FLAG * s, X0 + (FLAG + l) * s];
+						const since = b ? ((tail - FLAG) / (380 - l)) * RUN : t;
+						if (since < 0.5) for (const x of [x1, x2]) mk(flags, 'circle', { class: 'lnl-flash', cx: f1(x), cy: yr - 8, r: f1(4 + 26 * since), opacity: (0.6 * (1 - since / 0.5)).toFixed(2) });
+						for (const [x, dir] of [[x1, -1], [x2, 1]] as const) mk(flags, 'path', { class: 'lnl-flag', d: `M${f1(x)} ${yr}V${yr - 24}l${dir * 11} 4.5l${-dir * 11} 4.5Z` });
+						mk(flags, 'text', { class: 't-mov t-halo', x: f1(x1 - 14), y: yr - 12, 'text-anchor': 'end' }, m(FLAG));
+						mk(flags, 'text', { class: 't-mov t-halo', x: f1(x2 + 14), y: yr - 12 }, m(FLAG + l, l % 1 && !Number.isInteger(+l.toFixed(6)) ? 1 : 0));
+						mk(flags, 'path', { class: 'rel-movl', d: `M${f1(x1)} ${yr - 5}H${f1(x2)}` });
+					}
+				}
+				const one = (v: number) => m(v, Number.isInteger(+v.toFixed(6)) ? 0 : 1);
+				const seen = own || (t > 0 && (b ? 10 + (380 - l) * u : FLAG) >= FLAG);
+				const row = own ? [['Ракета', m(L0)], ['Отметки на линейке', '150 и 250\u00a0м'], ['Отрезок линейки в 100\u00a0м', one(L0 * k)]] : [['Хвост', seen ? m(FLAG) : '—'], ['Нос', seen ? one(FLAG + l) : '—'], ['Длина ракеты', seen ? one(l) : '—']];
+				(['a', 'b', 'c'] as const).forEach((n, i) => {
+					q(`[data-n="${n}"]`).textContent = row[i][0];
+					q(`[data-r="${n}"]`).textContent = row[i][1];
+				});
+			};
+			paint(run?.now() ?? 0);
+		}, 560);
+
+		run = player(fig, () => RUN, (t) => paint(t));
+		const change = () => {
+			q('[data-o="v"]').innerHTML = speedHtml(beta(), beta() === 0.95 ? 2 : 1);
+			run!.reset();
+		};
+		segment(q('[data-frame]'), (b) => {
+			frame = b.dataset.v as typeof frame;
+			change();
+		});
+		change();
+	}
+</script>

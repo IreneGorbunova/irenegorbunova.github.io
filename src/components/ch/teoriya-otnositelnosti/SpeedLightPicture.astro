@@ -1,0 +1,206 @@
+---
+/**
+ * Two pictures of one layout, one beside each postulate of Einstein.
+ *   kind="ball": a trolley with a tennis-ball machine on a road, seen from above, real time. The trolley runs at 10 м/с, the
+ *     ball leaves at 15 м/с relative to it: after 1 с they are at 10 and 25 м. The arrows are the ways of that second, so their
+ *     lengths are the speeds.
+ *   kind="light": a ship at 0,5c switches its headlamp on at t = 0, once in the Earth's frame, once in the ship's. In both the
+ *     front of the light is ct from the place of the lamp. One scale, a mark is a light second; the flight lasts 4 с, real time.
+ *     Gray and dashed: where the front would be by Newton, at 1,5c. The ship and the Earth are enlarged.
+ */
+import RelStyles from './RelStyles.astro';
+interface Props {
+	kind: 'ball' | 'light';
+}
+const { kind } = Astro.props;
+---
+
+<RelStyles />
+<figure class="g7 g7--pic rel slp not-content" style={kind === 'ball' ? '--rel-h: 176px; --rel-hm: 176px' : '--rel-h: 228px; --rel-hm: 228px'} data-rel-slp={kind}>
+	<svg class="g7__svg rel-draw" role="img" aria-label={kind === 'ball' ? 'Вид сверху: тележка едет по дороге со скоростью 10 метров в секунду и выстреливает мяч вперёд. За секунду тележка проехала 10 метров, мяч пролетел 25' : 'Две полосы: система Земли и система корабля. Свет фары в обеих уходит от места вспышки на одинаковое расстояние'}></svg>
+	{
+		kind === 'ball' ? (
+			<figcaption class="g7__caption">Мяч, вид сверху. Относительно тележки его скорость 15&nbsp;м/с, относительно дороги&nbsp;— 25&nbsp;м/с.</figcaption>
+		) : (
+			<figcaption class="g7__caption">Корабль летит со скоростью 0,5<i>c</i> и включает фару. Скорость света равна <i>c</i> и в системе Земли, и в системе корабля. Время <i>t</i>&nbsp;— по часам каждой системы. Корабль и Земля сильно увеличены.</figcaption>
+		)
+	}
+</figure>
+
+<style is:global>
+	.slp .slp-road {
+		fill: color-mix(in oklab, var(--sl-color-gray-4) 55%, var(--g7-paper));
+	}
+	.slp .slp-edge {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+	}
+	.slp .slp-dash {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.5;
+		stroke-dasharray: 12 10;
+		opacity: 0.6;
+	}
+	.slp .slp-cart {
+		fill: var(--g7-wood);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.1;
+	}
+	.slp .slp-ball {
+		fill: hsl(68, 85%, 55%);
+		stroke: hsl(70, 60%, 25%);
+		stroke-width: 1;
+	}
+	.slp .slp-sum {
+		stroke: var(--rel-v);
+	}
+</style>
+
+<script>
+	import { stage, mk, f1, cycle, restMark, setArrow, clamp } from './ui';
+
+	/** An arrow from x1 to x2 at the height y, its label over the middle. */
+	const span = (p: Element, y: number, label: string, cls = 'rel') => {
+		const sh = mk(p, 'path', { class: `${cls}-vs` });
+		const hd = mk(p, 'path', { class: `${cls}-vh` });
+		const t = mk(p, 'text', { class: 't-v t-halo', y: y - 6, 'text-anchor': 'middle', style: 'font-weight:700' }, label);
+		return (x1: number, x2: number, show: boolean) => {
+			setArrow(sh, hd, x1, y, x2, y, 9, 4.5);
+			t.setAttribute('x', f1((x1 + x2) / 2));
+			t.style.display = show ? '' : 'none';
+		};
+	};
+	/** A ship with its nose at x = 0, flying right, 34 px long, and the Earth. */
+	const ship = (p: Element) => {
+		const g = mk(p, 'g');
+		mk(g, 'path', { class: 'rel-fin', d: 'M-28 -5L-36 -11H-30L-20 -6ZM-28 5L-36 11H-30L-20 6Z' });
+		mk(g, 'path', { class: 'rel-hull', d: 'M-31 -6H-14Q-4 -5 0 0Q-4 5 -14 6H-31Z' });
+		mk(g, 'circle', { class: 'rel-port', cx: -13, cy: 0, r: 2.4 });
+		return g;
+	};
+	const earth = (p: Element, r: number) => {
+		const g = mk(p, 'g');
+		mk(g, 'circle', { class: 'rel-earth', r });
+		mk(g, 'path', { class: 'rel-land', d: `M${f1(-0.5 * r)} ${f1(-0.6 * r)}q${f1(0.5 * r)} ${f1(-0.2 * r)} ${f1(0.5 * r)} ${f1(0.3 * r)}t${f1(-0.3 * r)} ${f1(0.4 * r)}t${f1(-0.4 * r)} ${f1(-0.3 * r)}ZM${f1(0.2 * r)} ${f1(0.1 * r)}q${f1(0.5 * r)} 0 ${f1(0.4 * r)} ${f1(0.4 * r)}t${f1(-0.4 * r)} ${f1(0.1 * r)}Z` });
+		return g;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-slp]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.rel-draw')!;
+		let paint = (_t: number) => {};
+		const ball = fig.dataset.relSlp === 'ball';
+		if (ball) {
+			const [V1, V2] = [10, 15]; // м/с: the trolley, the ball relative to it
+			stage(svg, (W, H) => {
+				svg.replaceChildren();
+				const x0 = 46; // the mark 0 м, where the ball leaves the machine
+				const s = (W - x0 - 22) / 30;
+				const X = (m: number) => x0 + m * s;
+				mk(svg, 'rect', { class: 'slp-road', y: 8, width: W, height: 74 });
+				mk(svg, 'path', { class: 'slp-edge', d: `M0 8H${f1(W)}M0 82H${f1(W)}` });
+				mk(svg, 'path', { class: 'slp-dash', d: `M0 20H${f1(W)}` });
+				let d = '';
+				for (let m = 0; m <= 30; m += 10) {
+					d += `M${f1(X(m))} 82v8`;
+					mk(svg, 'text', { class: 't-small', x: f1(X(m)), y: 103, 'text-anchor': m === 30 ? 'end' : 'middle', dx: m === 30 ? 14 : 0 }, m === 30 ? '30\u00a0м' : String(m));
+				}
+				mk(svg, 'path', { class: 'slp-edge', d });
+				const y = 51;
+				const clock = mk(svg, 'text', { class: 't-title t-num', x: f1(W - 8), y: 131, 'text-anchor': 'end' });
+				const cart = mk(svg, 'g');
+				for (const dy of [-17, 13]) mk(cart, 'rect', { class: 'rel-fin', x: -36, y: dy, width: 9, height: 4 }), mk(cart, 'rect', { class: 'rel-fin', x: -15, y: dy, width: 9, height: 4 });
+				mk(cart, 'rect', { class: 'slp-cart', x: -40, y: -13, width: 38, height: 26, rx: 3 });
+				mk(cart, 'rect', { class: 'rel-metal', x: -30, y: -8, width: 17, height: 16, rx: 3 });
+				mk(cart, 'rect', { class: 'rel-metal', x: -14, y: -4.5, width: 13, height: 9 });
+				const b = mk(svg, 'circle', { class: 'slp-ball', cy: y, r: 5 });
+				const a1 = span(svg, 126, `${V1}\u00a0м/с`);
+				const a2 = span(svg, 126, `${V2}\u00a0м/с`);
+				const a3 = span(svg, 158, `${V1 + V2}\u00a0м/с`);
+				const guide = mk(svg, 'path', { class: 'rel-thin', 'stroke-dasharray': '3 3' });
+				paint = (now) => {
+					const t = clamp(now - 0.8); // с of the flight
+					clock.textContent = `t = ${t.toFixed(1).replace('.', ',')}\u00a0с`;
+					const [c, m] = [V1 * t, (V1 + V2) * t];
+					cart.setAttribute('transform', `translate(${f1(X(c))} ${y})`);
+					b.setAttribute('cx', f1(X(m) + 6));
+					const on = t > 0.55;
+					a1(X(0), X(c), on);
+					a2(X(c), X(m), on);
+					a3(X(0), X(m), on);
+					guide.setAttribute('d', t ? `M${f1(X(c))} 106V130M${f1(X(m))} 106V162` : '');
+				};
+				paint(0);
+			});
+			cycle(fig, 5, (t) => paint(t));
+			continue;
+		}
+		const B = 0.5;
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			// −2,35 … 4,3 light seconds across
+			const s = W / 6.7;
+			const X = (ls: number) => (ls + 2.4) * s;
+			const lane = (H - 24) / 2;
+			const clock = mk(svg, 'text', { class: 't-title t-num', x: f1(W - 8), y: 18, 'text-anchor': 'end' });
+			mk(svg, 'path', { class: 'rel-grid', d: `M0 ${f1(lane)}H${f1(W)}` });
+			const same = mk(svg, 'path', { class: 'rel-thin', 'stroke-dasharray': '3 4' });
+			mk(svg, 'path', { class: 'rel-thin', 'stroke-dasharray': '3 4', d: `M${f1(X(0))} 26V${H - 20}` });
+			const lanes = [0, 1].map((i) => {
+				const g = mk(svg, 'g');
+				const y = i * lane + 56;
+				mk(g, 'text', { class: 't-title', x: 8, y: i * lane + 18 }, i ? 'Система корабля' : 'Система Земли');
+				const beam = mk(g, 'path', { class: 'rel-glow', style: 'opacity:0.28' });
+				const front = mk(g, 'path', { class: 'rel-ray', style: 'stroke-width:3.4' });
+				const c = mk(g, 'text', { class: 't-light t-halo', y: y + 36, 'text-anchor': 'middle', style: 'font-weight:700;font-size:14px' });
+				mk(c, 'tspan', { class: 't-i' }, 'c');
+				const e = earth(g, 13);
+				const sh = ship(g);
+				const rest = mk(g, 'g');
+				if (i) restMark(rest, X(0) - 36, X(0) + 2, y + 15);
+				else restMark(rest, X(0) - 16, X(0) + 18, y + 18);
+				const sh1 = mk(g, 'path', { class: 'rel-vs' });
+				const sh2 = mk(g, 'path', { class: 'rel-vh' });
+				const v = mk(g, 'text', { class: 't-v t-halo', 'text-anchor': 'middle', y: y + 32, style: 'font-weight:700' });
+				v.innerHTML = '0,5<tspan class="t-i">c</tspan>';
+				return { y, beam, front, c, e, sh, sh1, sh2, v };
+			});
+			const old = mk(svg, 'path', { class: 'rel-old' });
+			const oldT = mk(svg, 'text', { class: 't-small t-old t-halo', 'text-anchor': 'middle', y: lanes[0].y - 25 });
+			oldT.innerHTML = 'по Ньютону 1,5<tspan class="t-i">c</tspan>';
+			let d = '';
+			for (let k = -2; k <= 4; k++) d += `M${f1(X(k))} ${H - 20}v5`;
+			mk(svg, 'path', { class: 'rel-line', d: `M0 ${H - 20}H${f1(W)}${d}` });
+			for (let k = 0; k <= 4; k++) mk(svg, 'text', { class: 't-small', x: f1(k === 4 ? X(4) + 6 : X(k)), y: H - 4, 'text-anchor': k === 4 ? 'end' : 'middle' }, k === 4 ? '4\u00a0св.\u00a0с' : String(k));
+			const arc = (x: number, y: number) => `M${f1(x - 4)} ${y - 17}Q${f1(x + 4)} ${y} ${f1(x - 4)} ${y + 17}`;
+			paint = (now) => {
+				const t = Math.min(4, Math.max(0, now - 0.6)); // с
+				clock.textContent = `t = ${t.toFixed(1).replace('.', ',')}\u00a0с`;
+				lanes.forEach((l, i) => {
+					const xs = X(i ? 0 : B * t);
+					const xe = X(i ? -B * t : 0);
+					l.sh.setAttribute('transform', `translate(${f1(xs)} ${l.y})`);
+					l.e.setAttribute('transform', `translate(${f1(xe)} ${l.y})`);
+					const xl = X(t);
+					l.beam.setAttribute('d', t ? `M${f1(xs)} ${l.y - 2}L${f1(xl - 2)} ${l.y - 15}V${l.y + 15}L${f1(xs)} ${l.y + 2}Z` : '');
+					l.front.setAttribute('d', t ? arc(xl, l.y) : '');
+					l.c.setAttribute('x', f1(xl - 2));
+					l.c.style.display = t > 1 ? '' : 'none';
+					// υ⃗ of the body that moves, under it
+					const at = i ? xe : xs - 16;
+					setArrow(l.sh1, l.sh2, at - (i ? -12 : 12), l.y + 32, at + (i ? -16 : 16), l.y + 32, 8, 4);
+					l.v.setAttribute('x', f1(at + (i ? 32 : -32)));
+					l.v.setAttribute('y', String(l.y + 36));
+				});
+				const xo = X(1.5 * t);
+				old.setAttribute('d', t && xo < W ? arc(xo, lanes[0].y) : '');
+				oldT.setAttribute('x', f1(Math.min(xo, W - 56)));
+				oldT.style.display = t > 0.9 && xo < W + 10 ? '' : 'none';
+				same.setAttribute('d', t ? `M${f1(X(t))} 26V${H - 20}` : '');
+			};
+			paint(0.6);
+		});
+		cycle(fig, 7, (t) => paint(t));
+	}
+</script>

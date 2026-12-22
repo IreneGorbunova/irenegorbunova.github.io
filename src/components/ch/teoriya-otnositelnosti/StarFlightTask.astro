@@ -1,0 +1,244 @@
+---
+/**
+ * The interactive task of «Относительность расстояний»: the pupil finds the speed at which a flight to a star takes the given
+ * time by the ship's clock. τ = l₀/υ on the Earth, τ₀ = τ·root on the ship, l₀·root is the way in the ship's frame (rel.ts, flight);
+ * the solution turns this round: υ = l₀/√(τ₀² + l₀²/c²), in years and light years.
+ * Right within 3 %. Cases: α Центавра 4,4 св. года, 3,3 года: 0,80c; Сириус 8,6, 11,5: 0,60c (0,59–0,61); Вега 25, 7,3: 0,96c;
+ * Альтаир 16,7, 7,1: 0,92c. A flight lasts 4 с of the screen; the ship and the stars are not to scale.
+ */
+import RelStyles from './RelStyles.astro';
+---
+
+<RelStyles />
+<figure class="g7 g7--stack rel sft fs2 fs2--wide not-content" style="--rel-h: 158px; --rel-hm: 158px; --rel-ar: 2.4; --fs2-pic: 1.7fr" data-rel-sft>
+	<div class="g7__grid">
+		<svg class="g7__svg rel-draw" role="img" aria-label="Корабль летит от Земли к звезде, над ним двое часов: часы Земли и часы корабля"></svg>
+		<div class="g7__side">
+			<p class="sft-q rel-full"><b data-no></b> <span data-ask></span></p>
+			<label class="g7__slider rel-full"><span>Скорость корабля <i>υ</i></span><output data-o="v"></output><input type="range" min="0.1" max="0.99" step="0.01" value="0.5" data-in="v" /></label>
+			<div class="g7__row rel-full">
+				<button type="button" class="g7__btn g7__btn--go" data-go>Полетели</button>
+				<button type="button" class="g7__btn" data-next>Другая звезда</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+			<p class="g7__msg rel-full" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Корабль и звёзды показаны не в масштабе. Разгон и торможение не учитываются.</figcaption>
+</figure>
+
+<style is:global>
+	.sft .sft-q {
+		margin: 0;
+		min-height: calc(3lh + 0.4rem);
+		color: var(--sl-color-gray-1);
+		font-size: var(--sl-text-sm);
+	}
+	.sft [data-show].is-off {
+		visibility: hidden;
+	}
+	.sft .g7__msg {
+		min-height: calc(2lh + 1.2rem);
+	}
+	.sft .g7__msg.is-wrong {
+		background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6));
+	}
+	@container (max-width: 34rem) {
+		.sft .sft-q {
+			min-height: calc(5lh + 0.4rem);
+		}
+		.sft .g7__msg {
+			min-height: calc(4lh + 1.2rem);
+		}
+	}
+	@container (max-width: 19.5rem) {
+		.sft .sft-q {
+			min-height: calc(6lh + 0.4rem);
+		}
+		.sft .g7__msg {
+			min-height: calc(5lh + 1.2rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .sft .sft-q {
+			min-height: calc(6lh + 0.4rem);
+		}
+		.igf-view__holder .sft .g7__msg {
+			min-height: calc(5lh + 1.2rem);
+		}
+	}
+	.sft .rel-draw .sft-digit {
+		font-size: 20px;
+		font-weight: 700;
+	}
+	.sft .sft-sky {
+		fill: hsl(230, 45%, 9%);
+	}
+	.sft .sft-dot {
+		fill: hsl(220, 30%, 80%);
+		opacity: 0.55;
+	}
+	.sft .sft-way {
+		stroke: hsl(215, 20%, 62%);
+		stroke-width: 1.2;
+		fill: none;
+	}
+	.sft .rel-draw .sft-t {
+		fill: hsl(215, 25%, 82%);
+	}
+	/* the sky is dark in both themes, so the ship is light in both */
+	.sft .rel-hull {
+		fill: hsl(215, 14%, 78%);
+		stroke: hsl(0, 0%, 100%);
+	}
+	.sft .rel-fin {
+		fill: hsl(215, 20%, 48%);
+		stroke: hsl(0, 0%, 100%);
+	}
+	.sft .sft-panel {
+		fill: hsl(230, 35%, 16%);
+		stroke-width: 1.4;
+	}
+	.sft .rel-draw .sft-own {
+		fill: hsl(150, 60%, 64%);
+	}
+	.sft .rel-draw .sft-mov {
+		fill: hsl(205, 90%, 70%);
+	}
+</style>
+
+<script>
+	import { flight } from './rel';
+	import { stage, mk, f1, slider, loop, fmt, fmtTrim, speedHtml } from './ui';
+
+	const CASES = [
+		{ star: 'α Центавра', ly: 4.4, want: 3.3, right: 0.8, color: 'hsl(48, 95%, 70%)', step: 1 },
+		{ star: 'Сириус', ly: 8.6, want: 11.5, right: 0.6, color: 'hsl(212, 90%, 85%)', step: 2 },
+		{ star: 'Вега', ly: 25, want: 7.3, right: 0.96, color: 'hsl(212, 85%, 82%)', step: 5 },
+		{ star: 'Альтаир', ly: 16.7, want: 7.1, right: 0.92, color: 'hsl(210, 30%, 97%)', step: 5 },
+	];
+	const FLY = 4; // с of the screen
+	const lyOf = (v: number) => `${fmtTrim(v, 1)}\u00a0св.\u00a0${Number.isInteger(v) ? 'лет' : 'года'}`;
+	const years = (v: number) => `${fmt(v, 1)}\u00a0года`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-rel-sft]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.rel-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		const go = q<HTMLButtonElement>('[data-go]');
+		const show = q<HTMLButtonElement>('[data-show]');
+		let k = 0;
+		let u = 0; // the share of the flight done
+		let flying = false;
+		let misses = 0;
+		let build = () => {};
+		let paint = () => {};
+		const iv = slider(fig, 'v', () => {
+			// another speed is another flight
+			flying = false;
+			u = 0;
+			q('[data-o="v"]').innerHTML = speedHtml(+iv.value);
+			say('Нажмите «Полетели».');
+			paint();
+		});
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg rel-full ${cls}`;
+			msg.innerHTML = html;
+		};
+
+		stage(svg, (W, H) => {
+			build = () => {
+				const c = CASES[k];
+				svg.replaceChildren();
+				mk(svg, 'rect', { class: 'sft-sky', width: W, height: H });
+				for (let i = 0; i < 34; i++) mk(svg, 'circle', { class: 'sft-dot', cx: f1((i * 97.3) % W), cy: f1((i * 53.7) % H), r: i % 5 ? 0.7 : 1.2 });
+				const x0 = 34;
+				const x1 = W - 40;
+				const y = H - 50;
+				const X = (ly: number) => x0 + ((x1 - x0) * ly) / c.ly;
+				let d = `M${x0} ${y}H${f1(x1)}`;
+				for (let v = 0; v < c.ly - 0.05 * c.step; v += c.step) {
+					d += `M${f1(X(v))} ${y + 16}v6`;
+					if (v) mk(svg, 'text', { class: 't-small sft-t', x: f1(X(v)), y: y + 36, 'text-anchor': 'middle' }, String(v));
+				}
+				mk(svg, 'path', { class: 'sft-way', d, 'stroke-dasharray': '3 4' });
+				const e = mk(svg, 'g', { transform: `translate(${x0 - 10} ${y})` });
+				mk(e, 'circle', { class: 'rel-earth', r: 13 });
+				mk(e, 'path', { class: 'rel-land', d: 'M-7 -8q7 -3 7 4t-4 5t-5 -4ZM3 1q7 0 5 5t-5 2Z' });
+				mk(svg, 'text', { class: 't-small sft-t', x: x0 - 10, y: y - 21, 'text-anchor': 'middle' }, 'Земля');
+				for (const [r, o] of [[17, 0.2], [12, 0.35], [7.5, 1]]) mk(svg, 'circle', { cx: f1(x1 + 10), cy: y, r, opacity: o, style: `fill:${c.color}` });
+				mk(svg, 'text', { class: 't-small sft-t', x: f1(W - 6), y: y - 21, 'text-anchor': 'end' }, `${c.star}, ${lyOf(c.ly)}`);
+				const cw = Math.min(170, W / 2 - 10);
+				const faces = (['mov', 'own'] as const).map((n, i) => {
+					const g = mk(svg, 'g', { transform: `translate(${f1(W / 2 + (i ? 6 : -6 - cw))} 8)` });
+					mk(g, 'rect', { class: 'sft-panel', style: `stroke:var(--rel-${n})`, width: f1(cw), height: 52, rx: 8 });
+					mk(g, 'text', { class: 't-small sft-t', x: f1(cw / 2), y: 17, 'text-anchor': 'middle' }, i ? 'Часы корабля, годы' : 'Часы Земли, годы');
+					return mk(g, 'text', { class: `sft-digit t-num sft-${n}`, x: f1(cw / 2), y: 42, 'text-anchor': 'middle' });
+				});
+				const ship = mk(svg, 'g');
+				mk(ship, 'path', { class: 'rel-fin', d: 'M-12 -5L-20 -11H-14L-4 -6ZM-12 5L-20 11H-14L-4 6Z' });
+				mk(ship, 'path', { class: 'rel-hull', d: 'M-15 -6H2Q12 -5 16 0Q12 5 2 6H-15Z' });
+				mk(ship, 'circle', { class: 'rel-port', cx: 3, cy: 0, r: 2.4 });
+				paint = () => {
+					const f = flight(c.ly, +iv.value);
+					ship.setAttribute('transform', `translate(${f1(x0 + 20 + (x1 - 26 - x0 - 20) * u)} ${y})`);
+					faces[0].textContent = fmt(f.earth * u, 1);
+					faces[1].textContent = fmt(f.ship * u, 1);
+				};
+				paint();
+			};
+			build();
+		}, 560);
+
+		const ask = () => {
+			const c = CASES[k];
+			q('[data-no]').textContent = `Полёт ${k + 1} из ${CASES.length}.`;
+			q('[data-ask]').innerHTML = `Корабль летит от Земли к звезде ${c.star}. Расстояние в системе Земли <i>l</i>₀&nbsp;=&nbsp;${lyOf(c.ly)}. Подберите скорость, при которой полёт займёт <i>τ</i>₀&nbsp;=&nbsp;${years(c.want)} по часам корабля.`;
+			q('[data-o="v"]').innerHTML = speedHtml(+iv.value);
+			misses = 0;
+			show.classList.add('is-off');
+			say('Выберите скорость и нажмите «Полетели».');
+		};
+		const arrive = () => {
+			const c = CASES[k];
+			const f = flight(c.ly, +iv.value);
+			const off = f.ship / c.want - 1;
+			if (Math.abs(off) <= 0.03) say(`Верно! По часам Земли прошло ${years(f.earth)}, по часам корабля ${years(f.ship)}. В системе корабля путь короче: ${lyOf(+f.way.toFixed(1)).replace(/^(\d+)\u00a0св\.\u00a0лет$/, '$1,0\u00a0св.\u00a0года')}.`, 'is-right');
+			else {
+				misses++;
+				if (misses >= 2) show.classList.remove('is-off');
+				say(`По часам корабля прошло ${years(f.ship)}. ${off > 0 ? 'Это слишком долго: нужна скорость больше.' : 'Это слишком быстро: нужна скорость меньше.'}`, 'is-wrong');
+			}
+		};
+		const wake = loop(fig, (dt) => {
+			if (!flying) return false;
+			u = Math.min(1, u + dt / FLY);
+			paint();
+			if (u >= 1) {
+				flying = false;
+				arrive();
+			}
+			return flying;
+		});
+		go.addEventListener('click', () => {
+			u = 0;
+			flying = true;
+			say('Корабль в пути.');
+			paint();
+			wake();
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			flying = false;
+			u = 0;
+			ask();
+			build();
+		});
+		show.addEventListener('click', () => {
+			const c = CASES[k];
+			const [t0, l0, time] = [fmtTrim(c.want, 1), fmtTrim(c.ly, 1), years(Math.hypot(c.want, c.ly))];
+			say(`<i>τ</i>₀² = <i>l</i>₀²/<i>υ</i>² − <i>l</i>₀²/<i>c</i>², поэтому <i>υ</i> = <i>l</i>₀/√(<i>τ</i>₀² + <i>l</i>₀²/<i>c</i>²). Корень равен √(${t0}² + ${l0}²) = ${time}, <i>υ</i>&nbsp;=&nbsp;${lyOf(c.ly)}/${time} = <b>${fmt(c.right, 2)}<i>c</i></b>.`);
+		});
+		ask();
+	}
+</script>
