@@ -1,0 +1,126 @@
+---
+/**
+ * «Рождение пары»: a γ quantum turns into an electron and a positron near a heavy nucleus. Loop 6 с.
+ * The field ⊗ is directed from the viewer: F⃗ = q[υ⃗×B⃗] bends the positron, which flies to the right, up and the electron down, by equal
+ * circles (the energy is shared equally here); the circles shrink a little, because the particles lose energy in the gas. The γ quantum
+ * leaves no track, so it is a dashed wave. The nucleus takes the extra momentum: a small push along the flight of the quantum.
+ * Not to scale: the nucleus is drawn about 10¹² times too large beside the tracks.
+ */
+import EpStyles from './EpStyles.astro';
+---
+
+<EpStyles />
+<figure class="g7 g7--pic nucf ep prp not-content" style="--h: 250px; --hm: 262px" data-ep-pair>
+	<svg class="g7__svg ep-draw" role="img" aria-label="Гамма-квант подлетает слева к тяжёлому ядру. Возле ядра рождаются электрон и позитрон, магнитное поле закручивает их в разные стороны: позитрон вверх, электрон вниз"></svg>
+	<figcaption class="g7__caption">Схема не в масштабе. γ-квант следа не оставляет. Ядро забирает лишний импульс.</figcaption>
+</figure>
+
+<style is:global>
+	.prp .prp-t {
+		fill: none;
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.prp .g7__svg .prp-sum {
+		font-size: 14px;
+		font-weight: 700;
+	}
+</style>
+
+<script>
+	import { drawNucleus, pack } from '../sostav-atomnogo-yadra/nucleus';
+	import { arrow, ball, cycle, ease, f1, fieldMark, mk, part, place, poly, scheme, symbol, uid, vector, wavy } from './draw';
+
+	const T = 6;
+	const BORN = 1.8; // с
+	const GROW = 2.6; // с, the tracks grow
+	const NUC = pack(64, 26);
+	const LOW = 45; // px, the nucleus lies under the way of the quantum
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ep-pair]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.ep-draw')!;
+		let now = 0;
+		let paint = (_t: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const [cx, cy] = [narrow ? W * 0.38 : W * 0.44, (H - 28) / 2];
+			const x0 = cx + 44; // where the pair is born
+			const R = Math.min(narrow ? 46 : 50, cy / 2 - 6);
+			const id = uid('ball');
+			const defs = mk(svg, 'defs');
+			for (const k of ['n', 'p']) {
+				const g = mk(defs, 'radialGradient', { id: id + k, cx: 0.35, cy: 0.32, r: 0.75 });
+				mk(g, 'stop', { offset: 0, class: `nuc-${k}0` });
+				mk(g, 'stop', { offset: 1, class: `nuc-${k}1` });
+			}
+			fieldMark(svg, 20, 22, 'in', 9);
+			vector(svg, 'B', 42, 28);
+			const wave = mk(svg, 'path', { class: 'ep-gamma', 'stroke-dasharray': '9 4' });
+			const word = mk(svg, 'text', { class: 't-g', x: 12, y: cy - 16 }, 'γ-квант');
+			const nucleus = mk(svg, 'g');
+			drawNucleus(nucleus, NUC, { k: 4.7, cx: 0, cy: 0, angle: 0.4, fills: [`url(#${id}n)`, `url(#${id}p)`], plus: false });
+			mk(svg, 'text', { x: f1(cx - 30), y: cy + LOW + 4, 'text-anchor': 'end' }, 'ядро');
+			// the tracks: y up for the positron, down for the electron
+			const curl = (s: 1 | -1) => {
+				const pts: [number, number][] = [];
+				let [x, y, a] = [x0, cy, 0];
+				const n = 150;
+				for (let i = 0; i <= n; i++) {
+					pts.push([x, y]);
+					const r = R * (1 - (0.42 * i) / n);
+					const da = 3.6 / n;
+					x += r * da * Math.cos(a);
+					y -= s * r * da * Math.sin(a);
+					a += da;
+				}
+				return pts;
+			};
+			const pair = ([['pos', 1], ['e', -1]] as const).map(([k, s]) => {
+				const pts = curl(s);
+				const line = mk(svg, 'path', { class: 'prp-t', style: `stroke:var(${s > 0 ? '--ep-pos' : '--nuc-e'})` });
+				const b = ball(svg, k, 7);
+				const name = mk(svg, 'g', { class: s > 0 ? 't-pos' : 't-e', style: `fill:var(${s > 0 ? '--ep-pos' : '--nuc-e'})` });
+				const lx = x0 + R + 16;
+				const ly = cy - s * R + 5;
+				symbol(name, lx + 6, ly, 17, { sym: 'e', sup: s > 0 ? '+' : '−' });
+				mk(name, 'text', { class: s > 0 ? 't-pos' : 't-e', x: f1(lx + 24), y: f1(ly) }, s > 0 ? 'позитрон' : 'электрон');
+				return { pts, line, b, name };
+			});
+			const flash = mk(svg, 'circle', { class: 'ep-burst', cx: f1(x0), cy });
+			const kick = arrow(svg);
+			const kickWord = mk(svg, 'text', { class: 't-small', x: f1(cx + 8), y: cy + LOW + 50, 'text-anchor': 'end' }, 'отдача');
+			const sum = mk(svg, 'text', { class: 'prp-sum', x: W / 2, y: H - 9, 'text-anchor': 'middle' });
+			sum.innerHTML = 'Заряд: 0 = <tspan class="t-e">−<tspan class="t-i">e</tspan></tspan> + (<tspan class="t-pos">+<tspan class="t-i">e</tspan></tspan>)';
+			paint = (t) => {
+				now = t;
+				// the quantum: a train of waves 70 px long
+				const head = 8 + (x0 - 8) * (t / BORN);
+				const tail = Math.max(8, head - 74);
+				const tip = Math.min(head, x0);
+				wave.setAttribute('d', tip - tail > 12 ? wavy({ x: tail, y: cy }, { x: tip, y: cy }, (tip - tail) / 15, 6) : '');
+				word.setAttribute('opacity', t < BORN + 0.3 ? '1' : '0');
+				const u = part(t, BORN, BORN + GROW);
+				const fade = 1 - ease(part(t, T - 0.5, T));
+				const push = 5 * ease(part(t, BORN, BORN + 1.2));
+				place(nucleus, cx + push, cy + LOW);
+				const k = ease(part(t, BORN, BORN + 0.4)) * fade;
+				kick(cx - 22, cy + LOW + 34, cx - 22 + 32 * k, cy + LOW + 34);
+				kickWord.setAttribute('opacity', k.toFixed(2));
+				sum.setAttribute('opacity', (0.25 + 0.75 * k).toFixed(2));
+				flash.setAttribute('r', f1(t > BORN && t < BORN + 0.35 ? 5 + 50 * (t - BORN) : 0));
+				flash.setAttribute('opacity', (0.8 * (1 - part(t, BORN, BORN + 0.35))).toFixed(2));
+				for (const { pts, line, b, name } of pair) {
+					const n = Math.round(u * (pts.length - 1));
+					line.setAttribute('d', n > 1 ? poly(pts.slice(0, n + 1)) : '');
+					line.setAttribute('opacity', fade.toFixed(2));
+					b.style.display = t < BORN ? 'none' : '';
+					b.setAttribute('opacity', fade.toFixed(2));
+					place(b, pts[n][0], pts[n][1]);
+					name.setAttribute('opacity', k.toFixed(2));
+				}
+			};
+			paint(now);
+		});
+		cycle(fig, T, (t) => paint(t));
+	}
+</script>

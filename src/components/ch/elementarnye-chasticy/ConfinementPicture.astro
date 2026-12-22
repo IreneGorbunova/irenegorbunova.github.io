@@ -1,0 +1,108 @@
+---
+/**
+ * «Адроны и кварки»: a π⁺ meson (u and an antiquark of d) is pulled apart. The string of the strong force pulls with the same force, about 1 ГэВ per фм
+ * (1,6·10⁵ Н), at any length, so its energy grows in step with the length; when it is enough, a new pair d and anti-d is born at the break and
+ * two mesons fly apart: u with the new antiquark is π⁺, the new d with the old antiquark is π⁰. Loop 8 с; nothing is to scale.
+ */
+import EpStyles from './EpStyles.astro';
+---
+
+<EpStyles />
+<figure class="g7 g7--pic nucf ep cfp not-content" style="--h: 206px; --hm: 206px" data-ep-confine>
+	<svg class="g7__svg ep-draw" role="img" aria-label="Кварк u и антикварк d растаскивают в стороны, пружина между ними удлиняется, её энергия растёт. Пружина рвётся, на месте разрыва рождается новая пара кварк и антикварк, и получаются два мезона"></svg>
+	<figcaption class="g7__caption">Энергия растянутой связи превращается в новую пару «кварк — антикварк». Свободный кварк не появляется.</figcaption>
+</figure>
+
+<style is:global>
+	.cfp .cfp-bag {
+		fill: color-mix(in srgb, var(--nuc-force) 12%, var(--g7-paper));
+		stroke: var(--nuc-force);
+		stroke-width: 1.4;
+	}
+	.cfp .cfp-e {
+		fill: var(--nuc-force);
+	}
+	.cfp .cfp-frame {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1;
+	}
+</style>
+
+<script>
+	import { arrow, ball, cycle, ease, f1, mk, part, place, scheme, spring, symbol } from './draw';
+
+	const T = 8;
+	const [PULL, BREAK] = [0.9, 4.4]; // с
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ep-confine]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.ep-draw')!;
+		let now = 0;
+		let paint = (_t: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const [cx, cy, r] = [W / 2, 74, 15];
+			const near = 25; // half the distance of the quarks in a meson
+			const far = narrow ? 92 : 130; // half the distance at the break
+			const bags = [0, 1].map(() => mk(svg, 'ellipse', { class: 'cfp-bag', cy, ry: 32 }));
+			const glue = [0, 1].map(() => mk(svg, 'path', { class: 'ep-glue' }));
+			const flash = mk(svg, 'circle', { class: 'ep-burst', cx, cy });
+			const [u, dNew, DNew, D] = (['u', 'd', 'D', 'D'] as const).map((k) => ball(svg, k, r));
+			const pulls = [0, 1].map(() => arrow(svg));
+			const names = ([{ sym: 'π', sup: '+' }, { sym: 'π', sup: '+' }, { sym: 'π', sup: '0' }] as const).map((s) => {
+				const g = mk(svg, 'g', { style: 'fill:var(--sl-color-white)' });
+				symbol(g, 0, 0, 17, s);
+				return g;
+			});
+			// the energy of the string: a bar at the bottom
+			const bw = narrow ? 150 : 220;
+			const by = H - 24;
+			mk(svg, 'rect', { class: 'cfp-frame', x: f1(cx - bw / 2), y: by, width: bw, height: 12, rx: 3 });
+			const bar = mk(svg, 'rect', { class: 'cfp-e', x: f1(cx - bw / 2), y: by, height: 12, rx: 3 });
+			const word = mk(svg, 'text', { x: cx, y: by - 8, 'text-anchor': 'middle' });
+			paint = (t) => {
+				now = t;
+				const fade = 1 - ease(part(t, T - 0.4, T)); // the loop starts with the meson in full view
+				const s = part(t, PULL, BREAK);
+				const broken = t >= BREAK;
+				const half = near + (far - near) * s + 14 * part(t, BREAK, T - 0.4);
+				const join = ease(part(t, BREAK + 0.1, BREAK + 1.1));
+				const [xl, xr] = [cx - half, cx + half];
+				const inner = 9 + (half - 2 * near - 9) * join; // the new quarks go from the break to the old ones
+				place(u, xl, cy);
+				place(D, xr, cy);
+				place(DNew, cx - inner, cy);
+				place(dNew, cx + inner, cy);
+				for (const g of [dNew, DNew]) g.style.display = broken ? '' : 'none';
+				const w = 5 + 3 * s;
+				const line = (a: number, b: number) => (b - a > 6 ? spring({ x: a, y: cy }, { x: b, y: cy }, Math.max(3, Math.round((b - a) / (10 + 3 * s))), broken ? 5 : w) : '');
+				glue[0].setAttribute('d', broken ? line(xl + r, cx - inner - r) : line(xl + r - 1, xr - r + 1));
+				glue[1].setAttribute('d', broken ? line(cx + inner + r, xr - r) : '');
+				for (const g of glue) g.style.strokeWidth = f1(broken ? 1.8 + 2.6 * (1 - join) : 1.8 + 2.6 * s);
+				// one bag while the quarks are close, two after the break
+				bags[0].setAttribute('cx', f1(broken ? (xl + cx - inner) / 2 : cx));
+				bags[0].setAttribute('rx', f1(broken ? (cx - inner - xl) / 2 + 24 : half + 24));
+				bags[1].setAttribute('cx', f1((xr + cx + inner) / 2));
+				bags[1].setAttribute('rx', f1((xr - cx - inner) / 2 + 24));
+				bags[1].style.display = broken ? '' : 'none';
+				for (const b of bags) b.setAttribute('opacity', (broken ? join : 1 - 0.75 * s).toFixed(2));
+				flash.setAttribute('r', f1(broken && t < BREAK + 0.4 ? 8 + 55 * (t - BREAK) : 0));
+				flash.setAttribute('opacity', (0.85 * (1 - part(t, BREAK, BREAK + 0.4))).toFixed(2));
+				// the hands that pull are not drawn, only their forces
+				const f = broken ? 0 : 30 * ease(part(t, PULL - 0.4, PULL + 0.1));
+				pulls[0](xl - r - 3, cy, xl - r - 3 - f, cy);
+				pulls[1](xr + r + 3, cy, xr + r + 3 + f, cy);
+				place(names[0], cx, 26);
+				names[0].setAttribute('opacity', (1 - ease(part(t, PULL, PULL + 0.6))).toFixed(2));
+				place(names[1], (xl + cx - inner) / 2, 26);
+				place(names[2], (xr + cx + inner) / 2, 26);
+				for (const n of [names[1], names[2]]) n.setAttribute('opacity', join.toFixed(2));
+				bar.setAttribute('width', f1(broken ? bw * (0.06 + 0.94 * (1 - ease(part(t, BREAK, BREAK + 0.5)))) : bw * (0.06 + 0.94 * s)));
+				word.textContent = broken ? (narrow ? 'энергия → новая пара' : 'энергия превратилась в новую пару') : 'запасённая энергия';
+				svg.style.opacity = fade.toFixed(2);
+			};
+			paint(now);
+		});
+		cycle(fig, T, (t) => paint(t));
+	}
+</script>

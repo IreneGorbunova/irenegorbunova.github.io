@@ -1,0 +1,302 @@
+---
+/**
+ * The interactive task of «Античастицы»: photographs of a cloud chamber in a magnetic field with a lead plate. The pupil finds the way of
+ * flight (behind the plate the energy is smaller, the track bends more), the sign of the charge (left-hand rule) and the particle.
+ * The five cases, the radii and the directions of the forces are in tracks.ts; the photograph is true to scale, 16 см × 16 см, plate 6 мм.
+ * Enlarged: the droplets. A light particle leaves thin sparse droplets, a slow proton (0,10c) a thick dense track.
+ * After the answer a point runs along the track in 2,4 с; a real particle needs about 6·10⁻¹⁰ с.
+ */
+import EpStyles from './EpStyles.astro';
+const ROWS = [
+	{ key: 'way', label: 'Летела', opts: [['up', 'снизу вверх'], ['down', 'сверху вниз']] },
+	{ key: 'sign', label: 'Заряд', opts: [['+', '+'], ['−', '−']] },
+	{ key: 'kind', label: 'Частица', opts: [['electron', 'электрон'], ['positron', 'позитрон'], ['proton', 'протон']] },
+];
+---
+
+<EpStyles />
+<figure class="g7 nucf ep trk fs2 fs2--wide not-content" style="--ar: 1; --fs2-pic: 1.25fr" data-ep-track>
+	<div class="g7__grid">
+		<svg class="g7__svg ep-draw" role="img" aria-label="Чёрный снимок камеры Вильсона: белый след из капелек проходит через горизонтальную свинцовую пластину и искривлён магнитным полем"></svg>
+		<div class="g7__side">
+			<p class="trk-q"><b data-no></b> Какая частица оставила след и куда она летела?</p>
+			{ROWS.map((r) => (
+				<div class="trk-row" data-row={r.key}>
+					<span class="trk-l">{r.label}<b class="trk-mark" data-mark aria-live="polite"></b></span>
+					<span class="g7__seg" role="group" aria-label={r.label}>
+						{r.opts.map(([v, t]) => <button type="button" class="g7__btn" aria-pressed="false" data-v={v}>{t}</button>)}
+					</span>
+				</div>
+			))}
+			<div class="g7__row trk-btns">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другой снимок</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+		</div>
+		<p class="g7__msg ep-below" data-msg aria-live="polite"></p>
+	</div>
+	<figcaption class="g7__caption">Снимок нарисован в масштабе: сторона 16&nbsp;см, пластина 6&nbsp;мм, индукция 1,5&nbsp;Тл. Капельки увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.ep.trk .ep-draw {
+		height: auto;
+		aspect-ratio: 1;
+		background: var(--ep-dark);
+	}
+	.trk .trk-q {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.trk .trk-row {
+		display: grid;
+		gap: 0.2rem;
+	}
+	.trk .trk-l {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.trk .trk-row .g7__btn {
+		padding-inline: 0.55rem;
+	}
+	.trk [data-row='sign'] .g7__btn {
+		min-width: 3.4rem;
+		font-size: var(--sl-text-base);
+		line-height: 1.1;
+	}
+	.trk .is-ok .trk-mark {
+		color: var(--g7-green);
+	}
+	.trk .is-bad .trk-mark {
+		color: var(--g7-red);
+	}
+	.trk .g7__msg {
+		min-height: calc(2lh + 0.9rem);
+	}
+	@container (max-width: 36rem) {
+		.trk .g7__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+	@container (max-width: 19rem) {
+		.trk .g7__msg {
+			min-height: calc(6lh + 0.9rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .trk .g7__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+	.trk .trk-drop {
+		fill: var(--ep-drop);
+	}
+	.trk .trk-plate {
+		fill: var(--ep-lead);
+		stroke: hsl(215, 14%, 72%);
+		stroke-width: 0.8;
+	}
+	.trk .trk-w {
+		fill: none;
+		stroke: hsl(210, 20%, 78%);
+		stroke-width: 1.4;
+		stroke-linecap: round;
+	}
+	.trk .trk-dot {
+		fill: var(--ep-drop);
+		opacity: 0.35;
+	}
+	/* the photograph is dark in both themes, so the arrows are light in both */
+	.trk .g7__svg .trk-v {
+		fill: hsl(150, 60%, 62%);
+	}
+	.trk .g7__svg .trk-f {
+		fill: hsl(42, 92%, 64%);
+	}
+</style>
+
+<script>
+	import { arrow, fieldMark, f1, fmt, lab, loop, mk, press, rng, scheme, segment, vector } from './draw';
+	import { CASES, PHOTO, PLATE, arcs, bend, judge, radius, signOf, type Answer, type Arc, type Case } from './tracks';
+
+	const RUN = 2.4; // с of the screen for the whole track
+	const NAME = { electron: 'электрон', positron: 'позитрон', proton: 'протон' };
+	const WAY = { up: 'снизу вверх', down: 'сверху вниз' };
+	const cm = (v: number) => `${fmt(v, 1)}\u00a0см`;
+
+	/** The task solved by reasoning, for the button «Показать решение». */
+	const solution = (c: Case) => {
+		const side = bend(c) < 0 ? 'влево' : 'вправо';
+		if (!c.after) return `Толстый и плотный след оставил медленный протон, его заряд +. Сила направлена ${side}, и по правилу левой руки он летел ${WAY[c.way]}. В пластине он остановился.`;
+		return `След сильнее искривлён ${c.way === 'up' ? 'над пластиной' : 'под пластиной'}, значит, частица летела ${WAY[c.way]}. Сила направлена ${side}, и по правилу левой руки заряд ${signOf(c.kind)}. След тонкий: это ${NAME[c.kind]}.`;
+	};
+	const praise = (c: Case, k: number) => {
+		if (!c.after) return `Верно! Протон с\u00a0энергией ${c.before}\u00a0МэВ летел ${WAY[c.way]} и остановился в свинце.`;
+		const rs = `радиус следа уменьшился с\u00a0${fmt(radius(c.kind, c.before), 1)} до\u00a0${cm(radius(c.kind, c.after))}`;
+		return `Верно! ${NAME[c.kind][0].toUpperCase()}${NAME[c.kind].slice(1)} потерял в пластине ${c.before - c.after}\u00a0МэВ, ${rs}.${k ? '' : ' Это снимок, на котором Карл Андерсон в 1932\u00a0году нашёл позитрон.'}`;
+	};
+	const hint = (c: Case, a: Answer, ok: ReturnType<typeof judge>) => {
+		if (!ok.way) return c.after ? 'После пластины энергия меньше, и след искривлён сильнее.' : 'Толстый след оставил протон, он заряжен положительно. Примените правило левой руки и узнаете, куда он летел.';
+		// an answer that contradicts itself, whatever the track
+		if (a.sign !== signOf(a.kind!)) return a.kind === 'proton' ? 'У протона заряд положительный.' : 'У электрона заряд отрицательный, у позитрона положительный.';
+		if (!ok.sign) return 'Примените правило левой руки: четыре пальца по движению положительной частицы.';
+		if (c.kind === 'proton') return 'Электрон и позитрон оставляют тонкий след из редких капелек.';
+		return 'Протон с таким же искривлением следа летел бы медленно: след был бы толстым и коротким.';
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ep-track]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.ep-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		const rows = [...fig.querySelectorAll<HTMLElement>('[data-row]')];
+		let k = 0;
+		let answer: Answer = {};
+		let solved = false;
+		let t = 0;
+		let build = () => {};
+		let paint = () => {};
+		const say = (s: string, cls = '') => {
+			msg.className = `g7__msg ep-below ${cls}`;
+			msg.textContent = s;
+		};
+
+		scheme(
+			svg,
+			(W) => {
+				const s = W / PHOTO; // px per см
+				const X = (x: number) => W / 2 + s * x;
+				const Y = (y: number) => W / 2 - s * y;
+				build = () => {
+					const c = CASES[k];
+					const { before, after } = arcs(c);
+					const out = -bend(c); // the side the track does not bend to: the labels stand there
+					const dice = rng(11 + 7 * k);
+					svg.replaceChildren();
+					const drop = (x: number, y: number, r: number, o = 1) => mk(svg, 'circle', { class: 'trk-drop', cx: f1(X(x)), cy: f1(Y(y)), r: r.toFixed(2), ...(o < 1 ? { opacity: o.toFixed(2) } : {}) });
+					for (let i = 0; i < 60; i++) drop((dice() - 0.5) * PHOTO, (dice() - 0.5) * PHOTO, 0.5 + 0.4 * dice(), 0.3);
+					const thick = c.kind === 'proton';
+					const trail = (a: Arc) => {
+						for (let l = a.from * a.r; l < a.to * a.r; l += thick ? 0.035 : 0.13) {
+							const p = a.at(l / a.r);
+							const w = thick ? 0.13 : 0.04;
+							drop(p.x + (dice() - 0.5) * 2 * w, p.y + (dice() - 0.5) * 2 * w, (thick ? 1.15 : 0.95) + 0.55 * dice());
+						}
+					};
+					trail(before);
+					if (after) trail(after);
+					mk(svg, 'rect', { class: 'trk-plate', x: 0, y: f1(Y(PLATE / 2)), width: f1(W), height: f1(s * PLATE) });
+					const edge = out < 0 ? 10 : W - 10;
+					const anchor = out < 0 ? 'start' : 'end';
+					mk(svg, 'text', { class: 't-small t-dark', x: f1(edge), y: f1(Y(PLATE / 2) - 6), 'text-anchor': anchor }, 'свинец');
+					// the field and the scale
+					const fx = edge - out * 10;
+					fieldMark(svg, fx, 21, c.field, 9, 'trk-w');
+					vector(svg, 'B', fx - out * 22, 27, 't-dark');
+					mk(svg, 'text', { class: 't-small t-dark', x: f1(edge), y: 48, 'text-anchor': anchor }, c.field === 'in' ? 'поле от нас' : 'поле к нам');
+					const bx = out < 0 ? edge : edge - 2 * s;
+					mk(svg, 'path', { class: 'trk-w', d: `M${f1(bx)} ${f1(W - 15)}v6m0 -3h${f1(2 * s)}m0 -3v6` });
+					mk(svg, 'text', { class: 't-small t-dark', x: f1(out < 0 ? bx + 2 * s + 6 : bx - 6), y: f1(W - 8), 'text-anchor': anchor }, '2 см');
+					paint = () => {};
+					if (!solved) return;
+					// the answer: energies and radii, the velocity and the force before the plate, the moving point
+					const note = (a: Arc, Ek: number, title: string) => {
+						const y = Y(a.half * 3.7) - 10;
+						[title, lab([['E', 'к'], ` = ${Ek} МэВ`]), lab([['r'], ` = ${cm(a.r)}`])].forEach((h, i) => {
+							const e = mk(svg, 'text', { class: 't-dark t-halo', x: f1(edge), y: f1(y + 16 * i), 'text-anchor': anchor });
+							if (i) e.innerHTML = h;
+							else e.textContent = h;
+						});
+					};
+					note(before, c.before, 'до пластины');
+					if (after) note(after, c.after, 'после пластины');
+					const p = before.at(2.6 / before.r);
+					const dirY = c.way === 'up' ? 1 : -1;
+					const a = 2.6 / before.r;
+					const tx = -bend(c) * Math.sin(a); // the unit velocity on the arc, towards the plate
+					const ty = dirY * Math.cos(a);
+					arrow(svg, 'hsl(150, 60%, 62%)')(X(p.x), Y(p.y), X(p.x + 1.9 * tx), Y(p.y + 1.9 * ty));
+					vector(svg, 'υ', X(p.x + 1.1 * tx) - bend(c) * 11, Y(p.y + 1.1 * ty) + 4, 'trk-v');
+					// towards the center of the circle, (bend·r, 0)
+					const [nx, ny] = [bend(c) * before.r - p.x, -p.y].map((v) => v / before.r);
+					arrow(svg, 'hsl(42, 92%, 64%)')(X(p.x), Y(p.y), X(p.x + 2.1 * nx), Y(p.y + 2.1 * ny));
+					vector(svg, 'F', X(p.x + 2.1 * nx) + bend(c) * 11, Y(p.y + 2.1 * ny) + 5, 'trk-f');
+					const dot = mk(svg, 'circle', { class: 'trk-dot', r: 6 });
+					const l1 = before.to * before.r;
+					const l2 = after ? after.to * after.r : 0;
+					paint = () => {
+						const l = Math.min(1, t / RUN) * (l1 + l2);
+						const at = !after || l < l1 ? before.at((l1 - l) / before.r) : after.at((l - l1) / after.r);
+						dot.setAttribute('cx', f1(X(at.x)));
+						dot.setAttribute('cy', f1(Y(at.y)));
+					};
+					paint();
+				};
+				build();
+			},
+			440,
+		);
+
+		const wake = loop(fig, (dt) => {
+			if (!solved) return false;
+			t = (t + dt) % (RUN + 1);
+			paint();
+			return true;
+		});
+		const marks = (ok?: ReturnType<typeof judge>) => {
+			for (const r of rows) {
+				const v = ok?.[r.dataset.row as keyof Answer];
+				r.classList.toggle('is-ok', v === true);
+				r.classList.toggle('is-bad', v === false);
+				r.querySelector('[data-mark]')!.textContent = v === undefined ? '\u200b' : v ? '✓ верно' : '✗ неверно';
+			}
+		};
+		const reveal = () => {
+			solved = true;
+			t = 0;
+			build();
+			wake();
+		};
+		const start = () => {
+			answer = {};
+			solved = false;
+			q('[data-no]').textContent = `Снимок ${k + 1} из ${CASES.length}.`;
+			for (const r of rows) press(r, '');
+			marks();
+			say('Выберите ответ в каждой строке и нажмите «Проверить».');
+			build();
+		};
+		for (const r of rows)
+			segment(r, (b) => {
+				answer = { ...answer, [r.dataset.row!]: b.dataset.v };
+				marks();
+			});
+		q('[data-check]').addEventListener('click', () => {
+			if (!answer.way || !answer.sign || !answer.kind) return say('Выберите ответ в каждой строке.');
+			const c = CASES[k];
+			const ok = judge(c, answer);
+			marks(ok);
+			if (ok.way && ok.sign && ok.kind) {
+				say(praise(c, k), 'is-right');
+				if (!solved) reveal();
+			} else say(hint(c, answer, ok), 'is-wrong');
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			start();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const c = CASES[k];
+			answer = { way: c.way, sign: signOf(c.kind), kind: c.kind };
+			for (const r of rows) press(r, String(answer[r.dataset.row as keyof Answer]));
+			marks(judge(c, answer));
+			say(solution(c));
+			reveal();
+		});
+		start();
+	}
+</script>
