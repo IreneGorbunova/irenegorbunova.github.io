@@ -1,0 +1,101 @@
+---
+/**
+ * «Стоячие волны» (grade 11), before the table: a travelling and a standing wave with the same λ (120 px), T (3 с on the
+ * screen) and largest amplitude; ten particles with arrows of their velocities.
+ *   «Бегущая волна»: y = A·cos ω(t − x/υ) (wave.ts); the crest moves on under the arrow υ⃗, every particle has the same
+ *     amplitude and swings later than its left neighbor;
+ *   «Стоячая волна»: the sum of two such waves of amplitude A/2 running toward each other = A·sin(2πx/λ)·sin ωt up to the
+ *     phase; faint curves are the extreme positions, the still nodes are ringed. The particles stand 20 px apart, λ/6.
+ */
+import IvStyles from './IvStyles.astro';
+import { TAU } from './interf';
+const [LAM, A, MID] = [120, 24, 74];
+const ext = (s: number) => Array.from({ length: 131 }, (_, i) => `${i ? 'L' : 'M'}${20 + i * 2} ${(MID - s * A * Math.sin((TAU * 2 * i) / LAM)).toFixed(1)}`).join('');
+---
+
+<IvStyles />
+<figure class="g7 g7--pic mk11 iv cmp not-content" data-iv-cmp>
+	<div class="g7__grid is-two">
+		{(['run', 'stand'] as const).map((k) => (
+			<svg class="g7__svg" viewBox="0 0 300 118" role="img" aria-label={k === 'run' ? 'Бегущая волна: гребень движется вдоль шнура, все частицы колеблются с одинаковой амплитудой' : 'Стоячая волна: гребни остаются на месте, в узлах шнур неподвижен'} data-kind={k}>
+				<text class="t-title" x="150" y="17" text-anchor="middle">{k === 'run' ? 'Бегущая волна' : 'Стоячая волна'}</text>
+				<path class="iv-rest" d={`M20 ${MID}H280`}></path>
+				{k === 'stand' && <path class="cmp__ext" d={ext(1) + ext(-1)}></path>}
+				<path class="iv-cord" data-y></path>
+				<g data-v></g>
+				<g data-p></g>
+				{k === 'run' ? (
+					<Fragment><path class="mk-arrow iv-1" data-a></path><path class="iv-f1" data-h></path></Fragment>
+				) : (
+					[20, 80, 140, 200, 260].map((x) => <circle class="cmp__node" cx={x} cy={MID} r="5.4" />)
+				)}
+			</svg>
+		))}
+	</div>
+	<figcaption class="g7__caption">
+		Длина волны, период и наибольшая амплитуда одинаковы, движение замедлено. Красные стрелки — скорости частиц шнура, синяя — скорость волны; кружки — неподвижные точки.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.cmp .g7__svg .cmp__ext {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.cmp .g7__svg .cmp__node {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+	}
+	.cmp .g7__svg .cmp__dot {
+		fill: var(--iv-cord);
+	}
+</style>
+
+<script>
+	import { TAU, crests, displacement, particleVelocity, type Wave } from '../mehanicheskie-volny/wave';
+	import { el, f1, loop, poly, setArrow } from './ui';
+	const [LAM, A, MID, T] = [120, 24, 74, 3];
+	const VMAX = (TAU / T) * A; // px/s, drawn as an arrow of 22 px
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-cmp]')) {
+		const right: Wave = { A, T, v: LAM / T };
+		const half = (dir: 1 | -1): Wave => ({ A: A / 2, T, v: LAM / T, dir });
+		// the two halves in antiphase at x = 0, so a node stands there
+		const stand = (f: typeof displacement, x: number, t: number) => f(half(1), x, t) - f(half(-1), x, t);
+		const parts = [...root.querySelectorAll<SVGSVGElement>('[data-kind]')].map((svg) => {
+			const run = svg.dataset.kind === 'run';
+			const dots = Array.from({ length: 10 }, (_, i) => {
+				const x = 30 + 20 * i;
+				const s = el('path', { class: 'mk-arrow iv-s', 'stroke-width': 2 });
+				const h = el('path', { class: 'iv-fs' });
+				const c = el('circle', { class: 'cmp__dot', r: 4, cx: 20 + x });
+				svg.querySelector('[data-v]')!.append(s, h);
+				svg.querySelector('[data-p]')!.append(c);
+				return { x, s, h, c };
+			});
+			return { svg, run, dots, y: (x: number, t: number) => (run ? displacement(right, x, t) : stand(displacement, x, t)), v: (x: number, t: number) => (run ? particleVelocity(right, x, t) : stand(particleVelocity, x, t)) };
+		});
+		let t = 0.4;
+		const draw = () => {
+			for (const p of parts) {
+				p.svg.querySelector('[data-y]')!.setAttribute('d', poly(Array.from({ length: 131 }, (_, i): [number, number] => [20 + 2 * i, MID - p.y(2 * i, t)])));
+				for (const d of p.dots) {
+					const y = MID - p.y(d.x, t);
+					d.c.setAttribute('cy', f1(y));
+					setArrow(d.s, d.h, 20 + d.x, y, 20 + d.x, y - (22 * p.v(d.x, t)) / VMAX, 7, 3.6);
+				}
+				if (p.run) {
+					const c = 20 + (crests(right, t, 20, 240)[0] ?? 20);
+					setArrow(p.svg.querySelector('[data-a]')!, p.svg.querySelector('[data-h]')!, c - 16, 36, c + 18, 36);
+				}
+			}
+		};
+		loop(root, (dt) => {
+			t = (t + dt) % (T * 100);
+			draw();
+			return true;
+		});
+		draw();
+	}
+</script>

@@ -1,0 +1,126 @@
+---
+/**
+ * «Сложение волн. Принцип суперпозиции» (grade 11), «Проверим на модели»: a stretched cord 6 м (52 px per м), a hump runs
+ * from each end toward the other with υ = 1 м/с. Hump: (A/2)(1 + cos(2πξ/w)), w = 1,6 м (interf.ts: hump), the centers at
+ * t = 0 at 1 and 5 м; they coincide at t = 2 с at x = 3 м, where a red ribbon is tied. The cord is the sum of the two
+ * terms at every point. Heights are drawn 7 times larger (3,64 px per см). Real time, 0…4 с.
+ * Checks (read off the page) at t = 2 с: (8; 4) → 12, (8; −4) → 4, (6; −6) → 0 along the whole cord;
+ * at t = 4 с the humps are as at the start, at 5 and 1 м.
+ */
+import IvStyles from './IvStyles.astro';
+const Y = (cm: number) => 122 - 3.64 * cm;
+---
+
+<IvStyles />
+<figure class="g7 mk11 iv tpl fs2 fs2--wide not-content" style="--fs2-pic: 1.7fr" data-iv-tpl>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 360 240" role="img" aria-label="Шнур, по которому навстречу друг другу бегут два горба; посередине завязана красная ленточка">
+			{[20, 10, 0, -10, -20].map((v) => (
+				<Fragment>
+					<path class="mk-grid" d={`M36 ${Y(v)}H352`} />
+					<text class="t-small" x="31" y={Y(v) + 4} text-anchor="end">{v < 0 ? `−${-v}` : v}</text>
+				</Fragment>
+			))}
+			<text class="t-small" x="8" y="16"><tspan class="t-i">y</tspan>, см</text>
+			<path class="iv-metal" d="M36 110h4v24h-4zM352 110h4v24h-4z"></path>
+			<path class="iv-line iv-1" data-y1></path>
+			<path class="iv-line iv-2d" data-y2></path>
+			<path class="iv-cord" data-y></path>
+			<path class="mk-arrow iv-1" data-a1></path><path class="iv-f1" data-h1></path>
+			<path class="mk-arrow iv-2" data-a2></path><path class="iv-f2" data-h2></path>
+			<g data-ribbon>
+				<path class="iv-fs" d="M0 0L-10 -6L-10 6ZM0 0L10 -6L10 6ZM-1 0L-6 15L-1 13L0 3L1 13L6 15L1 0Z"></path>
+				<circle class="iv-fs iv-ring" r="4.2"></circle>
+			</g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-stop>Сначала</button>
+			</div>
+			<label class="g7__slider"><span>Время <i>t</i></span><output data-t-out></output><input type="range" min="0" max="4" step="0.05" value="0" data-t aria-label="Время, секунды" /></label>
+			<label class="g7__slider" style="--ig-range-c: var(--iv-1)"><span>Первый горб <i>A</i><sub>1</sub></span><output data-a1-out></output><input type="range" min="-10" max="10" step="1" value="8" data-amp1 aria-label="Высота первого горба, сантиметры" /></label>
+			<label class="g7__slider" style="--ig-range-c: var(--iv-2)"><span>Второй горб <i>A</i><sub>2</sub></span><output data-a2-out></output><input type="range" min="-10" max="10" step="1" value="4" data-amp2 aria-label="Высота второго горба, сантиметры" /></label>
+			<button type="button" class="g7__btn iv-toggle" aria-pressed="true" data-terms>Показать слагаемые</button>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off"><li class="iv-key iv-is-y"><span>Смещение ленточки <i>y</i> = <i>y</i><sub>1</sub> + <i>y</i><sub>2</sub></span><span data-read></span></li></ul>
+	<figcaption class="g7__caption">
+		Шнур длиной 6&nbsp;м, горбы бегут со скоростью 1&nbsp;м/с, время настоящее. Высота горбов увеличена в 7&nbsp;раз. Синяя и фиолетовая линии — каждый горб отдельно, толстая — сам шнур.
+	</figcaption>
+</figure>
+
+<script>
+	import { hump } from './interf';
+	import { f1, loop, num, oneOf, poly, setArrow } from './ui';
+
+	const [L, V, W] = [6, 1, 1.6]; // м, м/с, м
+	const [X0, PX, MID, PY] = [40, 52, 122, 3.64]; // px, px per м, px, px per см
+	const TMAX = 4;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-tpl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const tIn = q<HTMLInputElement>('[data-t]');
+		const i1 = q<HTMLInputElement>('[data-amp1]');
+		const i2 = q<HTMLInputElement>('[data-amp2]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		const terms = q<HTMLButtonElement>('[data-terms]');
+		let t = 0;
+		let running = false;
+		const draw = () => {
+			const [A1, A2] = [Number(i1.value), Number(i2.value)];
+			const [c1, c2] = [1 + V * t, 5 - V * t];
+			const y1 = (x: number) => A1 * hump(x - c1, W);
+			const y2 = (x: number) => A2 * hump(x - c2, W);
+			const line = (f: (x: number) => number) => poly(Array.from({ length: 241 }, (_, i): [number, number] => [X0 + (PX * L * i) / 240, MID - PY * f((L * i) / 240)]));
+			const on = terms.getAttribute('aria-pressed') === 'true';
+			q('[data-y1]').setAttribute('d', on ? line(y1) : '');
+			q('[data-y2]').setAttribute('d', on ? line(y2) : '');
+			q('[data-y]').setAttribute('d', line((x) => y1(x) + y2(x)));
+			// the directions of motion: above the cord for the first hump, below it for the second
+			const [p1, p2] = [X0 + PX * c1, X0 + PX * c2];
+			setArrow(q('[data-a1]'), q('[data-h1]'), p1 - 20, 32, A1 ? p1 + 20 : p1 - 20, 32);
+			setArrow(q('[data-a2]'), q('[data-h2]'), p2 + 20, 212, A2 ? p2 - 20 : p2 + 20, 212);
+			const r = [y1(3), y2(3)];
+			q('[data-ribbon]').setAttribute('transform', `translate(${X0 + 3 * PX} ${f1(MID - PY * (r[0] + r[1]))})`);
+			const n = (v: number) => num(v, 1);
+			const sum = `${n(r[0])} + ${r[1] < -0.05 ? `(${n(r[1])})` : n(r[1])} = ${n(r[0] + r[1])} см`;
+			q('[data-read]').innerHTML = oneOf(['−10,0 + (−10,0) = −20,0 см', sum], sum);
+			tIn.value = String(t);
+			q('[data-t-out]').textContent = `${num(t, 2)} с`;
+			q('[data-a1-out]').textContent = `${n(A1).replace(',0', '')} см`;
+			q('[data-a2-out]').textContent = `${n(A2).replace(',0', '')} см`;
+		};
+		const setRun = (on: boolean) => {
+			running = on;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			if (!on) return;
+			if (t >= TMAX - 1e-9) t = 0;
+			wake();
+		};
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			t = Math.min(TMAX, t + dt);
+			if (t >= TMAX) setRun(false);
+			draw();
+			return running;
+		});
+		play.addEventListener('click', () => setRun(!running));
+		q('[data-stop]').addEventListener('click', () => {
+			setRun(false);
+			t = 0;
+			draw();
+		});
+		tIn.addEventListener('input', () => {
+			setRun(false);
+			t = Number(tIn.value);
+			draw();
+		});
+		for (const i of [i1, i2]) i.addEventListener('input', draw);
+		terms.addEventListener('click', () => {
+			terms.setAttribute('aria-pressed', String(terms.getAttribute('aria-pressed') !== 'true'));
+			draw();
+		});
+		draw();
+	}
+</script>

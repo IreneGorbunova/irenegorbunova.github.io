@@ -1,0 +1,167 @@
+---
+/**
+ * «Колебания струны» (grade 11), «Проверим на модели»: a string between a vibrator (a = 1 мм, almost a node) and a movable
+ * support, stretched by a load over a pulley. Steady forced oscillations with damping (interf.ts: stringShape):
+ * y(x) = a·sin κ(l − x)/sin κl, κ = 2πν/υ − iγ, γl = 0,05. The faint band is the swing |y(x)| at every place.
+ * 250 px per м, the swing drawn 10 times larger (2,5 px per мм), time slowed 60 times. The speed of the wave is set by the
+ * tension, υ ~ √F: 40 м/с, or 60 м/с with a load 2,25 times heavier (the two loads are drawn in this ratio).
+ * Checks (python, and read off the page): l = 1 м, υ = 40: 20, 40 … 120 Гц → 20,0 мм; 0,5 Гц aside 10,7 мм; 12 Гц
+ * 1,1 мм; υ = 60: 30, 60, 90, 120 Гц; l = 0,5, υ = 40: 40, 80, 120 Гц.
+ */
+import IvStyles from './IvStyles.astro';
+---
+
+<IvStyles />
+<figure class="g7 mk11 iv stg fs2 fs2--wide not-content" style="--fs2-pic: 1.7fr" data-iv-stg>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 392 214" role="img" aria-label="Струна между вибратором и подвижной опорой, натянутая грузом через блок">
+			<path class="mk-table" d="M4 158H372V168H4Z"></path>
+			<g data-ruler></g>
+			<path class="stg__band" data-band></path>
+			<path class="stg__tail" data-tail></path>
+			<path class="iv-cord" style="stroke-width: 2.6" data-y></path>
+			<path class="iv-metal" d="M8 158V104H34V158Z"></path>
+			<path class="stg__pin" data-pin></path>
+			<path class="iv-metal" d="M364 158L370 96H374V158Z"></path>
+			<circle class="iv-metal" cx="372" cy="92" r="8"></circle>
+			<circle cx="372" cy="92" r="1.8" style="fill: var(--sl-color-gray-1)"></circle>
+			<path class="stg__tail" d="M380 92V176"></path>
+			<rect class="stg__load" data-load></rect>
+			<path class="stg__sup" data-sup></path>
+			<text class="t-small" x="4" y="208">вибратор</text>
+		</svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Частота вибратора <i>ν</i></span><output data-nu-out></output><input type="range" min="5" max="130" step="0.5" value="12" data-nu aria-label="Частота вибратора, герцы" /></label>
+			<label class="g7__slider"><span>Длина струны <i>l</i></span><output data-l-out></output><input type="range" min="0.5" max="1.2" step="0.1" value="1" data-l aria-label="Длина струны, метры" /></label>
+			<div class="g7__row">
+				<span class="g7__label">Натяжение:</span>
+				<div class="g7__seg" role="group" aria-label="Натяжение струны" data-v0>
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="40">слабее, <i>υ</i> = 40 м/с</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="60">сильнее, <i>υ</i> = 60 м/с</button>
+				</div>
+			</div>
+			<button type="button" class="g7__btn g7__btn--go iv-toggle" data-play>Пауза</button>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">
+		Вибратор колеблется с амплитудой 1&nbsp;мм. Показаны установившиеся колебания: движение замедлено в 60&nbsp;раз, отклонения увеличены в 10&nbsp;раз. Светлая полоса — размах колебаний струны.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.stg .g7__svg .t-small {
+		font-size: 13px;
+	}
+	@media (max-width: 40rem) {
+		.stg .g7__svg .t-small {
+			font-size: 14px;
+		}
+	}
+	.stg .g7__svg .stg__band {
+		fill: color-mix(in oklab, var(--iv-1) 34%, transparent);
+	}
+	.stg .g7__svg .stg__tail {
+		fill: none;
+		stroke: var(--iv-cord);
+		stroke-width: 1.8;
+	}
+	.stg .g7__svg .stg__sup {
+		fill: var(--g7-wood);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.stg .g7__svg .stg__pin {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.stg .g7__svg .stg__load {
+		fill: var(--g7-gold);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { TAU, halfWaves, stringAmplitude, stringShape } from './interf';
+	import { f1, loop, num, numT, oneOf, press } from './ui';
+
+	const [X0, PX, MID, PY] = [40, 250, 84, 2.5]; // px, px per м, px, px per мм
+	const A = 1; // мм
+	const SLOW = 60;
+	const N = 160;
+	const QUIET = 'колебаний почти нет';
+	const BETWEEN = 'промежуточная амплитуда';
+	const halves = (n: number) => `${n} ${n === 1 ? 'полуволна' : n < 5 ? 'полуволны' : 'полуволн'}: стоячая волна`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-stg]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const nuIn = q<HTMLInputElement>('[data-nu]');
+		const lIn = q<HTMLInputElement>('[data-l]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		let v = 40;
+		let phase = 0;
+		let running = true;
+		let shape: { re: number; im: number }[] = [];
+		const nu = () => Number(nuIn.value);
+		const l = () => Number(lIn.value);
+		const px = (i: number) => X0 + (PX * l() * i) / N;
+		{
+			let s = '';
+			for (let d = 0; d <= 12; d++) s += `<path class="mk-axis" d="M${X0 + d * 25} 168V${d % 2 ? 173 : 177}"/>` + (d % 2 ? '' : `<text class="t-small" x="${X0 + d * 25}" y="191" text-anchor="middle">${d === 12 ? '1,2 м' : numT(d / 10, 1)}</text>`);
+			q('[data-ruler]').innerHTML = s;
+		}
+		const draw = () => {
+			const [c, s] = [Math.cos(phase), Math.sin(phase)];
+			// the value at the phase ωt: Re(Y·e^(iωt))
+			const y = shape.map((z) => MID - PY * (z.re * c - z.im * s));
+			q('[data-y]').setAttribute('d', y.map((yy, i) => `${i ? 'L' : 'M'}${f1(px(i))} ${f1(yy)}`).join(''));
+			q('[data-pin]').setAttribute('d', `M21 104V${f1(y[0] + 1)}H${X0 - 2}`);
+		};
+		const update = () => {
+			shape = Array.from({ length: N + 1 }, (_, i) => stringShape(A, nu(), v, l(), l() * (1 - i / N)));
+			const h = shape.map((z) => PY * Math.hypot(z.re, z.im));
+			q('[data-band]').setAttribute('d', `${h.map((a, i) => `${i ? 'L' : 'M'}${f1(px(i))} ${f1(MID - a)}`).join('')}${h.map((a, i) => `L${f1(px(i))} ${f1(MID + a)}`).reverse().join('')}Z`);
+			const xs = px(N);
+			q('[data-sup]').setAttribute('d', `M${f1(xs)} ${MID}L${f1(xs + 9)} 158H${f1(xs - 9)}Z`);
+			q('[data-tail]').setAttribute('d', `M${f1(xs)} ${MID}H372`);
+			const [w, hh] = v === 40 ? [14, 14] : [21, 21]; // areas as 1 : 2,25
+			for (const [k, val] of Object.entries({ x: 380 - w / 2 - (v === 40 ? 0 : 1), y: 174, width: w, height: hh, rx: 2 })) q('[data-load]').setAttribute(k, String(val));
+			const r = halfWaves(l(), nu(), v);
+			const amp = stringAmplitude(A, nu(), v, l());
+			const n = Math.round(r);
+			const word = n >= 1 && Math.abs(r - n) <= 0.03 + 1e-9 ? halves(n) : amp < 2 * A ? QUIET : BETWEEN;
+			q('[data-nu-out]').textContent = `${numT(nu(), 1)} Гц`;
+			q('[data-l-out]').textContent = `${num(l(), 1)} м`;
+			q('[data-read]').innerHTML =
+				`<li><span>Длина волны <i>λ</i> = <i>υ</i>/<i>ν</i></span><b>${num(v / nu(), 2)} м</b></li>` +
+				`<li><span>Полуволн на струне <i>l</i> : <i>λ</i>/2</span><b>${num(r, 2)}</b></li>` +
+				`<li><span>Наибольшая амплитуда</span><b>${num(amp, 1)} мм</b></li>` +
+				`<li class="iv-key iv-is-w"><span>На струне</span>${oneOf([QUIET, BETWEEN, halves(5), word], word)}</li>`;
+			draw();
+		};
+		for (const i of [nuIn, lIn]) i.addEventListener('input', update);
+		q('[data-v0]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			v = Number(b.dataset.v);
+			press(q('[data-v0]'), b.dataset.v!);
+			update();
+		});
+		const wake = loop(root, (dt) => {
+			if (!running) return false;
+			phase = (phase + (TAU * nu() * dt) / SLOW) % TAU;
+			draw();
+			return true;
+		});
+		play.addEventListener('click', () => {
+			running = !running;
+			play.textContent = running ? 'Пауза' : 'Пуск';
+			if (running) wake();
+		});
+		update();
+	}
+</script>

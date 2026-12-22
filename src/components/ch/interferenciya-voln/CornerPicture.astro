@@ -1,0 +1,120 @@
+---
+/**
+ * «Дифракция волн» (grade 11), «Голос за углом»: two plans of one place, 4,2 × 2,9 м (72 px per м): a room on the left, a wall
+ * with an open door 0,9 м wide, a corridor. The sound comes from the depth of the room, so its fronts at the door are
+ * straight. A listener (a head from above) stands 2 м from the middle of the door, 60° off the axis.
+ *   170 Гц: λ = 340/170 = 2 м, circles spread into the corridor;   6800 Гц: λ = 5 см, a beam straight through the door.
+ * The field behind the door is that of DiffractionLab (interf.ts: screenColumn). Relative amplitude, the listener against a
+ * point 2 м straight in front of the door: 40 % and 4 %. The walls of the corridor do not reflect.
+ * λ is to scale in both panels (5 см = 3,6 px). The fields are computed once, in slices of 10 ms when the picture comes
+ * near the screen, so nothing freezes; then only the phase turns. The motion is slowed.
+ */
+import IvStyles from './IvStyles.astro';
+const PANELS = [
+	{ nu: '170', lam: 2, len: '2 м', pct: '40 %', cols: 302, rows: 209, period: 2.4 },
+	{ nu: '6800', lam: 0.05, len: '5 см', pct: '4 %', cols: 604, rows: 418, period: 1.2 },
+];
+const [S, XW, YD] = [72, 94, 158]; // px per м; the wall and the middle of the door, px
+const [LX, LY] = [XW + 2 * 0.5 * S, YD - 2 * Math.sin(Math.PI / 3) * S];
+---
+
+<IvStyles />
+<figure class="g7 g7--pic mk11 iv crn not-content" data-iv-crn>
+	<div class="g7__grid is-two">
+		{PANELS.map((p) => (
+			<div>
+				<p class="crn__t"><b>{p.nu}&nbsp;Гц</b>, <i>λ</i> = {p.len}</p>
+				<div class="iv-tank">
+					<canvas width={p.cols} height={p.rows} data-lam={p.lam} data-period={p.period}></canvas>
+					<svg class="g7__svg" viewBox="0 0 302 209" role="img" aria-label={`Звук ${p.nu} герц: у слушателя сбоку от двери ${p.pct} амплитуды напротив двери`}>
+						<path class="crn__wall" d={`M${XW - 7} -2H${XW}V${YD - 0.45 * S}H${XW - 7}ZM${XW - 7} 212H${XW}V${YD + 0.45 * S}H${XW - 7}Z`}></path>
+						<g transform={`translate(${LX} ${LY}) rotate(120)`}>
+							<ellipse class="crn__head" cx="0" cy="-9" rx="3.4" ry="2.4"></ellipse>
+							<ellipse class="crn__head" cx="0" cy="9" rx="3.4" ry="2.4"></ellipse>
+							<path class="crn__head" d="M9 -3L13 0L9 3Z"></path>
+							<ellipse class="crn__hair" rx="10" ry="8.4"></ellipse>
+						</g>
+						<text class="t-plate t-s" x={LX} y={LY + 30} text-anchor="middle">слушатель: {p.pct}</text>
+						<text class="t-plate" x="8" y="20">комната</text>
+						<text class="t-plate" x="294" y="20" text-anchor="end">коридор</text>
+					</svg>
+				</div>
+			</div>
+		))}
+	</div>
+	<figcaption class="g7__caption">
+		Вид сверху, в масштабе. Громкоговоритель стоит в глубине комнаты. Проценты — амплитуда у слушателя по сравнению с точкой на том же расстоянии прямо напротив двери. Стены коридора звук не отражают, движение замедлено.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.crn .crn__t {
+		margin: 0 0 0.35rem;
+		text-align: center;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.crn .g7__svg .crn__wall {
+		fill: var(--g7-wood-dark);
+		stroke: var(--sl-color-white);
+		stroke-width: 1;
+	}
+	.crn .g7__svg .crn__head {
+		fill: var(--g7-skin);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1;
+	}
+	.crn .g7__svg .crn__hair {
+		fill: var(--iv-s);
+		stroke: var(--g7-paper);
+		stroke-width: 1.4;
+	}
+</style>
+
+<script>
+	import { TAU, screenColumn } from './interf';
+	import { loop, newField, newRipple, throttled } from './ui';
+	const DOOR = 0.9; // м
+	const [WIDE, XW, YD] = [302 / 72, 94 / 72, 158 / 72]; // м
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-crn]')) {
+		const panels = [...root.querySelectorAll('canvas')].map((c) => {
+			const water = newRipple(c, 1.25);
+			return { water, f: newField(water.nx, water.ny), lam: Number(c.dataset.lam), T: Number(c.dataset.period), next: 0 };
+		});
+		let t = 0;
+		const draw = () => {
+			for (const p of panels) if (p.next === p.water.nx) p.water.draw([[p.f, (TAU * t) / p.T]]);
+		};
+		/** Columns of the fields for at most 10 ms, then the page gets its turn. */
+		const work = () => {
+			const till = performance.now() + 10;
+			for (const p of panels) {
+				const { nx, ny } = p.water;
+				const step = WIDE / nx;
+				while (p.next < nx && performance.now() < till) {
+					const i = p.next++;
+					const x = (i + 0.5) * step - XW;
+					const col = x > 0 ? screenColumn(p.lam, x, 2.7) : null;
+					for (let j = 0; j < ny; j++) {
+						const u = col ? col.gap(YD - (j + 0.5) * step, DOOR) : [Math.cos((TAU * x) / p.lam), Math.sin((TAU * x) / p.lam)];
+						p.f.re[j * nx + i] = u[0];
+						p.f.im[j * nx + i] = u[1];
+					}
+				}
+			}
+			draw();
+			if (panels.some((p) => p.next < p.water.nx)) setTimeout(work, 0);
+			else root.dataset.ready = '';
+		};
+		for (const p of panels) p.water.draw([[p.f, 0]]); // still air until the field is ready
+		new IntersectionObserver((e, o) => {
+			if (!e.some((x) => x.isIntersecting)) return;
+			o.disconnect();
+			work();
+		}, { rootMargin: '900px' }).observe(root);
+		loop(root, throttled(16, (dt) => {
+			t += dt;
+			draw();
+		}));
+	}
+</script>

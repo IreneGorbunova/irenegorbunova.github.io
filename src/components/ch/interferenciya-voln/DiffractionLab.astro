@@ -1,0 +1,192 @@
+---
+/**
+ * «Дифракция волн» (grade 11), «Проверим на модели»: the ripple tank of TwoSourcesLab, 24 × 16 см from above (15 px per
+ * см), a vibrating ruler at x = 0,6 см sends plane waves of amplitude 1 to the line x = 8 см with a wall that has a gap
+ * of the width a, or with an obstacle of the width a. υ = 24 см/с, slowed 10 times.
+ * Field behind the line (interf.ts: screenColumn): u(x, y) = (ik/2)∫H₁⁽¹⁾(kr)(x/r)dy′ over the gap; behind the obstacle the
+ * incoming wave minus the field of a gap of the same width. Before the line only the incoming wave is drawn. The running
+ * integrals of one λ are kept, so a new width costs only a subtraction; the animation only turns the phase (25 frames
+ * per second). Dashed: the edges of the geometric shadow. The float M is movable; its amplitude is |u| in % of the
+ * incoming wave.
+ * Checks (against scipy): obstacle, M on the axis 6 см behind: a = 8: λ = 1 → 18 %,
+ * λ = 4 → 32 %; a = 2: 57 % and 74 %; a = 1, λ = 4 → 86 %. Gap a = 8, λ = 1, 12 см straight on: 102 %.
+ */
+import IvStyles from './IvStyles.astro';
+---
+
+<IvStyles />
+<figure class="g7 mk11 iv dfr fs2 fs2--wide not-content" style="--fs2-pic: 1.75fr" data-iv-dfr>
+	<div class="g7__grid">
+		<div class="iv-pics mk-pics">
+			<div class="iv-tank">
+				<canvas width="384" height="256" data-water></canvas>
+				<svg class="g7__svg" viewBox="0 0 360 240" role="img" aria-label="Волновая ванна, вид сверху. Прямые волны от линейки подходят к стенке со щелью или к препятствию. Поплавок М за ними можно двигать" data-svg>
+					<rect class="iv-metal" x="5" y="6" width="5" height="228" rx="2" data-ruler></rect>
+					<path class="dfr__shadow" data-shadow></path>
+					<path class="dfr__wall" data-wall></path>
+					<text class="t-plate" data-ts>тень</text>
+					<text class="t-plate" data-ts2>тень</text>
+					<g data-m role="slider" aria-label="Поплавок М: двигайте стрелками" aria-valuetext="">
+						<circle class="iv-halo" r="17"></circle>
+						<circle class="iv-fs iv-ring" r="7"></circle>
+					</g>
+					<text class="t-plate t-s" data-tm></text>
+				</svg>
+			</div>
+		</div>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Что стоит на пути волн" data-kind>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="gap">Щель</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="obstacle">Препятствие</button>
+			</div>
+			<label class="g7__slider"><span>Ширина <i>a</i></span><output data-a-out></output><input type="range" min="1" max="8" step="1" value="6" data-a aria-label="Ширина щели или препятствия, сантиметры" /></label>
+			<label class="g7__slider"><span>Длина волны <i>λ</i></span><output data-lam-out></output><input type="range" min="1" max="4" step="0.5" value="1" data-lam aria-label="Длина волны, сантиметры" /></label>
+			<button type="button" class="g7__btn g7__btn--go iv-toggle" data-play>Пауза</button>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">
+		Вид сверху: гребни светлые, впадины тёмные. Скорость волн 24&nbsp;см/с, движение замедлено в 10&nbsp;раз. Отражённая волна не показана. Поплавок&nbsp;М можно перетащить: число рядом — его амплитуда в процентах от амплитуды падающей волны.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.dfr .g7__svg .dfr__wall {
+		fill: var(--g7-wood);
+		stroke: var(--sl-color-white);
+		stroke-width: 1;
+	}
+	.dfr .g7__svg .dfr__shadow {
+		fill: none;
+		stroke: hsl(50, 95%, 70%);
+		stroke-width: 1.8;
+		stroke-dasharray: 7 5;
+	}
+	:root[data-theme='light'] .dfr .g7__svg .dfr__shadow {
+		stroke: hsl(340, 70%, 34%);
+	}
+</style>
+
+<script>
+	import { TAU, diffractionKind, screenAmplitude, screenColumn } from './interf';
+	import { aroundPoint, f1, limit, loop, movable, newField, newRipple, num, oneOf, placeLabel, press, svgPoint, throttled, type Box, type Seg } from './ui';
+
+	const PX = 15;
+	const V = 24;
+	const SLOW = 10;
+	const XR = 0.6; // the ruler, см
+	const XW = 8; // the wall
+	const MID = 8;
+	const WORD = {
+		gap: { straight: 'волна идёт почти прямо', some: 'волна заметно заходит в область тени', round: 'волна огибает края во все стороны' },
+		obstacle: { straight: 'за препятствием тень', some: 'волна заметно заходит в область тени', round: 'волна огибает препятствие' },
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-dfr]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('[data-svg]');
+		const water = newRipple(q<HTMLCanvasElement>('[data-water]'), 1.25);
+		const { nx, ny } = water;
+		const f = newField(nx, ny);
+		const aIn = q<HTMLInputElement>('[data-a]');
+		const lamIn = q<HTMLInputElement>('[data-lam]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		const m = q<SVGGElement>('[data-m]');
+		let kind: 'gap' | 'obstacle' = 'gap';
+		let M: [number, number] = [14, 8];
+		let running = true;
+		let t = 0;
+		const lam = () => Number(lamIn.value);
+		const a = () => Number(aIn.value);
+
+		const xc = (i: number) => ((i + 0.5) * 24) / nx;
+		/** One running integral per column of cells behind the wall, for the present λ. */
+		let columns: { lam: number; cols: ReturnType<typeof screenColumn>[] } = { lam: 0, cols: [] };
+		const field = () => {
+			const L = lam();
+			const w = a();
+			const i0 = Math.ceil((XW * nx) / 24 - 0.5);
+			if (columns.lam !== L) columns = { lam: L, cols: Array.from({ length: nx - i0 }, (_, i) => screenColumn(L, xc(i + i0) - XW, 12.2)) };
+			for (let i = 0; i < nx; i++) {
+				const x = xc(i);
+				const h = (TAU * (x - XW)) / L;
+				for (let j = 0; j < ny / 2; j++) {
+					let u: [number, number] = x < XR ? [0, 0] : [Math.cos(h), Math.sin(h)];
+					if (i >= i0) u = columns.cols[i - i0][kind](MID - ((j + 0.5) * 16) / ny, w);
+					// the picture is symmetric about the axis of the gap
+					for (const n of [j * nx + i, (ny - 1 - j) * nx + i]) {
+						f.re[n] = u[0];
+						f.im[n] = u[1];
+					}
+				}
+			}
+		};
+		const frame = () => {
+			const wt = (TAU * V * t) / lam();
+			water.draw([[f, wt]]);
+			q('[data-ruler]').setAttribute('x', f1(5 + 2 * Math.cos(wt + (TAU * (XW - XR)) / lam())));
+		};
+		const marks = () => {
+			const xw = XW * PX;
+			const [y1, y2] = [(MID - a() / 2) * PX, (MID + a() / 2) * PX];
+			q('[data-wall]').setAttribute('d', kind === 'gap' ? `M${xw - 5} -2H${xw + 1}V${y1}H${xw - 5}ZM${xw - 5} 242H${xw + 1}V${y2}H${xw - 5}Z` : `M${xw - 5} ${y1}H${xw + 1}V${y2}H${xw - 5}Z`);
+			q('[data-shadow]').setAttribute('d', `M${xw + 4} ${y1}H360M${xw + 4} ${y2}H360`);
+			const [mx, my] = [M[0] * PX, (16 - M[1]) * PX];
+			m.setAttribute('transform', `translate(${f1(mx)} ${f1(my)})`);
+			const all: Box = { x: 3, y: 3, w: 354, h: 234 };
+			const edges: Seg[] = [[xw, y1, 360, y1], [xw, y2, 360, y2]];
+			const boxes: Box[] = [{ x: mx - 9, y: my - 9, w: 18, h: 18 }, { x: xw - 7, y: 0, w: 10, h: 240 }];
+			const amp = Math.round(100 * screenAmplitude(kind, lam(), a(), M[0] - XW, M[1] - MID));
+			const tm = q<SVGTextElement>('[data-tm]');
+			tm.textContent = `М: ${amp} %`;
+			m.setAttribute('aria-valuetext', `амплитуда ${amp} %`);
+			boxes.push(placeLabel(tm, aroundPoint(mx, my, 22).map(([x, y]) => [x + Math.sign(Math.round(x - mx)) * 20, y] as [number, number]), all, boxes, edges));
+			const xs = [330, 285, 240, 195, 160];
+			const [t1, t2] = [q<SVGTextElement>('[data-ts]'), q<SVGTextElement>('[data-ts2]')];
+			t2.style.display = kind === 'gap' ? '' : 'none';
+			if (kind === 'gap') {
+				boxes.push(placeLabel(t1, xs.map((x): [number, number] => [x, y1 - 14]), all, boxes, edges));
+				placeLabel(t2, xs.map((x): [number, number] => [x, y2 + 14]), all, boxes, edges);
+			} else placeLabel(t1, xs.map((x): [number, number] => [x, MID * PX]), all, boxes, edges);
+			q('[data-a-out]').textContent = `${a()} см`;
+			q('[data-lam-out]').textContent = `${num(lam(), 1)} см`;
+			q('[data-read]').innerHTML =
+				`<li><span><i>a</i> / <i>λ</i> = ${a()} / ${num(lam(), 1)}</span><b>${num(a() / lam(), 2)}</b></li>` +
+				`<li><span>Амплитуда у поплавка М</span><b>${amp} %</b></li>` +
+				`<li class="iv-key iv-is-w"><span>Итог:</span>${oneOf([...Object.values(WORD.gap), ...Object.values(WORD.obstacle)], WORD[kind][diffractionKind(a(), lam())])}</li>`;
+		};
+		const update = () => {
+			field();
+			marks();
+			frame();
+		};
+		const place = (x: number, y: number) => {
+			M = [limit(x / PX, XW + 0.6, 23.4), limit(16 - y / PX, 0.6, 15.4)];
+			marks();
+		};
+		movable(m, svg, () => [M[0] * PX, (16 - M[1]) * PX], place, [3, 3]);
+		svg.addEventListener('click', (e) => {
+			if (m.contains(e.target as Node)) return;
+			const p = svgPoint(svg, e);
+			if (p.x > XW * PX) place(p.x, p.y);
+		});
+		for (const i of [aIn, lamIn]) i.addEventListener('input', update);
+		q('[data-kind]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			kind = b.dataset.v as 'gap' | 'obstacle';
+			press(q('[data-kind]'), kind);
+			update();
+		});
+		const wake = loop(root, throttled(25, (dt) => {
+			t += dt / SLOW;
+			frame();
+		}, () => running));
+		play.addEventListener('click', () => {
+			running = !running;
+			play.textContent = running ? 'Пауза' : 'Пуск';
+			if (running) wake();
+		});
+		update();
+	}
+</script>

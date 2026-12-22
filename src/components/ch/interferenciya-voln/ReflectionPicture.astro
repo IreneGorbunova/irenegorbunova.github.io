@@ -1,0 +1,105 @@
+---
+/**
+ * «Стоячие волны» (grade 11), two pictures at their own sentences: a hump runs along a stretched cord to its end and
+ * comes back. 100 px per м, the cord 3 м, υ = 1 м/с, hump 0,8 м wide.
+ *   kind="fixed": the end is tied to a post, the hump comes back upside down;
+ *   kind="free": the end is a light ring that slides on a rod without friction, the hump comes back upright, and at the
+ *     turn the ring rises to twice its height.
+ * The real cord is the sum of the incoming and the reflected hump (interf.ts: withReflection, the method of images), so
+ * at the fixed end it is flat for a moment. The dashed outline is the hump on its way there. Heights enlarged. Real time:
+ * the hump starts at 0,5 м, reaches the end at 2,5 с, stands under its outline at 1 м at 4,5 с; loop 6,5 с.
+ */
+import IvStyles from './IvStyles.astro';
+interface Props {
+	kind: 'fixed' | 'free';
+}
+const { kind } = Astro.props;
+const MID = kind === 'fixed' ? 56 : 84;
+---
+
+<IvStyles />
+<figure class="g7 g7--pic g7--narrow mk11 iv rfl not-content" data-iv-rfl={kind}>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 360 112" role="img" aria-label={kind === 'fixed' ? 'Горб бежит по шнуру к столбу, к которому шнур привязан, и возвращается впадиной' : 'Горб бежит по шнуру к кольцу, которое скользит по стержню, и возвращается горбом'}>
+			{kind === 'fixed' ? (
+				<path class="rfl__post" d="M320 14H332V104H320ZM310 104H342V109H310Z"></path>
+			) : (
+				<path class="rfl__rod" d="M320 8V104M308 106H332"></path>
+			)}
+			<path class="iv-rest" d={`M20 ${MID}H320`}></path>
+			<path class="iv-line iv-1 rfl__ghost" data-ghost></path>
+			<g data-ghost-arrow><path class="mk-arrow iv-1" data-a1></path><path class="iv-f1" data-h1></path></g>
+			<path class="iv-cord" data-y></path>
+			<path class="mk-arrow iv-2" data-a2></path><path class="iv-f2" data-h2></path>
+			{kind === 'fixed' ? <circle class="rfl__knot" cx="321" cy={MID} r="4.5"></circle> : <ellipse class="rfl__ring" cx="320" rx="8" ry="4.5" data-ring></ellipse>}
+			<path class="iv-metal" d={`M15 ${MID - 10}h5v20h-5z`}></path>
+		</svg>
+	</div>
+	<figcaption class="g7__caption">
+		{kind === 'fixed' ? 'Конец шнура привязан к столбу.' : 'На конце шнура лёгкое кольцо, оно скользит по гладкому стержню.'} Пунктир — горб на пути к концу. Высота горба увеличена.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.rfl .g7__svg .rfl__ghost {
+		stroke-dasharray: 5 4;
+	}
+	.rfl .g7__svg .rfl__post {
+		fill: var(--g7-wood);
+		stroke: var(--g7-wood-dark);
+	}
+	.rfl .g7__svg .rfl__rod {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.rfl .g7__svg .rfl__knot {
+		fill: var(--iv-cord);
+	}
+	.rfl .g7__svg .rfl__ring {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 3.4;
+	}
+</style>
+
+<script>
+	import { hump, withReflection, type End } from './interf';
+	import { clamp, f1, loop, poly, setArrow } from './ui';
+	const [L, W, H] = [3, 0.8, 23]; // м, м, px
+	for (const root of document.querySelectorAll<HTMLElement>('[data-iv-rfl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const end = root.dataset.ivRfl as End;
+		const MID = end === 'fixed' ? 56 : 84;
+		const ring = root.querySelector('[data-ring]');
+		const px = (x: number) => 20 + 100 * x;
+		const incoming = (s: number, t: number) => hump(s - 0.5 - t, W);
+		const line = (f: (x: number) => number, x1 = 0, x2 = L) => poly(Array.from({ length: 201 }, (_, i): [number, number] => {
+			const x = x1 + ((x2 - x1) * i) / 200;
+			return [px(x), MID - H * f(x)];
+		}));
+		q('[data-ghost]').setAttribute('d', line((x) => hump(x - 1, W), 1 - W / 2, 1 + W / 2));
+		setArrow(q('[data-a1]'), q('[data-h1]'), px(0.82), MID - H - 12, px(1.18), MID - H - 12);
+		let T = 0;
+		const draw = () => {
+			const t = Math.min(T, 4.5);
+			const y = (x: number) => withReflection(incoming, L, end, x, t).y;
+			q('[data-y]').setAttribute('d', line(y));
+			ring?.setAttribute('cy', f1(MID - H * y(L)));
+			// the outline appears when the hump has left its place; the arrow of the reflected hump goes with it
+			const seen = String(clamp((t - 0.9) * 2));
+			q('[data-ghost]').setAttribute('opacity', seen);
+			q('[data-ghost-arrow]').setAttribute('opacity', seen);
+			const c = L - (t - 2.5);
+			// below the cord, so it never meets the arrow of the outline
+			const ya = MID + (end === 'fixed' ? H + 14 : 13);
+			setArrow(q('[data-a2]'), q('[data-h2]'), px(c) + 18, ya, t > 3 ? px(c) - 18 : px(c) + 18, ya);
+		};
+		loop(root, (dt) => {
+			T = (T + dt) % 6.5;
+			draw();
+			return true;
+		});
+		draw();
+	}
+</script>
