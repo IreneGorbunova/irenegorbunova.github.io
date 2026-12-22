@@ -2,6 +2,7 @@
 // In a chapter with a `glossary:` in its frontmatter, quantities and units are marked so that they open a note.
 import katex from 'katex';
 import { annotate, symKey } from './annotate.mjs';
+import { validMathml } from './mathml.mjs';
 import { leadingPunct, keepWithPunct } from './nobreak.mjs';
 
 const OPTS = {
@@ -21,10 +22,9 @@ const glossaryOf = (/** @type {any} */ ctx) => {
 
 const render = (/** @type {string} */ tex, /** @type {boolean} */ displayMode, /** @type {any} */ ctx) => {
 	const gloss = glossaryOf(ctx);
-	return {
-		raw: katex.renderToString(gloss ? annotate(tex, gloss) : tex, { ...OPTS, displayMode }),
-		mdxExpressions: false,
-	};
+	const html = validMathml(katex.renderToString(gloss ? annotate(tex, gloss) : tex, { ...OPTS, displayMode }));
+	// a pair of «~» (the wave over a letter) would be read as Markdown's strikethrough and vanish
+	return { raw: html.replaceAll('~', '&#126;'), mdxExpressions: false };
 };
 
 export const katexPlugin = {

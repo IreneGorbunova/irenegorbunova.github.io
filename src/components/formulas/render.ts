@@ -5,6 +5,7 @@ import katex from 'katex';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CollectionEntry } from 'astro:content';
+import { validMathml } from '../../plugins/mathml.mjs';
 import { leadingPunct, keepWithPunct } from '../../plugins/nobreak.mjs';
 
 export type Formula = NonNullable<CollectionEntry<'docs'>['data']['formulas']>[number];
@@ -13,7 +14,7 @@ const esc = (s: string) =>
 	s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const tex = (s: string, displayMode = false) =>
-	katex.renderToString(s, { displayMode, throwOnError: true });
+	validMathml(katex.renderToString(s, { displayMode, throwOnError: true }));
 
 /** Plain text with inline math in $…$; punctuation right after a formula stays on its line (plugins/nobreak.mjs). */
 export const inline = (s: string) => {
