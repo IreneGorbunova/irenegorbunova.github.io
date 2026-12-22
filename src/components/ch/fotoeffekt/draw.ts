@@ -1,5 +1,5 @@
 /**
- * Drawing helpers shared by the pictures and the opening scenes of «Фотоэффект» (server and client side).
+ * Drawing helpers of «Фотоэффект» that other chapters use too.
  */
 
 /**
@@ -19,9 +19,3 @@ export const packet = (x: number, y: number, ang: number, len: number, wl: numbe
 	}
 	return d;
 };
-
-/** Smoothstep on [0, 1], clamped. */
-export const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-
-/** Linear interpolation. */
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

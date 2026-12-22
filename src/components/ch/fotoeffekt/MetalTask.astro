@@ -1,0 +1,214 @@
+---
+/**
+ * The interactive task of «Уравнение Эйнштейна»: which metal is the cathode of the photocell made of. The pupil chooses a wavelength, finds the smallest
+ * braking voltage at which the meter shows zero (U_з) and computes A_вых = hν − eU_з. The photocell is that of PhotocellLab (tube.ts), the
+ * meter that of the experiment of Millikan (meterNA of physics.ts: 2 мкА at saturation, steps of 0,1 нА).
+ * Cases: калий at 400 нм, U_з = 0,90 В; цинк 250 нм, 0,77 В; цезий 480 нм, 0,79 В; медь 220 нм, 1,24 В; литий 300 нм, 1,73 В; the readings lie up to 1 %
+ * below U_з = (hν − A_вых)/e, which is 0,91; 0,77; 0,79; 1,25; 1,74 В.
+ */
+import FeStyles from './FeStyles.astro';
+import SpectrumSlider from './SpectrumSlider.astro';
+import { METALS, buildPhiTable } from './physics';
+---
+
+<FeStyles />
+<figure class="g7 spk fe fet fs2 fs2--wide not-content" style="--fs2-pic: 1.2fr" data-fe-task data-phi={JSON.stringify(buildPhiTable())}>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 262px; --hm: 210px; --ar: 1.25" role="img" aria-label="Фотоэлемент с катодом из неизвестного металла и прибор, который показывает силу фототока"></svg>
+		<div class="g7__side">
+			<p class="fet__q"><b data-no></b> Из какого металла катод?</p>
+			<SpectrumSlider start={700} />
+			<label class="g7__slider"><span>Тормозящее напряжение</span><output data-o="u"></output><input type="range" min="0" max="4.5" step="0.01" value="0" data-in="u" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-step="-0.01">−0,01&nbsp;В</button>
+				<button type="button" class="g7__btn" data-step="0.01">+0,01&nbsp;В</button>
+			</div>
+		</div>
+		<div class="fet__answer">
+			<div class="fe-metals" role="group" aria-label="Ответ: металл катода и его работа выхода">
+				{METALS.map((m) => <button type="button" class="g7__btn" data-answer={m.id}>{m.name}<small>{m.A.toFixed(1).replace('.', ',')}&nbsp;эВ</small></button>)}
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-next>Другой катод</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Наименьшее тормозящее напряжение, при котором прибор показывает ноль, и есть <i>U</i><sub>з</sub>.</figcaption>
+</figure>
+
+<style is:global>
+	.fet {
+		--msg: 2;
+		--msgm: 5;
+		--msgf: 4;
+	}
+	.fet .g7__side {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.fet .fet__q {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.fet .fet__answer {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.fet .fet__lcd {
+		fill: hsl(150, 40%, 7%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.4;
+	}
+	.fet .g7__svg .fet__digits {
+		font-size: 22px;
+		font-weight: 700;
+		fill: hsl(150, 80%, 66%);
+		font-variant-numeric: tabular-nums;
+	}
+	.fet .g7__btn.is-right,
+	.fet .g7__btn.is-right:hover {
+		background: color-mix(in oklab, var(--g7-green) 34%, var(--sl-color-gray-6));
+		border-color: var(--g7-green);
+	}
+	.fet .g7__btn.is-wrong,
+	.fet .g7__btn.is-wrong:hover {
+		background: color-mix(in oklab, var(--g7-red) 26%, var(--sl-color-gray-6));
+		border-color: var(--g7-red);
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.fet {
+			grid-template-rows: auto auto 1fr;
+		}
+		.igf-view__holder > .g7.fs2--wide.fet > .g7__grid > .g7__svg {
+			grid-row: 1 / span 3;
+		}
+		.igf-view__holder > .g7.fs2--wide.fet .fet__answer {
+			grid-column: 2;
+			grid-row: 2;
+		}
+		.igf-view__holder > .g7.fs2--wide.fet > .g7__caption {
+			grid-row: 3;
+		}
+	}
+</style>
+
+<script>
+	import { meterNA, photonEV, r2, stopReading, type PhiTable } from './physics';
+	import { spectrum } from './spectrum';
+	import { makeTube, type TubeState } from './tube';
+	import { f1, fmt, loop, metalOf, mk, scheme, slider } from './ui';
+
+	/** The metal, the wavelength of the shown solution. */
+	const CASES: [string, number][] = [
+		['k', 400],
+		['zn', 250],
+		['cs', 480],
+		['cu', 220],
+		['li', 300],
+	];
+	const START = 700; // нм: beyond the red boundary of every metal (цезий 691 нм), so there is no current at first
+	const AW = '<i>A</i><sub>вых</sub>';
+	const UZ = '<i>U</i><sub>з</sub>';
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fe-task]')) {
+		const table = JSON.parse(fig.dataset.phi!) as PhiTable;
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		const answers = [...fig.querySelectorAll<HTMLButtonElement>('[data-answer]')];
+		const tube = makeTube();
+		let k = 0;
+		let show = () => {};
+		const metal = () => metalOf(CASES[k][0]);
+		const spec = spectrum(fig, () => change());
+		const ui = slider(fig, 'u', () => change());
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const clear = () => {
+			for (const b of answers) b.classList.remove('is-right', 'is-wrong');
+		};
+		const reading = () => meterNA(table, spec.nm(), metal().A, +ui.value);
+		const state = (): TubeState => ({ nm: spec.nm(), A: metal().A, U: -ui.value, rate: 20, share: 0.5 });
+		const hint = () => {
+			if (photonEV(spec.nm()) <= metal().A) return say('Тока нет и без напряжения. Возьмите свет с меньшей длиной волны.');
+			if (reading() > 0) return say('Увеличивайте тормозящее напряжение, пока ток не исчезнет.');
+			say(`Ток исчез. Найдите наименьшее такое напряжение, вычислите ${AW}&nbsp;= <i>hν</i>&nbsp;− <i>e</i>${UZ} и выберите металл.`);
+		};
+		const change = () => {
+			q('[data-o="u"]').textContent = `${fmt(+ui.value, 2)}\u00a0В`;
+			clear();
+			hint();
+			show();
+		};
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const k1 = Math.min((W - 24) / 40, (H - 116) / 25);
+			const cx = W / 2;
+			const yc = H - 62 - 4.5 * k1;
+			tube.mount(mk(svg, 'g'), { cx, yc, k: k1, lamp: [cx - 9 * k1, 30] });
+			mk(svg, 'text', { class: 't-halo', x: f1(cx + 19 * k1), y: f1(yc - 16 * k1 - 6), 'text-anchor': 'end' }, 'анод');
+			mk(svg, 'text', { class: 't-b t-halo', x: f1(cx + 17.5 * k1), y: f1(yc - 7), 'text-anchor': 'end' }, 'катод: ?');
+			const y = H - 46;
+			mk(svg, 'text', { x: 14, y: y + 23 }, 'Сила фототока');
+			mk(svg, 'rect', { class: 'fet__lcd', x: f1(W - 146), y, width: 134, height: 36, rx: 6 });
+			const digits = mk(svg, 'text', { class: 'fet__digits', x: f1(W - 22), y: y + 26, 'text-anchor': 'end' });
+			show = () => {
+				digits.textContent = `${fmt(reading(), 1)}\u00a0нА`;
+				tube.paint(state());
+			};
+			show();
+		}, 420);
+		const load = () => {
+			tube.clear();
+			q('[data-no]').textContent = `Катод ${k + 1} из ${CASES.length}.`;
+			spec.set(START);
+			ui.value = '0';
+			change();
+		};
+		loop(fig, (dt) => {
+			tube.step(dt, state());
+			tube.paint(state());
+			return true;
+		});
+		const ev = (v: number) => `${fmt(v, 2)}\u00a0эВ`;
+		/** «3,11 эВ − 0,90 эВ = 2,21 эВ» at the wavelength nm, with U_з as the meter gives it. */
+		const sum = (nm: number) => `${ev(photonEV(nm))} − ${ev(stopReading(table, nm, metal().A))} = ${ev(r2(r2(photonEV(nm)) - stopReading(table, nm, metal().A)))}`;
+		for (const b of answers)
+			b.addEventListener('click', () => {
+				clear();
+				const m = metalOf(b.dataset.answer!);
+				const nm = spec.nm();
+				if (m === metal()) {
+					b.classList.add('is-right');
+					return say(`Верно, это ${m.name.toLowerCase()}, ${fmt(m.A, 1)}&nbsp;эВ: ${sum(photonEV(nm) > m.A ? nm : CASES[k][1])}.`, 'is-right');
+				}
+				b.classList.add('is-wrong');
+				say(photonEV(nm) > m.A ? `У этого металла при <i>λ</i>&nbsp;=&nbsp;${nm}&nbsp;нм задерживающее напряжение было бы ${fmt(stopReading(table, nm, m.A), 2)}&nbsp;В. Проверьте расчёт: ${AW}&nbsp;= <i>hν</i>&nbsp;− <i>e</i>${UZ}.` : `У этого металла при <i>λ</i>&nbsp;=&nbsp;${nm}&nbsp;нм фотоэффекта не было бы.`, 'is-wrong');
+			});
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-step]'))
+			b.addEventListener('click', () => {
+				ui.value = String(r2(+ui.value + Number(b.dataset.step)));
+				change();
+			});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			load();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const [id, nm] = CASES[k];
+			const uz = stopReading(table, nm, metal().A);
+			spec.set(nm);
+			ui.value = String(uz);
+			change();
+			q(`[data-answer="${id}"]`).classList.add('is-right');
+			const hv = r2(photonEV(nm));
+			say(`<i>hν</i>&nbsp;= <i>hc</i>/<i>λ</i>&nbsp;= ${ev(hv)}. ${UZ}&nbsp;= ${fmt(uz, 2)}&nbsp;В, значит, <i>e</i>${UZ}&nbsp;= ${ev(uz)}. ${AW}&nbsp;= ${ev(hv)} − ${ev(uz)} = ${ev(r2(hv - uz))}: это ${metal().name.toLowerCase()}, ${fmt(metal().A, 1)}&nbsp;эВ.`, 'is-right');
+		});
+		load();
+	}
+</script>

@@ -1,7 +1,7 @@
 /**
  * Physics shared by the photoeffect chapter models.
  *
- * Constants are the school values (Мякишев, Касьянов), so that every number a pupil sees
+ * Constants are the school values, so that every number a pupil sees
  * can be checked on a calculator: h = 6,63·10⁻³⁴ Дж·с, c = 3·10⁸ м/с, e = 1,6·10⁻¹⁹ Кл,
  * m = 9,1·10⁻³¹ кг.
  *
@@ -24,17 +24,17 @@ export const HC = ((H * C) / E) * 1e9;
 
 export type Metal = { id: string; name: string; gen: string; A: number };
 /**
- * Work functions, rounded: CRC Handbook of Chemistry and Physics (polycrystalline values and
- * ranges for typical faces); zinc as in Russian school tables. Real samples differ by tenths
- * of an electronvolt depending on the surface.
+ * Work functions, the school values: the tables of Рымкевич's problem book and of Енохович's handbook of physics. They lie up to
+ * 0,5 эВ below the values for clean polycrystals; real samples differ by tenths of an electronvolt depending on the surface.
+ * The red boundaries hc/A: 691, 565, 518, 296, 283, 235 нм.
  */
 export const METALS: Metal[] = [
-	{ id: 'cs', name: 'Цезий', gen: 'цезия', A: 2.1 },
-	{ id: 'k', name: 'Калий', gen: 'калия', A: 2.3 },
-	{ id: 'li', name: 'Литий', gen: 'лития', A: 2.9 },
+	{ id: 'cs', name: 'Цезий', gen: 'цезия', A: 1.8 },
+	{ id: 'k', name: 'Калий', gen: 'калия', A: 2.2 },
+	{ id: 'li', name: 'Литий', gen: 'лития', A: 2.4 },
 	{ id: 'zn', name: 'Цинк', gen: 'цинка', A: 4.2 },
-	{ id: 'cu', name: 'Медь', gen: 'меди', A: 4.5 },
-	{ id: 'pt', name: 'Платина', gen: 'платины', A: 5.6 },
+	{ id: 'cu', name: 'Медь', gen: 'меди', A: 4.4 },
+	{ id: 'pt', name: 'Платина', gen: 'платины', A: 5.3 },
 ];
 
 /** Photon energy, эВ. */
@@ -152,7 +152,7 @@ export function hueOf(nm: number) {
 	}
 	return 0;
 }
-/** CSS colour that uses the theme lightness tokens --fe-sat / --fe-lit (set by the component). */
+/** CSS colour that uses the theme lightness tokens --fe-sat / --fe-lit (FeStyles.astro). */
 export function lightColor(nm: number, alpha = 1) {
 	const h = hueOf(nm).toFixed(0);
 	const sat = nm < 380 ? 'calc(var(--fe-sat) * 0.45)' : 'var(--fe-sat)';
@@ -160,7 +160,7 @@ export function lightColor(nm: number, alpha = 1) {
 }
 
 export function colourName(nm: number) {
-	if (nm < 380) return 'ультрафиолет';
+	if (nm < 380) return 'УФ';
 	if (nm < 450) return 'фиолетовый';
 	if (nm < 485) return 'синий';
 	if (nm < 500) return 'голубой';
@@ -170,36 +170,45 @@ export function colourName(nm: number) {
 	return 'красный';
 }
 
-/* ---------- formatting ---------- */
-/** Round half away from zero to the given number of decimals. */
-export const round = (v: number, digits = 2) => Math.sign(v) * (Math.round(Math.abs(v) * 10 ** digits) / 10 ** digits);
-export const fmt = (v: number, digits = 2) =>
-	round(v, digits).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-/** Number for KaTeX: decimal comma, no grouping. */
-export const tex = (v: number, digits = 2) => round(v, digits).toFixed(digits).replace('.', '{,}');
-/** a·10^n for KaTeX with the given number of decimals in the mantissa. */
-export function sci(v: number, digits = 2) {
-	let n = Math.floor(Math.log10(Math.abs(v)));
-	let m = v / 10 ** n;
-	if (+m.toFixed(digits) >= 10) {
-		n += 1;
-		m /= 10;
-	}
-	return `{${tex(m, digits)}\\cdot10^{${n}}}`;
-}
-
-/* ---------- photocell scene (SVG units) ---------- */
-/** px per mm; the tube is drawn to scale. */
-export const K = 9;
-export const CX = 250;
-/** y of the cathode surface and of the anode mesh. */
-export const YC = 322;
-export const YA = YC - GAP * K;
+/* ---------- timing of the photocell animation ---------- */
 /** Animation time per real nanosecond: motion is slowed down 4·10⁷ times. */
 export const TS = 0.04;
 /** Acceleration of an electron in the gap per volt, мм/нс². */
 export const ACC_PER_VOLT = (E / (M * GAP * 1e-3)) * 1e-15;
 /** Speed of an electron with energy ev (эВ), мм/нс. */
 export const speedMmNs = (ev: number) => Math.sqrt((2 * Math.max(ev, 0) * E) / M) * 1e-6;
-/** Saturation current at 100 % intensity, мкА. */
+/** Saturation current of the photocell at 100 % of the photons, мкА. */
 export const I_MAX = 8;
+
+/* ---------- measuring the stopping voltage ---------- */
+/** Saturation current of the photocell whose stopping voltage is measured, нА. */
+export const I_METER = 2000;
+/** The meter: the current at the braking voltage U (В), rounded to 0,1 нА as the display shows it. */
+export const meterNA = (t: PhiTable, nm: number, A: number, U: number) => Math.round(I_METER * currentShare(t, -U, photonEV(nm) - A) * 10) / 10;
+/** The smallest braking voltage at which the meter shows zero, in steps of 0,01 В; 0 without a photoeffect. */
+export const stopReading = (t: PhiTable, nm: number, A: number) => {
+	let i = 0;
+	while (meterNA(t, nm, A, i / 100) > 0) i++;
+	return i / 100;
+};
+/** The straight line U = kν + b through measured points (least squares). */
+export const fitLine = (pts: { nu: number; U: number }[]) => {
+	const mx = pts.reduce((s, p) => s + p.nu, 0) / pts.length;
+	const my = pts.reduce((s, p) => s + p.U, 0) / pts.length;
+	const k = pts.reduce((s, p) => s + (p.nu - mx) * (p.U - my), 0) / pts.reduce((s, p) => s + (p.nu - mx) ** 2, 0);
+	return { k, b: my - k * mx };
+};
+
+/* ---------- energies as they are printed ---------- */
+/** A value rounded to two decimals, half away from zero. */
+export const r2 = (v: number) => (Math.sign(v) * Math.round(Math.abs(v) * 100)) / 100;
+/** E_к as hν − A_вых of the printed (rounded) values, so that the printed sum is exact; negative below the red boundary. */
+export const kineticShown = (nm: number, A: number) => r2(r2(photonEV(nm)) - A);
+
+/* ---------- the estimate of the wave theory ---------- */
+/** The area from which an electron could gather the energy of a wave: the size of an atom, м². */
+export const S_ATOM = 1e-20;
+/** Energy gathered in t seconds in light of the intensity I (Вт/м²), эВ. */
+export const gathered = (I: number, t: number) => (I * S_ATOM * t) / E;
+/** The time in which a wave of the intensity I gives an electron the energy A (эВ), с. */
+export const waveTime = (I: number, A: number) => (A * E) / (I * S_ATOM);

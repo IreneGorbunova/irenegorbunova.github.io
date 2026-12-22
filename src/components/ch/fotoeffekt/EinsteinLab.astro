@@ -1,0 +1,268 @@
+---
+/**
+ * The model that leads to Einstein's equation: the energy of an electron, to scale, from −7 to +4,6 эВ. E = 0 is an electron at rest outside the
+ * metal; the fastest electrons of the metal lie at −A_вых (METALS of physics.ts), those below them are the filled band. A photon lifts one electron of
+ * that level by hν = hc/λ. If hν > A_вых, it leaves with E_к = hν − A_вых at a speed ∝ √E_к; otherwise it rises to the tip of the arrow and falls back.
+ * The printed E_к is the difference of the printed hν and A_вых. Times and distances along x are symbolic.
+ */
+import FeStyles from './FeStyles.astro';
+import SpectrumSlider from './SpectrumSlider.astro';
+import { METALS } from './physics';
+---
+
+<FeStyles />
+<figure class="g7 g7--stack spk fe fen fs2 fs2--wide not-content" style="--fs2-pic: 1.5fr" data-fe-ein>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 256px; --hm: 278px; --ar: 1.25" role="img" aria-label="Шкала энергии электрона: уровень электронов в металле, стрелка энергии фотона, работа выхода и кинетическая энергия вылетевшего электрона"></svg>
+		<div class="g7__side">
+			<div class="fen__top spk-full">
+				<SpectrumSlider start={400} />
+				<div class="g7__row fen__btns">
+					<button type="button" class="g7__btn g7__btn--go" data-shoot>Пустить фотон</button>
+					<button type="button" class="g7__btn" aria-pressed="true" data-stream>Поток фотонов</button>
+				</div>
+			</div>
+			<div class="fe-metals spk-full" role="group" aria-label="Металл и его работа выхода">
+				{METALS.map((m, i) => <button type="button" class="g7__btn" data-metal={m.id} aria-pressed={i ? 'false' : 'true'}>{m.name}<small>{m.A.toFixed(1).replace('.', ',')}&nbsp;эВ</small></button>)}
+			</div>
+			<ul class="g7__read spk-full">
+				<li class="is-line" data-o="parts"></li>
+				<li class="is-line is-warm" data-o="sum"></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Показаны электроны, которые вылетают с самой поверхности. Электроны из глубины теряют часть энергии по пути и вылетают медленнее.</figcaption>
+</figure>
+
+<style is:global>
+	.fen .g7__side {
+		gap: 0.5rem 1.2rem;
+	}
+	.fen .fen__top {
+		display: grid;
+		gap: 0.5rem 1.4rem;
+	}
+	@container (min-width: 34.01rem) {
+		.g7__side .fen__top {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.fen .fen__btns {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0.3rem;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .fen .fen__top {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.igf-view__holder .fen .fen__btns {
+			flex-direction: row;
+		}
+		.igf-view__holder .fen .g7__read li {
+			font-size: var(--sl-text-xs);
+			white-space: nowrap;
+		}
+	}
+	.fen .g7__read {
+		--read: 17rem;
+	}
+	.fen .g7__read li {
+		padding-inline: 0.3rem;
+	}
+	.fen .fen__inside {
+		fill: color-mix(in oklab, var(--g7-steel) 22%, var(--g7-paper));
+	}
+	.fen .fen__band {
+		fill: color-mix(in oklab, var(--g7-steel) 55%, var(--g7-paper));
+	}
+	.fen .fen__wall {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.fen .fen__zero {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.3;
+		stroke-dasharray: 6 4;
+	}
+	.fen .fen__work {
+		fill: none;
+		stroke: var(--fe-a);
+		stroke-width: 2;
+	}
+	.fen .fen__workhead {
+		fill: var(--fe-a);
+	}
+	.fen .fen__photon {
+		fill: none;
+		stroke-width: 3.4;
+	}
+</style>
+
+<script>
+	import { METALS, kineticShown, lightColor, photonEV, r2 } from './physics';
+	import { spectrum } from './spectrum';
+	import { clamp, ease, electron, f1, fmt, head, loop, metals, mk, part, photon, scheme, toggle, type Electron, type Photon } from './ui';
+
+	const [LO, HI] = [-7, 4.6]; // эВ
+	const [FLY, RISE, FALL, EVERY] = [0.45, 0.5, 0.6, 1.2]; // с
+	const SPEED = 95; // px/с at 1 эВ
+	const LIFE = 6; // с outside, then a slow electron fades
+	type Shot = { nm: number; A: number; t: number; ph?: Photon; e?: Electron };
+	const [NU, AW, EK] = ['<i>hν</i>', '<i>A</i><sub>вых</sub>', '<i>E</i><sub>к</sub>'];
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fe-ein]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const stream = q<HTMLButtonElement>('[data-stream]');
+		let metal = METALS[0];
+		let shots: Shot[] = [];
+		let since = 0.9;
+		let paint = () => {};
+		let plan = () => {};
+		const spec = spectrum(fig, () => read());
+
+		const read = () => {
+			const hv = r2(photonEV(spec.nm()));
+			const Ek = kineticShown(spec.nm(), metal.A);
+			const ev = (v: number) => `${fmt(v, 2)}\u00a0эВ`;
+			const [nu, work] = [`${NU}\u00a0=\u00a0${ev(hv)}`, `${AW}\u00a0=\u00a0${ev(metal.A)}`];
+			const leaves = photonEV(spec.nm()) > metal.A;
+			q('[data-o="parts"]').innerHTML = `<span>${leaves ? `${nu}, ${work}, ${EK}\u00a0=\u00a0${ev(Ek)}` : `${nu} ${Ek < 0 ? '' : 'чуть '}меньше ${work}`}</span>`; // «чуть»: the printed values are equal
+			q('[data-o="sum"]').innerHTML = leaves ? `<b>${ev(hv)} = ${ev(metal.A)} + ${ev(Ek)}</b>` : 'Электрон остаётся в металле.';
+			plan();
+		};
+
+		const layout = (W: number, H: number, narrow: boolean) => {
+			svg.replaceChildren();
+			const [top, bottom] = [14, H - 8];
+			const Y = (ev: number) => bottom - ((ev - LO) / (HI - LO)) * (bottom - top);
+			const [x0, xm] = [36, narrow ? W * 0.7 : W * 0.55];
+			const xa = x0 + (xm - x0) * (narrow ? 0.62 : 0.6);
+			const xe = xa + 17;
+			const xk = xe + 17;
+			mk(svg, 'rect', { class: 'fen__inside', x: x0 + 12, y: f1(Y(0)), width: f1(xm - x0 - 12), height: f1(bottom - Y(0)) });
+			const band = mk(svg, 'rect', { class: 'fen__band', x: x0 + 12, width: f1(xm - x0 - 12) });
+			mk(svg, 'path', { class: 'fen__wall', d: `M${x0 + 12} ${f1(Y(0))}V${f1(bottom)}H${f1(xm)}V${f1(Y(0))}` });
+			mk(svg, 'path', { class: 'fen__zero', d: `M${x0 + 1} ${f1(Y(0))}H${W - 8}` });
+			mk(svg, 'path', { class: 'fe-axis', d: `M${x0} ${f1(bottom)}V${top}${[-6, -4, -2, 2, 4].map((v) => `M${x0 - 4} ${f1(Y(v))}h4`).join('')}` });
+			mk(svg, 'path', { class: 'fe-axishead', d: head(x0, top - 8, 0, -1, 9) });
+			for (const v of [-6, -4, -2, 0, 2, 4]) mk(svg, 'text', { class: 't-small', x: x0 - 8, y: f1(Y(v) + 4), 'text-anchor': 'end' }, fmt(v, 0));
+			mk(svg, 'text', { x: x0 + 8, y: top + 3 }).innerHTML = '<tspan class="t-i">E</tspan>, эВ';
+			mk(svg, 'text', { x: f1((x0 + 12 + xm) / 2), y: f1(bottom - 7), 'text-anchor': 'middle' }, 'металл');
+			const say = narrow ? ['электрон', 'вышел', 'и покоится'] : ['электрон вышел и покоится'];
+			say.forEach((s, i) => mk(svg, 'text', { class: 't-small', x: W - 10, y: f1(Y(0) + 17 + 15 * i), 'text-anchor': 'end' }, s));
+			const crowd = mk(svg, 'g');
+			const work = mk(svg, 'path', { class: 'fen__work' });
+			const workHead = mk(svg, 'path', { class: 'fen__workhead' });
+			const xw = x0 + (narrow ? 24 : 60);
+			const name = (html: string, cls: string, x: number, anchor = 'start') => {
+				const t = mk(svg, 'text', { class: `t-b t-halo ${cls}`, x: f1(x), 'text-anchor': anchor });
+				t.innerHTML = html;
+				return t;
+			};
+			const index = (a: string, b: string) => `<tspan class="t-i">${a}</tspan><tspan dy="3" font-size="0.75em">${b}</tspan>`;
+			const workName = name(index('A', 'вых'), 't-a', xw + 8);
+			const arrow = mk(svg, 'path', { class: 'fen__photon' });
+			const arrowHead = mk(svg, 'path');
+			const arrowName = name('<tspan class="t-i">hν</tspan>', '', xa - 8, 'end');
+			const kin = mk(svg, 'path', { class: 'fe-earrow' });
+			const kinHead = mk(svg, 'path', { class: 'fe-ehead' });
+			const kinName = name(index('E', 'к'), 't-e', xk + 8);
+			const move = mk(svg, 'g');
+			for (const s of shots) s.ph = s.e = undefined;
+
+			plan = () => {
+				const yl = Y(-metal.A);
+				const hv = photonEV(spec.nm());
+				const Ek = hv - metal.A;
+				band.setAttribute('y', f1(yl));
+				band.setAttribute('height', f1(bottom - yl));
+				crowd.replaceChildren();
+				for (let x = xe; x > x0 + 22; x -= 24) electron(crowd, 5).move(x, yl);
+				for (let x = xe + 24; x < xm - 8; x += 24) electron(crowd, 5).move(x, yl);
+				work.setAttribute('d', `M${f1(xw)} ${f1(yl - 9)}V${f1(Y(0) + 7)}`);
+				workHead.setAttribute('d', head(xw, Y(0) + 1, 0, -1, 8) + head(xw, yl - 6, 0, 1, 8));
+				workName.setAttribute('y', f1((yl + Y(0)) / 2 + 4));
+				const tip = Y(hv - metal.A);
+				arrow.setAttribute('d', `M${f1(xa)} ${f1(yl)}V${f1(tip + 9)}`);
+				arrow.style.stroke = lightColor(spec.nm());
+				arrowHead.setAttribute('d', head(xa, tip, 0, -1, 11));
+				arrowHead.style.fill = lightColor(spec.nm());
+				arrowName.setAttribute('y', f1((yl + Math.max(tip, Y(0))) / 2 + 4));
+				const on = Ek > 0;
+				for (const e of [kin, kinHead, kinName]) e.style.display = on ? '' : 'none';
+				if (on) {
+					const h = Math.min(8, (Y(0) - tip) * 0.7);
+					kin.setAttribute('d', `M${f1(xk)} ${f1(Y(0))}V${f1(tip + h * 0.8)}`);
+					kinHead.setAttribute('d', head(xk, tip, 0, -1, h));
+					kinName.setAttribute('y', f1(Math.min(Y(0) - 7, (tip + Y(0)) / 2 + 5)));
+				}
+			};
+			paint = () => {
+				for (const s of shots) {
+					const yl = Y(-s.A);
+					const Ek = photonEV(s.nm) - s.A;
+					if (s.t < FLY) {
+						s.ph ??= photon(move, s.nm, 40, 5.5);
+						const f = s.t / FLY;
+						const [dx, dy] = [46, -(yl - top) - 10];
+						const ang = Math.atan2(-dy, -dx);
+						const back = 18;
+						s.ph.move(xe + dx * (1 - f) - back * Math.cos(ang), yl + dy * (1 - f) - back * Math.sin(ang), ang);
+						s.ph.fade(part(f, 0, 0.15));
+						continue;
+					}
+					s.ph?.remove();
+					s.ph = undefined;
+					s.e ??= electron(move, 5.5);
+					const t = s.t - FLY;
+					if (Ek > 0) {
+						const x = xe + Math.max(0, t - RISE) * SPEED * Math.sqrt(Ek);
+						s.e.move(x, Y(-s.A + (Ek + s.A) * ease(t / RISE)));
+						s.e.fade(Math.min(part(W - 6, x, x + 14), part(t, LIFE, LIFE - 0.6)));
+					} else s.e.move(xe, Y(-s.A + (Ek + s.A) * (t < RISE ? ease(t / RISE) : 1 - clamp((t - RISE) / FALL, 0, 1) ** 2)));
+				}
+				gone = (s) => {
+					const t = s.t - FLY;
+					const Ek = photonEV(s.nm) - s.A;
+					return Ek > 0 ? t > LIFE || xe + (t - RISE) * SPEED * Math.sqrt(Ek) > W : t > RISE + FALL;
+				};
+			};
+			plan();
+			paint();
+		};
+		let gone = (_s: Shot) => false;
+		const shoot = () => {
+			shots.push({ nm: spec.nm(), A: metal.A, t: 0 });
+			since = 0;
+		};
+		const step = (dt: number) => {
+			since += dt;
+			if (stream.getAttribute('aria-pressed') === 'true' && since >= EVERY) shoot();
+			for (const s of shots) s.t += dt;
+			shots = shots.filter((s) => !gone(s) || (s.ph?.remove(), s.e?.g.remove(), false));
+			paint();
+			return shots.length > 0 || stream.getAttribute('aria-pressed') === 'true';
+		};
+		scheme(svg, layout, 520);
+		const wake = loop(fig, step);
+		metals(fig, (m) => {
+			metal = m;
+			for (const s of shots) (s.ph?.remove(), s.e?.g.remove());
+			shots = [];
+			since = EVERY;
+			read();
+			wake();
+		});
+		q('[data-shoot]').addEventListener('click', () => {
+			if (since > 0.25) shoot();
+			wake();
+		});
+		toggle(stream, () => wake());
+		for (let i = 0; i < 100; i++) step(1 / 60);
+		read();
+	}
+</script>
