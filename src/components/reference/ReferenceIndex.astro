@@ -1,0 +1,820 @@
+---
+/**
+ * «Справочные материалы»: all tables of src/data/reference/. The page opens with a search field, the buttons of the
+ * topics and two larger ones, «ЕГЭ» and «ОГЭ»; a button opens the tables of its topic, one topic at a time, as the grades
+ * on «Формулы» do. The address keeps what is open: #<topic> (#teplovye, #ege) or #<table> (#nasyshchennyy-par). A
+ * closed topic is hidden="until-found": the browser's find on the page reaches it and opens it. Without JavaScript
+ * every topic shows. Everything here is static HTML (render.ts); reference.ts adds the search and the copying.
+ */
+import { getCollection } from 'astro:content';
+import { TABLES, TOPICS } from '../../data/reference/index.ts';
+import type { RefTable, TopicId } from '../../data/reference/types.ts';
+import { markup, tableHtml } from './render.ts';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const chapters = new Map((await getCollection('docs')).map((e) => [e.id, e.data.sidebar.label ?? e.data.title]));
+const chapterOf = (link: string) => {
+	const [slug, anchor] = link.split('#');
+	const label = chapters.get(`uchebnik/${slug}`);
+	if (!label) throw new Error(`Справочные материалы: нет главы ${slug}`);
+	return { href: `${base}uchebnik/${slug}/#${anchor}`, label: `${label}, ${slug.split('-')[0]} класс` };
+};
+const plural = (n: number) => `${n}\u00a0${n % 10 === 1 && n % 100 !== 11 ? 'таблица' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'таблицы' : 'таблиц'}`;
+
+const EXAMS: Partial<Record<TopicId, { file: string; year: string; source: string; note: string }>> = {
+	ege: {
+		file: 'spravochnye-dannye-ege-2027.pdf',
+		year: 'Как в демонстрационном варианте ЕГЭ 2027 года',
+		source: 'https://fipi.ru/ege/demoversii-specifikacii-kodifikatory',
+		note: 'Числа экзамена немного отличаются от основных таблиц: удельная теплоёмкость меди здесь 380, а в основной таблице 400 Дж/(кг·°C).',
+	},
+	oge: {
+		file: 'spravochnye-dannye-oge-2027.pdf',
+		year: 'Как в демонстрационном варианте ОГЭ 2027 года',
+		source: 'https://fipi.ru/oge/demoversii-specifikacii-kodifikatory',
+		note: 'Числа экзамена немного отличаются от основных таблиц: удельная теплоёмкость свинца здесь 130, а в основной таблице 140 Дж/(кг·°C).',
+	},
+};
+const topics = TOPICS.map((t) => ({ ...t, exam: EXAMS[t.id], tables: TABLES.filter((x) => x.topic === t.id) }));
+/** Constants — a long name, a letter, a number, a unit: in a narrow place the name takes a line of its own. */
+const stacks = (t: RefTable) => t.rows.some((r) => r.unit) && Boolean(t.columns[0].letters || (t.columns.length === 2 && t.columns[0].text));
+---
+
+<div class="rf not-content" data-rf>
+	<form class="rf-search" role="search" data-rf-search>
+		<label class="rf-search__label" for="rf-query">Вещество или величина</label>
+		<input class="rf-search__input" id="rf-query" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="медь, плотность…" />
+		<div class="rf-search__hints" data-rf-hints role="group" aria-label="Найдено" hidden></div>
+		<p class="rf-search__none" data-rf-none role="status" hidden></p>
+	</form>
+	<section class="rf-card" data-rf-card aria-live="polite" hidden></section>
+
+	<div class="rf-topics" role="group" aria-label="Разделы">
+		{
+			topics.map((t) => (
+				<a
+					class:list={['rf-topic', t.exam && 'rf-topic--exam']}
+					href={`#${t.id}`}
+					role="button"
+					aria-expanded="false"
+					aria-controls={t.id}
+					data-rf-topic={t.id}
+				>
+					<span class="rf-topic__name">{t.title}</span>
+					<span class="rf-topic__meta">{t.exam ? 'справочные данные, 2027' : plural(t.tables.length)}</span>
+				</a>
+			))
+		}
+	</div>
+	<p class="rf-all">
+		<a href={`${base}spravochnik/vse-tablicy.pdf`} download>Скачать все таблицы (PDF)</a>
+	</p>
+
+	{
+		topics.map((t) => (
+			<section class:list={['rf-panel', t.exam && 'rf-panel--exam']} id={t.id} aria-labelledby={`${t.id}-title`} data-rf-panel>
+				<h2 class="rf-panel__title" id={`${t.id}-title`}>
+					{t.exam ? (
+						<>
+							Справочные данные <span class="rf-caps">{t.title}</span>
+						</>
+					) : (
+						t.title
+					)}
+				</h2>
+				{t.exam ? (
+					<>
+						<p class="rf-panel__get">
+							<a class="rf-btn" href={`${base}spravochnik/${t.exam.file}`} download>
+								Скачать PDF
+							</a>
+						</p>
+						<p class="rf-panel__from">
+							{t.exam.year} (<a href={t.exam.source}>ФИПИ</a>). {t.exam.note}
+						</p>
+					</>
+				) : (
+					<ul class="rf-toc">
+						{t.tables.map((x) => (
+							<li>
+								<a href={`#${x.id}`}>{x.title}</a>
+							</li>
+						))}
+					</ul>
+				)}
+				<div class="rf-tables">
+					{t.tables.map((x) => (
+						<section class="rf-table" id={x.id} aria-labelledby={`${x.id}-title`} data-rf-table>
+							<div class="rf-table__top">
+								<h3 class="rf-table__title" id={`${x.id}-title`}>
+									{x.title}
+								</h3>
+								<button type="button" class="rf-btn rf-btn--line" data-rf-copy hidden>
+									Скопировать
+								</button>
+							</div>
+							<div
+								class:list={['rf-frame', x.wide && 'rf-frame--wide', x.tall && 'rf-frame--tall', stacks(x) && 'rf-frame--stack']}
+								tabindex={x.wide || x.tall ? 0 : undefined}
+								role={x.wide || x.tall ? 'region' : undefined}
+								aria-labelledby={x.wide || x.tall ? `${x.id}-title` : undefined}
+								set:html={tableHtml(x)}
+							/>
+							{x.note && <p class="rf-table__note" set:html={markup(x.note)} />}
+							{x.links.length > 0 && (
+								<p class="rf-table__more">
+									Подробно:{' '}
+									{x.links.map(chapterOf).map((c, i) => (
+										<>
+											{i > 0 && '; '}
+											<a href={c.href}>{c.label}</a>
+										</>
+									))}
+								</p>
+							)}
+						</section>
+					))}
+				</div>
+			</section>
+		))
+	}
+	<p class="rf-said" data-rf-said role="status"></p>
+</div>
+
+<script is:inline>
+	// Runs as soon as the tables are parsed, so a closed topic never flashes (the same scheme as FormulaIndex.astro).
+	(() => {
+		const root = document.querySelector('[data-rf]');
+		if (!root) return;
+		const buttons = [...root.querySelectorAll('[data-rf-topic]')];
+		const panels = [...root.querySelectorAll('[data-rf-panel]')];
+		let open = '';
+		const show = (id) => {
+			open = id;
+			for (const p of panels) {
+				if (p.id === id) p.removeAttribute('hidden');
+				else p.setAttribute('hidden', 'until-found');
+			}
+			for (const b of buttons) b.setAttribute('aria-expanded', String(b.dataset.rfTopic === id));
+		};
+		const setHash = (id, push) => {
+			const url = location.pathname + location.search + (id ? `#${id}` : '');
+			if (url !== location.pathname + location.search + location.hash) history[push ? 'pushState' : 'replaceState'](null, '', url);
+		};
+		const fromHash = () => {
+			const id = decodeURIComponent(location.hash.slice(1));
+			const el = id ? document.getElementById(id) : null;
+			const panel = el?.closest('[data-rf-panel]');
+			show(panel ? panel.id : '');
+			if (panel && el !== panel) el.scrollIntoView();
+		};
+		for (const b of buttons) {
+			b.addEventListener('click', (e) => {
+				e.preventDefault();
+				const id = b.dataset.rfTopic === open ? '' : b.dataset.rfTopic;
+				show(id);
+				setHash(id, true);
+			});
+			// a link styled as a button: Space presses it too
+			b.addEventListener('keydown', (e) => {
+				if (e.key !== ' ') return;
+				e.preventDefault();
+				b.click();
+			});
+		}
+		for (const p of panels)
+			p.addEventListener('beforematch', () => {
+				show(p.id);
+				// Firefox and Safari also fire this for a link to a table of a closed topic: that address stays
+				const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+				if (!p.contains(target)) setHash(p.id, false);
+			});
+		// a link to a table that is already in the address scrolls to it once more
+		root.addEventListener('click', (e) => {
+			const a = e.target.closest('a[href^="#"]:not([data-rf-topic])');
+			if (a && a.getAttribute('href') === location.hash) fromHash();
+		});
+		fromHash();
+		addEventListener('hashchange', fromHash);
+		addEventListener('popstate', fromHash);
+	})();
+</script>
+<script>
+	import './reference.ts';
+</script>
+
+<style is:global>
+	.rf {
+		position: relative;
+	}
+	.rf > * {
+		margin: 0;
+	}
+	.rf > * + *:not([hidden]) {
+		margin-top: 1.25rem;
+	}
+	.rf [hidden]:not([hidden='until-found']) {
+		display: none;
+	}
+	.rf a {
+		color: var(--sl-color-text-accent);
+	}
+	.rf :focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.rf-btn {
+		display: inline-block;
+		margin: 0;
+		padding: 0.5rem 1.1rem;
+		border: 1px solid var(--sl-color-accent);
+		border-radius: 999px;
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black) !important;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.rf-btn:hover {
+		filter: brightness(1.08);
+	}
+	.rf-btn--line {
+		flex: none;
+		min-width: 8.2rem;
+		padding: 0.35rem 0.9rem;
+		background: transparent;
+		color: var(--sl-color-text-accent) !important;
+	}
+	.rf-btn--line:hover {
+		filter: none;
+		background: var(--sl-color-accent-low);
+	}
+
+	/* ---------- search ---------- */
+	.rf-search {
+		display: grid;
+		gap: 0.5rem;
+	}
+	.rf-search__label {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.rf-search__input {
+		width: 100%;
+		min-height: 3rem;
+		padding: 0.6rem 1.1rem;
+		border: 1px solid var(--sl-color-gray-4);
+		border-radius: 999px;
+		background: var(--ig-surface);
+		color: var(--sl-color-white);
+		font: inherit;
+		font-size: 1.1rem;
+	}
+	.rf-search__input::placeholder {
+		color: var(--sl-color-gray-3);
+		opacity: 1;
+	}
+	.rf-search__hints {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+	.rf-hint {
+		padding: 0.35rem 0.85rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 999px;
+		background: var(--ig-surface);
+		color: var(--sl-color-white);
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		text-align: start;
+		cursor: pointer;
+	}
+	.rf-hint:hover,
+	.rf-hint.is-first {
+		border-color: var(--sl-color-accent);
+	}
+	.rf-search__none {
+		margin: 0;
+		color: var(--sl-color-gray-2);
+	}
+
+	/* ---------- card of a substance ---------- */
+	.rf-card {
+		padding: 1rem 1.25rem 1.1rem;
+		border: 1px solid var(--sl-color-accent);
+		border-radius: 1rem;
+		background: var(--ig-surface);
+	}
+	.rf-card__top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.rf-card__name {
+		margin: 0;
+		font-family: var(--ig-font-display);
+		font-size: 2.1rem;
+		font-weight: 400;
+		line-height: 1.2;
+		color: var(--sl-color-white);
+	}
+	.rf-card__close {
+		padding: 0.2rem 0.6rem;
+		border: 0;
+		background: none;
+		color: var(--sl-color-gray-2);
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		cursor: pointer;
+	}
+	.rf-card__close:hover {
+		color: var(--sl-color-white);
+	}
+	.rf-card__group {
+		margin: 0.7rem 0 0.1rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+	}
+	.rf-card__list {
+		margin: 0;
+	}
+	.rf-card__row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.1rem 1rem;
+		padding: 0.3rem 0;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+	}
+	.rf-card__row:last-child {
+		border-bottom: 0;
+	}
+	.rf-card__row dd {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.9rem;
+		margin: 0 0 0 auto;
+	}
+	.rf-card__value {
+		padding: 0.1rem 0.25rem;
+		border: 0;
+		border-radius: 0.3rem;
+		background: none;
+		color: var(--sl-color-white);
+		font: inherit;
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.rf-card__value:hover {
+		background: var(--sl-color-accent-low);
+	}
+
+	/* ---------- topics ---------- */
+	.rf-topics {
+		display: grid;
+		grid-template-columns: repeat(12, 1fr);
+		gap: 0.75rem;
+	}
+	.rf-topic {
+		display: grid;
+		grid-column: span 3;
+		align-content: center;
+		gap: 0.15rem;
+		min-height: 5.2rem;
+		padding: 0.7rem 0.9rem 0.8rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 1rem;
+		background: var(--ig-surface);
+		text-decoration: none;
+		cursor: pointer;
+		transition:
+			border-color 0.2s,
+			background-color 0.2s;
+	}
+	.rf a.rf-topic {
+		color: var(--sl-color-white);
+	}
+	.rf-topic--exam {
+		grid-column: span 6;
+		min-height: 6.4rem;
+		text-align: center;
+	}
+	.rf-topic:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.rf-topic[aria-expanded='true'] {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent-low);
+		box-shadow: inset 0 -3px 0 var(--sl-color-accent);
+	}
+	.rf-topic__name {
+		font-family: var(--ig-font-display);
+		font-size: 1.65rem;
+		line-height: 1.1;
+	}
+	/* capital letters are hard to read in the display font */
+	.rf-topic--exam .rf-topic__name,
+	.rf-caps {
+		font-family: var(--sl-font);
+	}
+	.rf-topic--exam .rf-topic__name {
+		font-size: 2.1rem;
+	}
+	.rf-caps {
+		font-size: 0.78em;
+	}
+	.rf-topic__meta {
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-2);
+	}
+	.rf-all {
+		font-size: var(--sl-text-sm);
+	}
+	/* seven topics: four and three; on a phone two in a row */
+	@media (min-width: 42.01rem) {
+		.rf-topic:nth-child(n + 5):not(.rf-topic--exam) {
+			grid-column: span 4;
+		}
+	}
+	@media (max-width: 42rem) {
+		.rf-topic {
+			grid-column: span 6;
+		}
+		.rf-topic:nth-child(7) {
+			grid-column: span 12;
+		}
+		.rf-topic:not(.rf-topic--exam) .rf-topic__name {
+			font-size: min(1.65rem, 6.6vw);
+		}
+	}
+
+	/* ---------- an open topic ---------- */
+	.rf-panel,
+	.rf-table {
+		scroll-margin-top: calc(var(--sl-nav-height, 4rem) + 1rem);
+	}
+	.rf-panel {
+		display: grid;
+		gap: 1rem;
+	}
+	.rf-panel[hidden='until-found'] {
+		gap: 0;
+	}
+	.rf-panel > * {
+		margin: 0;
+		min-width: 0;
+	}
+	.rf-panel__title {
+		font-family: var(--ig-font-display);
+		font-size: 2.5rem;
+		font-weight: 400;
+		line-height: 1.15;
+		color: var(--sl-color-white);
+	}
+	.rf-toc {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		padding: 0;
+		list-style: none;
+	}
+	.rf-toc a {
+		display: block;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 1rem;
+		color: var(--sl-color-gray-1);
+		font-size: var(--sl-text-sm);
+		line-height: 1.35;
+		text-decoration: none;
+	}
+	.rf-toc a:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.rf-panel__from {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.rf-tables {
+		display: grid;
+		gap: 2.25rem;
+		margin-top: 0.5rem;
+	}
+	@media (min-width: 60rem) {
+		.rf-panel--exam .rf-tables {
+			display: block;
+			columns: 2;
+			column-gap: 2rem;
+		}
+		.rf-panel--exam .rf-table {
+			margin-bottom: 2rem;
+			break-inside: avoid;
+		}
+	}
+	.rf-table {
+		min-width: 0;
+		container-type: inline-size;
+	}
+	/* a name and its number stay close enough to read along the line */
+	.rf-table:not(:has(.rf-frame--wide)):not(#konstanty) {
+		max-width: 37rem;
+	}
+	.rf-table__top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-bottom: 0.6rem;
+	}
+	.rf-table__title {
+		flex: 1 1 9.5rem;
+		margin: 0;
+		font-size: 1.15rem;
+		font-weight: 600;
+		line-height: 1.3;
+		color: var(--sl-color-white);
+	}
+	.rf-table__note,
+	.rf-table__more {
+		margin: 0.5rem 0 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+
+	/* ---------- the table ---------- */
+	.rf-frame {
+		position: relative;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		background: var(--ig-surface);
+		overflow-x: auto;
+	}
+	.rf-frame--tall {
+		max-height: min(34rem, 75vh);
+		overflow-y: auto;
+	}
+	.rf-frame table {
+		width: 100%;
+		border-collapse: separate;
+		border-spacing: 0;
+		font-size: 0.98rem;
+		line-height: 1.35;
+		color: var(--sl-color-white);
+	}
+	.rf-frame th,
+	.rf-frame td {
+		padding: 0.36rem 0.75rem;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		text-align: end;
+		vertical-align: baseline;
+		font-weight: 400;
+	}
+	.rf-frame tbody tr:last-child > * {
+		border-bottom: 0;
+	}
+	.rf-frame th:first-child {
+		text-align: start;
+	}
+	.rf-frame thead th {
+		vertical-align: bottom;
+		padding-block: 0.55rem;
+		border-bottom-color: var(--sl-color-gray-4);
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.rf-frame .rf-t {
+		text-align: center;
+	}
+	.rf-u,
+	.rf-frame td {
+		white-space: nowrap;
+	}
+	/* figures of one width: the text font of the site has old-style ones */
+	.rf-frame td,
+	.rf-frame tbody th,
+	.rf-u,
+	.rf-card__value {
+		font-family: KaTeX_Main, var(--sl-font);
+	}
+	.rf-frame tbody th:not(.rf-num) {
+		font-family: var(--sl-font);
+	}
+	.rf-frame td[data-n] {
+		padding-inline-end: calc(0.75rem + var(--pad, 0) * 0.5em);
+		cursor: copy;
+	}
+	.rf-frame tbody tr:hover > * {
+		background: color-mix(in srgb, var(--sl-color-accent-low) 45%, transparent);
+	}
+	.rf-frame td[data-n]:hover {
+		background: var(--sl-color-accent-low);
+	}
+	.rf-frame td:focus-visible {
+		outline-offset: -2px;
+	}
+	.rf-0 {
+		color: var(--sl-color-gray-3);
+	}
+	.rf-detail {
+		color: var(--sl-color-gray-2);
+	}
+	.rf i {
+		font-family: var(--ig-font-math);
+	}
+	.rf sup,
+	.rf sub {
+		font-size: 0.72em;
+		line-height: 0;
+	}
+	.rf-nuc {
+		display: inline-grid;
+		justify-items: end;
+		margin-inline-end: 0.08em;
+		vertical-align: middle;
+		line-height: 1;
+	}
+	.rf-nuc sup,
+	.rf-nuc sub {
+		position: static;
+		line-height: 1.05;
+	}
+	/* the first column and the head stay in place while the rest scrolls */
+	.rf-frame--wide th:first-child {
+		position: sticky;
+		left: 0;
+		z-index: 1;
+		background: var(--ig-surface);
+		border-inline-end: 1px solid var(--sl-color-gray-4);
+	}
+	.rf-frame--tall thead th {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--ig-surface);
+	}
+	.rf-frame--wide thead th {
+		min-width: 3rem;
+	}
+	#planety .rf-frame thead th {
+		min-width: 6.5rem;
+	}
+	#psihrometr .rf-frame th:first-child {
+		max-width: 6.5rem;
+	}
+	@container (max-width: 30rem) {
+		.rf-frame th,
+		.rf-frame td {
+			padding-inline: 0.5rem;
+		}
+		.rf-frame td[data-n] {
+			padding-inline-end: calc(0.5rem + var(--pad, 0) * 0.5em);
+		}
+		.rf-frame thead th {
+			font-size: var(--sl-text-xs);
+		}
+		.rf-frame .rf-t {
+			padding-inline: 0.2rem;
+		}
+		/* long names and several numbers: the name on a line of its own */
+		.rf-frame--stack table,
+		.rf-frame--stack tbody {
+			display: block;
+		}
+		.rf-frame--stack thead {
+			display: none;
+		}
+		.rf-frame--stack tr {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0 1.1rem;
+			padding: 0.45rem 0.75rem;
+			border-bottom: 1px solid var(--sl-color-gray-5);
+		}
+		.rf-frame--stack tr:last-child {
+			border-bottom: 0;
+		}
+		.rf-frame--stack tr > * {
+			padding: 0;
+			border: 0;
+		}
+		.rf-frame--stack tr > th {
+			flex: 1 0 100%;
+			color: var(--sl-color-gray-1);
+		}
+		.rf-frame--stack td[data-n] {
+			padding: 0;
+		}
+		#konstanty td:nth-child(4)::before {
+			content: 'точнее ';
+			font-family: var(--sl-font);
+			font-size: var(--sl-text-xs);
+			color: var(--sl-color-gray-2);
+		}
+	}
+	@container (max-width: 19rem) {
+		.rf-frame table {
+			font-size: 0.86rem;
+		}
+		.rf-frame th,
+		.rf-frame td {
+			padding-inline: 0.35rem;
+		}
+		.rf-frame td[data-n] {
+			padding-inline-end: calc(0.35rem + var(--pad, 0) * 0.5em);
+		}
+		.rf-frame thead th {
+			font-size: 0.72rem;
+		}
+	}
+
+	/* the short «Скопировано» under a tapped number */
+	.rf .rf-said {
+		position: absolute;
+		margin: 0;
+		z-index: 5;
+		padding: 0.25rem 0.7rem;
+		border-radius: 0.6rem;
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+		font-size: var(--sl-text-xs);
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.2s;
+	}
+	.rf-said.is-on {
+		opacity: 1;
+	}
+
+	/* ---------- print: the open topic, black on white, without the menus ---------- */
+	@page {
+		margin: 14mm 12mm;
+	}
+	@media print {
+		:root:has([data-rf]) {
+			--sl-color-white: #000;
+			--sl-color-gray-1: #000;
+			--sl-color-gray-2: #222;
+			--sl-color-gray-3: #444;
+			--sl-color-gray-4: #555;
+			--sl-color-gray-5: #999;
+			--sl-color-text: #000;
+			--sl-color-text-accent: #000;
+			--sl-color-bg: #fff;
+			--ig-surface: #fff;
+		}
+		:root:has([data-rf]),
+		:root:has([data-rf]) body {
+			background: #fff !important;
+			color: #000;
+		}
+		body:has([data-rf]) :is(header.header, nav.sidebar, .sidebar-pane, .content-panel:has(> .sl-container > h1), footer, .copyright, starlight-menu-button) {
+			display: none !important;
+		}
+		body:has([data-rf]) .main-frame,
+		body:has([data-rf]) .content-panel {
+			padding: 0 !important;
+			border: 0 !important;
+		}
+		body:has([data-rf]) .sl-container {
+			max-width: none;
+		}
+		.rf-search,
+		.rf-card,
+		.rf-topics,
+		.rf-all,
+		.rf-toc,
+		.rf-panel__get,
+		.rf-table__more,
+		.rf .rf-btn,
+		.rf-said {
+			display: none !important;
+		}
+		.rf-frame {
+			max-height: none;
+			overflow: visible;
+			border-radius: 0;
+		}
+		.rf-frame th,
+		.rf-frame td {
+			padding-block: 0.12rem;
+		}
+		.rf-frame thead th,
+		.rf-frame th:first-child {
+			position: static;
+		}
+		.rf-frame tr {
+			break-inside: avoid;
+		}
+		.rf-table__top {
+			break-after: avoid;
+		}
+	}
+</style>

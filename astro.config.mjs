@@ -111,6 +111,7 @@ export default defineConfig({
 					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
 				]),
 				{ label: 'Формулы', slug: 'uchebnik/formuly' },
+				{ label: 'Справочные материалы', slug: 'uchebnik/spravochnik' },
 				{ label: 'Моё небо', slug: 'uchebnik/nebo' },
 				{ label: 'Карта открытий', slug: 'uchebnik/otkrytiya' },
 				{ label: 'Посмотри в телескоп', slug: 'uchebnik/teleskop' },
