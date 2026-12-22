@@ -1,0 +1,285 @@
+---
+/**
+ * «Энергетический выход реакции»: a particle of the chosen kinetic energy hits a nucleus at rest (reactions.ts). Beside the collision stand the rest
+ * energies before and after it as two levels, zero at the lower one, and the kinetic energy as a bar on each: both bars end at one height, the total
+ * energy does not change. The scale of the axis belongs to the reaction, the slider does not change it.
+ *
+ * The collision, a loop of 5 с: the arrows are in proportion to the speeds, one scale for a reaction; so is
+ * the motion, slower after the collision by one factor, to keep the products in the picture. Below the threshold the particle bounces off
+ * (elastic, head-on). The products leave at right angles to the beam in the frame of the center of mass; barium-141 and krypton-92 fly
+ * apart in opposite directions, three neutrons have 2 МэВ each. Sizes of nuclei: one scale within a reaction. No electric repulsion (the caption says so).
+ * Checks: p + ⁷Li, 0,5 МэВ: two α of 8,92 МэВ at ±86,6°; D + T, 0,1 МэВ: n 14,1 МэВ; α + ¹⁴N at 7,7 МэВ: ¹H 4,62 and ¹⁷O 1,88 МэВ;
+ * thresholds 1,53 (α + ¹⁴N) and 3,03 МэВ (α + ²⁷Al).
+ */
+import EyrStyles from './EyrStyles.astro';
+const NAMES = ['протон + литий-7', 'дейтерий + тритий', 'α + азот-14', 'α + алюминий-27', 'нейтрон + уран-235'];
+---
+
+<EyrStyles />
+<figure class="g7 g7--stack spk nucf fay eyr ere fs2 fs2--wide not-content" style="--fs2-pic: 1.7fr" data-eyr-energy>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 240px; --hm: 416px; --ar: 1.32" role="img" aria-label="Слева частица налетает на неподвижное ядро, после реакции разлетаются новые ядра и частицы. Справа энергии покоя до и после реакции и кинетическая энергия на каждом уровне"></svg>
+		<div class="g7__side">
+			<div class="g7__seg spk-wraps spk-full" role="group" aria-label="Реакция" data-pick>
+				{NAMES.map((s, i) => <button type="button" class="g7__btn" data-v={i} aria-pressed={i ? 'false' : 'true'}>{s}</button>)}
+			</div>
+			<label class="g7__slider r-e spk-full"><span>Кинетическая энергия частицы <i>E</i><sub>к</sub></span><output data-o="E"></output><input type="range" min="0.1" max="10" step="0.1" value="0.5" data-in="E" aria-label="Кинетическая энергия частицы" /></label>
+			<ul class="g7__lines spk-full">
+				<li class="eyr-pile" data-eq></li>
+				<li class="eyr-pile" data-q></li>
+				<li class="is-key ere-sum" data-sum aria-live="polite"></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Уровни&nbsp;— энергия покоя частиц, за нуль принята меньшая; столбики&nbsp;— кинетическая энергия. Для заряженных частиц модель не показывает электрическое отталкивание: при малой энергии оно делает реакцию очень редкой.</figcaption>
+</figure>
+
+<style is:global>
+	.ere .ere-level {
+		stroke: var(--eyr-rest);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+	}
+	.ere .ere-bar {
+		fill: color-mix(in oklab, var(--eyr-out) 62%, transparent);
+		stroke: var(--eyr-out);
+		stroke-width: 1.2;
+	}
+	.ere .ere-top {
+		fill: none;
+		stroke: var(--eyr-out);
+		stroke-width: 1.2;
+		stroke-dasharray: 4 4;
+	}
+	.ere .spk-wraps .g7__btn {
+		padding-inline: 0.6rem;
+	}
+	.ere .g7__slider output {
+		min-width: 4.8rem;
+		text-align: right;
+	}
+	.ere .g7__lines li {
+		min-height: 2.35rem;
+	}
+	/* where the sum takes one line or two, there is always room for two */
+	@container (max-width: 20rem) {
+		.ere .g7__lines .ere-sum {
+			min-height: calc(2lh + 0.6rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .ere .g7__lines .ere-sum {
+			min-height: calc(2lh + 0.6rem);
+		}
+	}
+	@container (max-width: 34rem) {
+		.ere .spk-wraps .g7__btn {
+			padding: 0.36rem 0.6rem;
+		}
+	}
+</style>
+
+<script>
+	import { k as katex } from '../g7/kit';
+	import { agreed, elastic, energyOf, fragments, printed, speedOf, sumPrinted, thresholdOf, twoProducts, type Flying, type Key } from './reactions';
+	import { arrow, bodyOf, cycle, f1, fade, flash, fmt, grouped, mass, mev, mk, nucleonFills, part, place, press, scheme, segment, side, sign, slider, uid } from './parts';
+
+	const T = 5;
+	const HIT = 1.8; // с, the moment of the collision
+	const CASES = (
+		[
+			{ a: '1H', b: '7Li', out: ['4He', '4He'], top: 30, k: 8, first: 0.1 },
+			{ a: '2H', b: '3H', out: ['4He', 'n'], top: 30, k: 8, first: 0.1 },
+			{ a: '4He', b: '14N', out: ['17O', '1H'], top: 12, k: 7.5, first: 0.1 },
+			{ a: '4He', b: '27Al', out: ['30P', 'n'], top: 12, k: 7, first: 0.1 },
+			{ a: 'n', b: '235U', out: ['141Ba', '92Kr', 'n', 'n', 'n'], top: 200, k: 5, first: 0 },
+		] as { a: Key; b: Key; out: Key[]; top: number; k: number; first: number }[]
+	).map((c) => {
+		const Q = energyOf([c.a, c.b], c.out);
+		const d = agreed(Q, energyOf([c.a, c.b], c.out, printed));
+		const fly = (E: number): Flying[] => (c.out.length > 2 ? fragments(E, Q, c.out[0], c.out[1], c.out.length - 2) : twoProducts(E, Q, c.a, c.b, c.out[1], c.out[0]));
+		return { ...c, Q, d, fly, least: thresholdOf(Q, c.a, c.b), fast: Math.max(speedOf(10, c.a), ...fly(10).map((p) => speedOf(p.e, p.key))) };
+	});
+	type Case = (typeof CASES)[number];
+	const exact = (c: Case) => energyOf([c.a, c.b], c.out, printed).toFixed(2) === c.Q.toFixed(2);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-eyr-energy]')) {
+		const q = <E extends Element>(s: string) => fig.querySelector<E>(s)!;
+		const iv = slider(fig, 'E', () => change());
+		let c = CASES[0];
+		let build = () => {};
+		let paint = (_t: number) => {};
+		let levels = () => {};
+		const restart = cycle(fig, T, (t) => paint(t));
+
+		// the lines under the drawing
+		for (const [i, r] of CASES.entries()) {
+			mk0(q('[data-eq]'), i, katex(`${side([r.a, r.b])} \\to ${side(r.out)}`));
+			const after = grouped(r.out).map(({ key, n }) => `${n > 1 ? `${n}\u00a0·\u00a0` : ''}${mass(printed(key))}`);
+			const terms = [`${mass(printed(r.a))} +`, `${mass(printed(r.b))}`, ...after.map((s) => `−\u00a0${s}`)];
+			mk0(q('[data-q]'), i, `<i>Q</i>\u00a0= (${terms.map((s) => `<span class="nw">${s}</span>`).join(' ')}) <span class="nw">· 931,5 ${exact(r) ? '=' : '≈'} <b>${mev(r.Q, r.d)}</b></span>`);
+		}
+		function mk0(p: Element, i: number, html: string) {
+			const s = document.createElement('span');
+			s.dataset.case = String(i);
+			s.innerHTML = html;
+			p.append(s);
+		}
+
+		scheme(fig.querySelector('svg')!, (W, H, narrow) => {
+			const svg = fig.querySelector('svg')!;
+			build = () => {
+				svg.replaceChildren();
+				const fills = nucleonFills(svg);
+				const pw = narrow ? W : Math.round(W * 0.53); // the pane of the collision
+				const ph = narrow ? 180 : H;
+				mk(svg, 'path', { class: 'eyr-split', d: narrow ? `M10 ${ph}H${f1(W - 10)}` : `M${pw} 12V${f1(H - 12)}` });
+
+				// ---- the collision
+				const id = uid('ere');
+				mk(mk(svg, 'clipPath', { id }), 'rect', { x: 0, y: 0, width: pw - 1, height: ph - 1 });
+				const g = mk(svg, 'g', { 'clip-path': `url(#${id})` });
+				const o = { x: pw * 0.46, y: ph / 2 - 4 };
+				const long = 46 / c.fast; // px of an arrow for one unit of speed
+				const thing = (key: Key, color = 'var(--sl-color-white)') => {
+					const all = mk(g, 'g');
+					const one = bodyOf(all, key, c.k, fills);
+					const name = mk(all, 'text', { class: 't-title t-halo', 'text-anchor': 'middle' }, sign(key));
+					const go = arrow(g, color);
+					/** at (x, y) with the speed v in the direction dir; the name stands beside it or on its track behind it */
+					const set = (x: number, y: number, v: number, dir: number, on: number, side: 'over' | 'under' | 'behind' | 'left' | 'right') => {
+						place(all, x, y);
+						fade(all, on);
+						fade(go.g, on);
+						const [cx, cy] = [Math.cos(dir), Math.sin(dir)];
+						const [nx, ny] = { over: [0, -one.R - 7], under: [0, one.R + 16], behind: [-cx * (one.R + 17), 5 - cy * (one.R + 13)], left: [-one.R - 22, 5], right: [one.R + 20, 5] }[side];
+						name.setAttribute('x', f1(nx));
+						name.setAttribute('y', f1(ny));
+						const from = one.R + 3;
+						const l = Math.abs(v) * long;
+						go(x + cx * from, y + cy * from, x + cx * (from + l), y + cy * (from + l));
+					};
+					return { set, R: one.R, name };
+				};
+				const target = thing(c.b);
+				const hit = flash(mk(g, 'g', { transform: `translate(${f1(o.x)} ${f1(o.y)})` }), target.R + 6);
+				const bullet = thing(c.a);
+				const outs = c.fly(1).map((f) => thing(f.key));
+				const no = mk(g, 'text', { class: 't-title t-in t-halo', x: f1(pw / 2), y: f1(ph - 12), 'text-anchor': 'middle' }, 'энергии не хватает');
+				const touch = target.R + bullet.R;
+				const move = (o.x - touch - 28) / HIT / speedOf(10, c.a); // px for one с and one unit of speed: the fastest particle starts at the edge
+				// after the collision all fly slower by one factor, so that the fastest stays in the picture
+				const born = c.out.length > 2 ? 0.9 * target.R : 0; // neutrons of fission leave from the surface
+				// the products start side by side: fragments on their axis, two products one over the other, the heavy one closer to the middle
+				const pair = outs[0].R + outs[1].R + 6;
+				const start = (i: number) => (i > 1 ? born : c.out.length > 2 ? outs[i].R : (pair * outs[1 - i].R) / (outs[0].R + outs[1].R));
+				const quick = c.fly(10).reduce((a, f, i) => (speedOf(f.e, f.key) > a.v ? { v: speedOf(f.e, f.key), room: start(i) + outs[i].R } : a), { v: 0, room: 0 });
+				const away = (Math.min(ph / 2, o.x) - 7 - quick.room - quick.v * long) / (T - HIT - 0.3) / quick.v;
+				paint = (t) => {
+					const E = +iv.value;
+					const goes = E >= c.least;
+					const v = speedOf(E, c.a);
+					const end = 1 - part(t, T - 0.5, T - 0.1);
+					const s = t - HIT;
+					if (s < 0 || !goes) {
+						const back = elastic(c.a, c.b);
+						const [va, vb] = s < 0 ? [v, 0] : [v * back.a, v * back.b];
+						bullet.set(o.x - touch + va * s * move, o.y, va, va < 0 ? Math.PI : 0, Math.min(part(t, 0, 0.3), end), 'over');
+						target.set(o.x + vb * Math.max(0, s) * move, o.y, vb, 0, Math.min(part(t, 0, 0.3), end), 'under');
+					} else {
+						bullet.set(0, 0, 0, 0, 0, 'over');
+						target.set(0, 0, 0, 0, 0, 'under');
+					}
+					fade(no, goes ? 0 : part(s, 0, 0.3) * end);
+					hit.set(goes ? part(s, 0, 0.5) : 0);
+					c.fly(E).forEach((f, i) => {
+						const u = speedOf(f.e, f.key);
+						const r = s < 0 ? 0 : u * s * away;
+						const [dx, dy] = c.out.length > 2 ? [Math.cos(f.dir) * start(i), Math.sin(f.dir) * start(i)] : [0, (i ? -1 : 1) * start(i)];
+						// the screen's y points down
+						outs[i].set(o.x + dx + Math.cos(f.dir) * r, o.y - dy - Math.sin(f.dir) * r, u, -f.dir, goes && s >= 0 ? Math.min(part(s, 0.05, 0.25), end) : 0, i > 1 ? 'behind' : c.out.length > 2 && i ? 'right' : 'left');
+						fade(outs[i].name, i < 2 ? 1 : part(s, 0.7, 1)); // on the track there is room only later
+					});
+				};
+
+				// ---- the energies
+				const [px, py, w, h] = narrow ? [0, ph, W, H - ph] : [pw, 0, W - pw, H];
+				const [x0, y0, y1] = [px + 40, py + h - 42, py + 34];
+				const Y = (e: number) => y0 - ((y0 - y1) * e) / c.top;
+				const step = c.top === 200 ? 50 : c.top === 30 ? 10 : 2;
+				let grid = '';
+				for (let e = 0; e <= c.top; e += step) {
+					grid += `M${f1(x0)} ${f1(Y(e))}H${f1(px + w - 6)}`;
+					mk(svg, 'text', { class: 't-small', x: f1(x0 - 6), y: f1(Y(e) + 4), 'text-anchor': 'end' }, String(e));
+				}
+				svg.prepend(mk(svg, 'path', { class: 'fay-grid', d: grid }));
+				mk(svg, 'path', { class: 'fay-ln', d: `M${f1(x0)} ${f1(y1 - 6)}V${f1(y0)}` });
+				mk(svg, 'text', { x: f1(px + 8), y: f1(py + 16) }).innerHTML = '<tspan class="t-i">E</tspan>, МэВ';
+				const col = (w - 46) * 0.36; // width of a level
+				const [l1, l2] = [x0 + 5, px + w - 8 - col];
+				const mid = (l1 + col + l2) / 2 - 6;
+				const [e1, e2] = [Math.max(0, c.Q), Math.max(0, -c.Q)]; // the two levels
+				const level = (x: number, e: number, name: string, keys: Key[], last = false) => {
+					const at = last ? { x: f1(x + col), 'text-anchor': 'end' } : { x: f1(x) };
+					mk(svg, 'path', { class: 'ere-level', d: `M${f1(x)} ${f1(Y(e))}h${f1(col)}` });
+					mk(svg, 'text', { class: 't-halo t-b', y: f1(Y(e) + 16), ...at }, name);
+					mk(svg, 'text', { class: 't-halo', y: f1(Y(e) + 31), ...at }, `${mass(sumPrinted(keys))}\u00a0а.е.м.`);
+				};
+				const bw = Math.min(30, col * 0.3);
+				const [b1, b2] = [l1 + col * 0.3, l2 + col - bw];
+				const bar = (x: number) => ({ r: mk(svg, 'rect', { class: 'ere-bar', x: f1(x), width: f1(bw) }), t: mk(svg, 'text', { class: 't-out t-halo t-b', x: f1(x + bw / 2), 'text-anchor': 'middle' }) });
+				const top = mk(svg, 'path', { class: 'ere-top' });
+				const [before, after] = [bar(b1), bar(b2)];
+				level(l1, e1, 'до реакции', [c.a, c.b]);
+				level(l2, e2, 'после реакции', c.out, true);
+				const color = c.Q > 0 ? 'var(--eyr-out)' : 'var(--eyr-in)';
+				const cls = c.Q > 0 ? 't-out' : 't-in';
+				arrow(svg, color, 10, 5)(mid, Y(e1), mid, Y(e2) + (c.Q > 0 ? -2 : 2));
+				const ty = c.Q > 0 ? (Y(e1) + Y(e2)) / 2 - 4 : Y(e2) - 26;
+				const tx = c.Q > 0 ? mid + 8 : mid;
+				const at = { x: f1(tx), 'text-anchor': c.Q > 0 ? 'start' : 'middle' };
+				mk(svg, 'text', { class: `${cls} t-halo t-b`, y: f1(ty), ...at }, c.Q > 0 ? 'выделяется' : 'поглощается');
+				mk(svg, 'text', { class: `${cls} t-halo t-b`, y: f1(ty + 16), ...at }, mev(Math.abs(c.Q), c.d));
+				levels = () => {
+					const E = +iv.value;
+					const put = (b: typeof before, base: number, e: number) => {
+						const on = e > 0;
+						b.r.setAttribute('y', f1(Y(base + e)));
+						b.r.setAttribute('height', f1(Math.max(0, Y(base) - Y(base + e))));
+						b.t.setAttribute('y', f1(Y(base + e) - 6));
+						b.t.textContent = on ? fmt(e, e === E ? 1 : Math.max(1, c.d)) : '';
+						b.r.classList.toggle('is-off', !on);
+					};
+					const goes = E >= c.least;
+					put(before, e1, E);
+					put(after, e2, goes ? E + +c.Q.toFixed(c.d) : 0);
+					top.setAttribute('d', `M${f1(b1 + bw)} ${f1(Y(e1 + E))}H${f1(goes ? b2 : px + w - 8)}`);
+				};
+				levels();
+			};
+			build();
+		});
+
+		const change = () => {
+			const E = +iv.value;
+			const goes = E >= c.least;
+			q('[data-o="E"]').textContent = E ? mev(E, 1) : 'почти 0';
+			q('[data-sum]').innerHTML = goes
+				? `После реакции: <i>E</i><sub>к</sub>\u00a0= <span class="nw">${E ? fmt(E, 1) : '0'} ${c.Q > 0 ? '+' : '−'} ${fmt(Math.abs(c.Q), c.d)}</span> <span class="nw">= <b>${mev(E + +c.Q.toFixed(c.d), c.d)}</b></span>`
+				: `Реакция не идёт: нужно не меньше <b>${mev(c.least, 2)}</b>`;
+			levels();
+		};
+		const pick = (i: number) => {
+			c = CASES[i];
+			press(q('[data-pick]'), String(i));
+			for (const s of fig.querySelectorAll<HTMLElement>('[data-case]')) s.classList.toggle('is-on', s.dataset.case === String(i));
+			iv.min = String(c.first);
+			iv.value = String(c.first === 0 ? 0 : 0.5);
+			build();
+			change();
+			restart();
+		};
+		segment(q('[data-pick]'), (b) => pick(+b.dataset.v!));
+		pick(0);
+	}
+</script>

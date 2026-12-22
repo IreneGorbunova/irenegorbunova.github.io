@@ -1,0 +1,158 @@
+---
+/**
+ * «Энергия деления ядер». Left: E_уд against A of the most stable nuclei (BOUND of nuclides.ts, AME2020), the axis from 7 to 9 МэВ, A = 50 … 250, with ²³⁵U
+ * 7,59, ¹⁴¹Ba 8,33 and ⁹²Kr 8,51 МэВ (from their masses; the fragments have too many neutrons and lie a little under the curve). Right: the 200 МэВ of one fission as 200 cells of 1 МэВ, filled group after group, loop 8 с: fragments 167, neutrons
+ * 5, γ-quanta 13, electrons of the β-decays 6, antineutrinos 9. Measured for ²³⁵U with thermal neutrons (ENDF/B, МэВ): 169,1; 4,8; 7,0 + 6,3;
+ * 6,5; 8,8, together 202,5, here scaled to 200. The antineutrinos leave the frame, the rest becomes heat.
+ */
+import EyrStyles from './EyrStyles.astro';
+---
+
+<EyrStyles />
+<figure class="g7 g7--pic spk nucf fay eyr efp not-content" data-eyr-fission>
+	<svg class="g7__svg spk-draw" style="--h: 288px; --hm: 536px" role="img" aria-label="Слева график удельной энергии связи: у урана-235 она 7,6 мегаэлектронвольта, у бария-141 и криптона-92 больше 8,3. Справа 200 клеток по одному мегаэлектронвольту: осколки 167, нейтроны 5, гамма-кванты 13, электроны 6, антинейтрино 9"></svg>
+	<figcaption class="g7__caption">Каждая клетка&nbsp;— 1&nbsp;МэВ. Антинейтрино улетают, остальная энергия нагревает реактор. Вертикальная ось графика начинается с&nbsp;7&nbsp;МэВ.</figcaption>
+</figure>
+
+<style is:global>
+	.efp {
+		--k-frag: var(--eyr-out);
+		--k-n: var(--nuc-n);
+		--k-g: hsl(28, 90%, 56%);
+		--k-e: var(--nuc-e);
+		--k-nu: var(--fay-nu);
+	}
+	.efp .efp-curve {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+	.efp .efp-dot {
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.efp .efp-cell {
+		stroke: var(--g7-paper);
+		stroke-width: 1;
+	}
+	.efp .efp-hole {
+		fill: var(--sl-color-gray-6);
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 0.7;
+	}
+</style>
+
+<script>
+	import { BOUND } from '../fizika-atomnogo-yadra/nuclides';
+	import { arrow, cycle, ease, f1, fade, fmt, mk, part, place, poly, rich, scheme, uid } from './parts';
+	import { bindingPer, partsOf, type Key } from './reactions';
+
+	const T = 8;
+	const GROUPS = [
+		{ n: 167, c: 'frag', name: 'осколки' },
+		{ n: 5, c: 'n', name: 'нейтроны' },
+		{ n: 13, c: 'g', name: 'γ-кванты' },
+		{ n: 6, c: 'e', name: 'электроны (β-распад)' },
+		{ n: 9, c: 'nu', name: 'антинейтрино' },
+	];
+	const ALL = GROUPS.reduce((s, g) => s + g.n, 0);
+	/** The group of every cell, and the moment it is filled: the large group in 2 с, each of the others in 0,45 с. */
+	const CELLS = GROUPS.flatMap((g, k) => Array.from({ length: g.n }, (_, i) => ({ k, at: 0.2 + (k ? 2 + 0.45 * (k - 1) + (0.4 * i) / g.n : (1.9 * i) / g.n) })));
+	const OUT = 4.6; // с, the antineutrinos leave
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-eyr-fission]')) {
+		const svg = fig.querySelector('svg')!;
+		let paint = (_t: number) => {};
+		cycle(fig, T, (t) => paint(t));
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const w = narrow ? W : W * 0.5;
+			const h = narrow ? 262 : H;
+			mk(svg, 'path', { class: 'eyr-split', d: narrow ? `M12 ${h}H${f1(W - 12)}` : `M${f1(w)} 14V${f1(H - 14)}` });
+
+			// ---- the curve
+			mk(svg, 'text', { class: 't-title', x: 12, y: 21 }, 'Откуда энергия');
+			const [x0, x1, y0, y1] = [40, w - 16, h - 40, 58];
+			const X = (a: number) => x0 + ((x1 - x0) * (a - 50)) / 200;
+			const Y = (e: number) => y0 - ((y0 - y1) * (e - 7)) / 2;
+			let grid = '';
+			for (const e of [7, 7.5, 8, 8.5, 9]) {
+				grid += `M${x0} ${f1(Y(e))}H${f1(x1)}`;
+				mk(svg, 'text', { class: 't-small', x: x0 - 6, y: f1(Y(e) + 4), 'text-anchor': 'end' }, fmt(e, 1));
+			}
+			for (const a of [50, 100, 150, 200, 250]) {
+				grid += `M${f1(X(a))} ${y0}V${y1}`;
+				mk(svg, 'text', { class: 't-small', x: f1(X(a)), y: y0 + 16, 'text-anchor': 'middle' }, String(a));
+			}
+			svg.prepend(mk(svg, 'path', { class: 'fay-grid', d: grid }));
+			mk(svg, 'path', { class: 'fay-ln', d: `M${x0} ${y1 - 6}V${y0}H${f1(x1)}` });
+			rich(svg, 12, y1 - 14, '<tspan class="t-i">E</tspan><tspan dy="3" font-size="0.75em">уд</tspan><tspan dy="-3" dx="2">, МэВ</tspan>');
+			rich(svg, x1, y0 + 32, 'массовое число <tspan class="t-i">A</tspan>', { 'text-anchor': 'end' });
+			mk(svg, 'path', { class: 'efp-curve', d: poly(BOUND.filter((b) => b.A >= 50).map((b) => [X(b.A), Y(b.per)])) });
+			const point = (key: Key) => [X(partsOf(key).A), Y(bindingPer(key))];
+			const [ux, uy] = point('235U');
+			for (const key of ['141Ba', '92Kr'] as Key[]) {
+				const [x, y] = point(key);
+				// under the curve, bent downward
+				const [mx, my] = [(ux + x) / 2, uy + (key === '92Kr' ? 44 : 20)];
+				const L = Math.hypot(x - mx, y - my);
+				const near = (d: number) => [x + ((mx - x) / L) * d, y + ((my - y) / L) * d];
+				const [tip, back] = [near(10), near(22)];
+				mk(svg, 'path', { class: 'fay-ar', style: '--a:var(--eyr-out);stroke-width:3.4', d: `M${f1(ux - 8)} ${f1(uy + 4)}Q${f1(mx)} ${f1(my)} ${f1(back[0])} ${f1(back[1])}` });
+				arrow(svg, 'var(--eyr-out)', 12, 6)(back[0], back[1], tip[0], tip[1]);
+			}
+			const spot = (key: Key, name: string, dx: number, dy: number, color: string, anchor: string) => {
+				const [x, y] = point(key);
+				mk(svg, 'circle', { class: 'efp-dot', cx: f1(x), cy: f1(y), r: 6, fill: color });
+				mk(svg, 'text', { class: 't-halo t-b', x: f1(x + dx), y: f1(y + dy), 'text-anchor': anchor }, name);
+			};
+			spot('235U', 'уран-235', 10, 40, 'var(--sl-color-white)', 'end');
+			spot('141Ba', 'барий-141', 4, -16, 'var(--eyr-out)', 'start');
+			spot('92Kr', 'криптон-92', 6, -34, 'var(--eyr-out)', 'middle');
+
+			// ---- the cells
+			const g = mk(svg, 'g', narrow ? { transform: `translate(0 ${h})` } : { transform: `translate(${f1(w)} 0)` });
+			mk(g, 'text', { class: 't-title', x: 14, y: 21 }, 'Куда она уходит');
+			const s = Math.min(16.5, (w - 28) / 20);
+			const at = (i: number) => [14 + (i % 20) * s, 34 + Math.floor(i / 20) * s];
+			const holes = mk(g, 'g');
+			const id = uid('efp');
+			mk(mk(svg, 'clipPath', { id }), 'rect', { x: 0, y: 0, width: f1(w), height: f1(narrow ? H - h : H) });
+			const box = mk(g, 'g', { 'clip-path': `url(#${id})` });
+			const cells = CELLS.map(({ k }, i) => {
+				const [x, y] = at(i);
+				mk(holes, 'rect', { class: 'efp-hole', x: f1(x), y: f1(y), width: f1(s), height: f1(s) });
+				const c = mk(box, 'g');
+				mk(c, 'rect', { class: 'efp-cell', width: f1(s), height: f1(s), rx: 2, fill: `var(--k-${GROUPS[k].c})` });
+				place(c, x, y);
+				return c;
+			});
+			const ly = 34 + 10 * s + 20;
+			const names = GROUPS.map((q, k) => {
+				const two = k > 2;
+				const [x, y] = [two ? 14 + (w - 28) * 0.42 : 14, ly + (two ? k - 3 : k) * 20];
+				const e = mk(g, 'g');
+				mk(e, 'rect', { x: f1(x), y: f1(y - 10), width: 12, height: 12, rx: 2, fill: `var(--k-${q.c})` });
+				mk(e, 'text', { x: f1(x + 18), y: f1(y) }, `${q.name}: ${q.n}`);
+				return e;
+			});
+			paint = (t) => {
+				const gone = 1 - part(t, T - 0.5, T - 0.1);
+				cells.forEach((c, i) => {
+					const { k, at: when } = CELLS[i];
+					const [x, y] = at(i);
+					let on = part(t, when, when + 0.15);
+					if (GROUPS[k].c === 'nu') {
+						const u = ease(part(t, OUT + (i - ALL + 9) * 0.08, OUT + 1.6 + (i - ALL + 9) * 0.08));
+						place(c, x + (w - x + 10) * u, y);
+						if (u >= 1) on = 0;
+					}
+					fade(c, on * gone);
+				});
+				names.forEach((e, k) => fade(e, Math.max(0.35, part(t, CELLS.find((c) => c.k === k)!.at, CELLS.find((c) => c.k === k)!.at + 0.3) * gone)));
+			};
+			paint(0);
+		});
+	}
+</script>
