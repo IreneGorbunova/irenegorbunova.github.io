@@ -1,0 +1,122 @@
+---
+/**
+ * Distances in the Solar System and to the nearest star on one logarithmic axis, 0,1 … 1 000 000 а.е., equal steps are ten times. Above it the bodies, below
+ * it the time of light: s/c with c = 3·10⁸ м/с and 1 а.е. = 1,496·10¹¹ м, that is 499 с per а.е.: 8 мин 19 с at 1; 4 ч 10 мин at 30; 24 ч at 173;
+ * 1 год at 63 240; 4,2 года at 268 000 а.е. «Вояджер-1»: 173 а.е. on 18 Nov 2026. The Oort cloud 2000–100 000 а.е. (an estimate). A dash of light
+ * runs along the axis, on the axis evenly, so in space ten times farther with every division. On a phone the axis stands upright.
+ */
+import SsStyles from './SsStyles.astro';
+---
+
+<SsStyles />
+<figure class="g7 g7--pic ss ss-scale not-content" style="--h: 226px; --hm: 520px" data-ss-scale>
+	<div class="g7__grid">
+		<svg class="g7__svg ss-draw" role="img" aria-label="Шкала расстояний от Солнца в астрономических единицах, каждое деление в десять раз больше предыдущего. Меркурий 0,39, Земля 1, Юпитер 5,2, Нептун 30, «Вояджер-1» 173, облако Оорта от 2 тысяч до 100 тысяч, Проксима Центавра 268 тысяч. Свет проходит эти расстояния за время от трёх минут до 4,2 года"></svg>
+	</div>
+	<figcaption class="g7__caption">Каждое деление шкалы означает расстояние в десять раз больше предыдущего. Подписано и время, за которое его проходит свет.</figcaption>
+</figure>
+
+<style is:global>
+	.ss-cloud {
+		fill: color-mix(in oklab, var(--ig-vx) 24%, transparent);
+	}
+	.ss-axis {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.6;
+	}
+	.ss-craft {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { bodyOf } from './bodies';
+	import { cycle, f1, label, mk, planet, scheme } from './draw';
+
+	const BODY: { id?: 'mercury' | 'earth' | 'jupiter' | 'neptune'; name: string; a: number; r?: number }[] = [
+		{ id: 'mercury', name: 'Меркурий', a: bodyOf('mercury').a, r: 4 },
+		{ id: 'earth', name: 'Земля', a: 1, r: 6.5 },
+		{ id: 'jupiter', name: 'Юпитер', a: bodyOf('jupiter').a, r: 11 },
+		{ id: 'neptune', name: 'Нептун', a: bodyOf('neptune').a, r: 9 },
+		{ name: '«Вояджер-1»', a: 173 },
+		{ name: 'Проксима Центавра', a: 268000 },
+	];
+	const LIGHT: [number, string][] = [[1, '8 мин 19 с'], [30.07, '4 ч 10 мин'], [173, 'сутки'], [63240, 'год'], [268000, '4,2 года']];
+	const TICKS = ['0,1', '1', '10', '100', '1000', '10 000', '100 000', '1 млн'];
+	const SPAN = 7; // powers of ten
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-scale]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.ss-draw')!;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const [from, to] = narrow ? [H - 46, 30] : [36, W - 40];
+			const at = (a: number) => from + ((to - from) * (Math.log10(a) + 1)) / SPAN;
+			const line = narrow ? 112 : 118; // where the axis stands
+			const cloud = [at(2000), at(100000)].sort((p, q) => p - q);
+			const box = narrow ? { x: line - 8, y: cloud[0], width: 78, height: cloud[1] - cloud[0] } : { x: cloud[0], y: line - 62, width: cloud[1] - cloud[0], height: 70 };
+			mk(svg, 'rect', { class: 'ss-cloud', rx: 10, ...Object.fromEntries(Object.entries(box).map(([k, v]) => [k, f1(v)])) });
+			let d = narrow ? `M${line} ${f1(from + 16)}V${f1(to - 12)}` : `M${f1(from - 16)} ${line}H${f1(to + 22)}`;
+			TICKS.forEach((s, i) => {
+				const q = at(10 ** (i - 1));
+				d += narrow ? `M${line - 5} ${f1(q)}h10` : `M${f1(q)} ${line - 5}v10`;
+				if (narrow) label(svg, i === TICKS.length - 1 ? `${s} а.е.` : s, line - 11, q + 4, 't-num', 'end');
+				else label(svg, i === TICKS.length - 1 ? `${s} а.е.` : s, i === TICKS.length - 1 ? q + 6 : q, line + 21, 't-num');
+			});
+			mk(svg, 'path', { class: 'ss-axis', d });
+			mk(svg, 'path', { class: 'ss-dot', d: narrow ? `M${line} ${f1(to - 22)}l-4.5 11h9z` : `M${f1(to + 32)} ${line}l-11 -4.5v9z` });
+			if (narrow) label(svg, 'облако Оорта', line + 80, (cloud[0] + cloud[1]) / 2 + 4, '', 'start');
+			else label(svg, 'облако Оорта', (cloud[0] + cloud[1]) / 2, line - 42);
+			let craft: SVGGElement | undefined;
+			for (const b of BODY) {
+				const q = at(b.a);
+				const [x, y] = narrow ? [line + 27, q] : [q, line - 24];
+				const g = mk(svg, 'g', { transform: `translate(${f1(x)} ${f1(y)})` });
+				if (b.id) planet(g, b.id, b.r!);
+				else if (b.a > 1000) mk(g, 'path', { class: 'ss-body', style: '--c:var(--ig-vy)', d: 'M0 -7L1.8 -1.8L7 0L1.8 1.8L0 7L-1.8 1.8L-7 0L-1.8 -1.8Z' });
+				else {
+					craft = mk(g, 'g');
+					mk(craft, 'path', { class: 'ss-craft', d: 'M-7 -5Q0 2 7 -5M0 -1.5V3M-4 3H4V7H-4ZM4 5L13 9M-4 5L-12 8' });
+				}
+				if (narrow) label(svg, b.name, line + 47, q + 4, 't-halo', 'start');
+				else {
+					// neighbors on two levels
+					const high = b.id === 'earth' || b.id === 'neptune';
+					if (high) mk(svg, 'path', { class: 'ss-thin', d: `M${f1(q)} ${y - (b.r ?? 8) - 3}V${line - 58}` });
+					label(svg, b.name, b.a > 1e5 ? Math.min(q, W - 60) : b.id === 'mercury' ? q - 12 : q, b.a > 1e5 ? line - 84 : high ? line - 62 : line - 42, 't-halo');
+					if (b.a > 1e5) mk(svg, 'path', { class: 'ss-thin', d: `M${f1(q)} ${line - 79}V${line - 35}` });
+				}
+			}
+			// the time of light
+			const row = narrow ? 0 : line + 62;
+			for (const [a, s] of LIGHT) {
+				const q = at(a);
+				if (narrow) {
+					const low = 17; // under the name; that of the Earth beside it, or it would meet Mercury
+					label(svg, `свет: ${s}`, a === 63240 ? line + 80 : a === 1 ? line + 96 : line + 47, a === 63240 ? q + 22 : a === 1 ? q + 4 : q + 4 + low, 't-sun', 'start');
+				} else {
+					mk(svg, 'path', { class: 'ss-thin', d: `M${f1(q)} ${line + 28}V${row - 14}` });
+					const last = a > 1e5;
+					label(svg, s, last ? q + 8 : a === 63240 ? q - 6 : a === 173 ? q + 6 : a === 30.07 ? q - 8 : q, row, 't-sun');
+				}
+			}
+			if (!narrow) {
+				label(svg, 'за это время расстояние проходит свет', W / 2, row + 24, 't-small');
+			}
+			const ray = mk(svg, 'path', { class: 'ss-light' });
+			paint = (t) => {
+				const q = from + (to - from) * Math.min(1, t / 7);
+				const s = Math.sign(to - from) * 16;
+				ray.setAttribute('d', t > 7 ? '' : narrow ? `M${line} ${f1(q)}v${s}` : `M${f1(q)} ${line}h${s}`);
+				craft?.setAttribute('transform', `translate(${narrow ? 0 : f1(1.5 * Math.sin((2 * Math.PI * t) / 4))} ${narrow ? f1(-1.5 * Math.sin((2 * Math.PI * t) / 4)) : 0})`);
+			};
+			paint(0);
+		});
+		cycle(fig, 8, (t) => paint(t));
+	}
+</script>

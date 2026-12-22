@@ -1,0 +1,446 @@
+---
+/**
+ * Motion by Kepler's laws (orbits.ts, bodies.ts), two models with one question each.
+ * mode="areas": where the planet is faster. One body on its true ellipse that fills the drawing, the perihelion at the left; one turn in 12 с
+ * whatever the body. The light sector is what the line Sun — body has swept in the last tenth of the period; two sectors can be kept. The areas are
+ * measured on the ellipse as polygons. The body can be dragged along its orbit; it catches at the perihelion and the aphelion.
+ * mode="periods": how the period grows with the distance. The orbits from above in one scale, the bodies at their true places for the date shown; a
+ * point of the graph T(a), both axes logarithmic, appears when a body has made a full turn, the line T² = a³ after three points.
+ * The bodies and the Sun are drawn larger than life: at this scale even Jupiter would be smaller than a pixel.
+ */
+import SsStyles from './SsStyles.astro';
+import { bodyOf } from './bodies';
+import { VIEWS } from './views';
+interface Props {
+	mode: 'areas' | 'periods';
+}
+const { mode } = Astro.props;
+const AREAS = ['mercury', 'mars', 'halley'];
+---
+
+<SsStyles />
+{
+	mode === 'areas' ? (
+		<figure class="g7 g7--stack ss ss-orb fs2 fs2--wide not-content" style="--h: 316px; --hm: 268px; --ar: 1.02; --fs2-pic: 1.45fr" data-ss-areas>
+			<div class="g7__grid">
+				<svg class="g7__svg ss-draw" role="img" aria-label="Тело движется по эллипсу вокруг Солнца. Закрашен сектор, который отрезок от Солнца до тела описал за последнюю десятую часть периода: у перигелия он короткий и широкий, у афелия длинный и узкий" />
+				<div class="g7__side">
+					<div class="g7__row">
+						<span class="g7__seg" role="group" aria-label="Тело" data-body>
+							{AREAS.map((id, i) => <button type="button" class="g7__btn" data-v={id} aria-pressed={String(i === 0)}>{bodyOf(id).name}</button>)}
+						</span>
+						<button type="button" class="g7__btn ss-w" data-play>Пауза</button>
+					</div>
+					<div class="g7__row">
+						<button type="button" class="g7__btn g7__btn--go" data-keep>Запомнить сектор</button>
+						<button type="button" class="g7__btn" data-clear disabled>Стереть</button>
+					</div>
+					<ul class="g7__read ss-r2">
+						<li><span>Расстояние <i>r</i></span><b data-r></b></li>
+						<li><span>Скорость <i>υ</i></span><b data-v-out></b></li>
+						<li class="is-warm"><span>Сектор 1</span><b data-s1></b></li>
+						<li class="is-key"><span>Сектор 2</span><b data-s2></b></li>
+					</ul>
+					<p class="g7__label">Десятая часть периода: <b class="ss-num" data-tenth></b></p>
+				</div>
+			</div>
+			<figcaption class="g7__caption">Светлый сектор&nbsp;— площадь, которую отрезок «Солнце&nbsp;— планета» описал за последнюю десятую часть периода.</figcaption>
+		</figure>
+	) : (
+		<figure class="g7 g7--stack ss ss-orb fs2 fs2--wide not-content" style="--h: 304px; --hm: 596px; --ar: 1.36; --fs2-pic: 2fr" data-ss-periods>
+			<div class="g7__grid">
+				<svg class="g7__svg ss-draw" role="img" aria-label="Вид сверху на орбиты планет и график: период обращения в годах в зависимости от большой полуоси в астрономических единицах. Точка планеты появляется на графике, когда планета сделает полный оборот" />
+				<div class="g7__side">
+					<div class="g7__row">
+						<span class="g7__seg" role="group" aria-label="Какие тела показать" data-view>
+							{VIEWS.map((v, i) => <button type="button" class="g7__btn" data-v={i} aria-pressed={String(i === 0)}>{v.name}</button>)}
+						</span>
+						<button type="button" class="g7__btn ss-w" data-play>Пауза</button>
+						<button type="button" class="g7__btn" data-today>Сегодня</button>
+					</div>
+					<label class="g7__slider"><span>Скорость времени</span><output data-out="speed"></output><input type="range" min="0" max="1" step="0.01" value="0.5" data-in="speed" aria-label="Скорость времени" /></label>
+					<div class="ss-pile">
+						{VIEWS.map((v, i) => (
+							<span class="g7__seg" role="group" aria-label="Тело" data-pick={i}>
+								{v.ids.map((id, k) => <button type="button" class="g7__btn" data-v={id} aria-pressed={String(k === 0)}><span class="ss-chip" style={`--c:${bodyOf(id).color}`} />{bodyOf(id).name}</button>)}
+							</span>
+						))}
+					</div>
+					<ul class="g7__read ss-r3">
+						<li><i>a</i><b data-a></b></li>
+						<li><i>T</i><b data-t></b></li>
+						<li class="is-warm"><span><i>T</i>²/<i>a</i>³</span><b data-q></b></li>
+					</ul>
+				</div>
+			</div>
+			<figcaption class="g7__caption">Орбиты показаны в масштабе, размеры тел&nbsp;— нет. Положения планет настоящие для показанной даты. Шкалы графика логарифмические.</figcaption>
+		</figure>
+	)
+}
+
+<style is:global>
+	.ss-orb .ss-w {
+		min-width: 5.6rem;
+	}
+	.ss-orb .g7__label {
+		margin: 0;
+	}
+	.ss-orb .ss-num {
+		color: var(--sl-color-white);
+		font-variant-numeric: tabular-nums;
+	}
+	.ss-orb .ss-r2 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.ss-orb .ss-r3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	@container (max-width: 30rem) {
+		.ss-orb .ss-r2 {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.ss-orb .ss-r3 li {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0;
+		}
+	}
+	.ss-orb .ss-chip {
+		display: inline-block;
+		width: 0.62rem;
+		height: 0.62rem;
+		margin-right: 0.35rem;
+		border-radius: 50%;
+		background: var(--c);
+		box-shadow: 0 0 0 1.5px var(--g7-paper);
+	}
+	.ss-orb .ss-pile {
+		display: grid;
+		align-items: start;
+	}
+	.ss-orb .ss-pile > * {
+		grid-area: 1 / 1;
+	}
+	.ss-orb .ss-pile > .is-off {
+		visibility: hidden;
+	}
+	.ss-sector {
+		fill: color-mix(in srgb, var(--ss-sun) 34%, transparent);
+	}
+	.ss-kept {
+		fill: color-mix(in srgb, var(--k) 40%, transparent);
+		stroke: var(--k);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.ss .g7__svg .ss-kn {
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.ss-hit {
+		fill: transparent;
+		cursor: grab;
+		touch-action: none;
+	}
+	.ss-hit:focus-visible {
+		outline: none;
+		stroke: var(--sl-color-accent);
+		stroke-width: 2;
+	}
+	.ss-grid {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+	.ss-grid.is-fine {
+		opacity: 0.55;
+	}
+	.ss-law {
+		fill: none;
+		stroke: var(--g7-green);
+		stroke-width: 1.6;
+		stroke-dasharray: 6 5;
+	}
+	.ss-frame {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { bodyOf } from './bodies';
+	import { arc, dateAt, orbitPos, orbitSpeed, perihelion, sectorArea, timeAtAngle, yearsAt } from './orbits';
+	import { f1, fmt, label, loop, mk, orbit, planet, scheme, segment, slider, sun, svgPoint } from './draw';
+	import { VIEWS } from './views';
+
+	/** «Пауза» and «Пуск» on [data-play]; returns whether the model runs. */
+	const switcher = (fig: HTMLElement, wake: () => void) => {
+		const b = fig.querySelector<HTMLButtonElement>('[data-play]')!;
+		let on = true;
+		const set = (v: boolean) => {
+			on = v;
+			b.textContent = on ? 'Пауза' : 'Пуск';
+			if (on) wake();
+		};
+		b.addEventListener('click', () => set(!on));
+		return { on: () => on, set };
+	};
+
+	// ---------------- where the planet is faster
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-areas]')) {
+		const TURN = 12; // с of the screen for one period
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.ss-draw');
+		const keepBtn = q<HTMLButtonElement>('[data-keep]');
+		const clearBtn = q<HTMLButtonElement>('[data-clear]');
+		const COLORS = ['var(--ig-v)', 'var(--ig-vx)'];
+		// the perihelion at the left whatever the true direction of the orbit
+		const flat = (id: string) => ({ ...bodyOf(id), w: 180 });
+		let b = flat('mercury');
+		let t = 0;
+		let kept: number[] = []; // the ends of the sectors, years
+		let paint = () => {};
+		let build = () => {};
+		const start = () => (t = (0.3 + (b.w - b.L0) / 360) * b.T); // 0,3 of a turn after the perihelion
+		const area = (v: number) => `${fmt(v, v < 0.1 ? 4 : v < 10 ? 3 : 1)}\u00a0а.е.²`;
+		const read = () => {
+			const { r } = orbitPos(b, t);
+			const v = orbitSpeed(b, r);
+			q('[data-r]').textContent = `${fmt(r, r < 2 ? 3 : r < 10 ? 2 : 1)}\u00a0а.е.`;
+			q('[data-v-out]').textContent = `${fmt(v, v < 10 ? 2 : 1)}\u00a0км/с`;
+		};
+		const fixed = () => {
+			[0, 1].forEach((i) => (q(`[data-s${i + 1}]`).textContent = kept[i] === undefined ? '—' : area(sectorArea(b, kept[i] - b.T / 10, kept[i]))));
+			const days = b.T * 36.525;
+			q('[data-tenth]').textContent = days < 1000 ? `${fmt(days, 1)}\u00a0сут` : `${fmt(b.T / 10, 1)}\u00a0года`;
+			keepBtn.disabled = kept.length === 2;
+			clearBtn.disabled = !kept.length;
+		};
+		scheme(svg, (W, H) => {
+			build = () => {
+				svg.replaceChildren();
+				const flatness = Math.sqrt(1 - b.e * b.e);
+				const S = Math.min((W - 28) / 2, (H - 54) / 2 / flatness) / b.a;
+				const [cx, cy] = [W / 2, H / 2 - 9];
+				const sx = cx - b.a * b.e * S;
+				const P = (p: { x: number; y: number }) => `${f1(sx + p.x * S)} ${f1(cy - p.y * S)}`;
+				const wedge = (end: number) => `M${f1(sx)} ${f1(cy)}L${arc(b, end - b.T / 10, end).map(P).join('L')}Z`;
+				const live = mk(svg, 'path', { class: 'ss-sector' });
+				kept.forEach((end, i) => mk(svg, 'path', { class: 'ss-kept', style: `--k:${COLORS[i]}`, d: wedge(end) }));
+				orbit(svg, b, sx, cy, S, 'is-c');
+				const low = cy + b.a * flatness * S + 20;
+				for (const [s, name, a] of [[-1, 'перигелий', 'start'], [1, 'афелий', 'end']] as const) {
+					const x = cx + s * b.a * S;
+					mk(svg, 'path', { class: 'ss-thin', d: `M${f1(x)} ${f1(cy + 5)}V${f1(low - 13)}` });
+					mk(svg, 'circle', { class: 'ss-dot', cx: f1(x), cy: f1(cy), r: 3 });
+					label(svg, name, x + s * 9, low, 't-halo', a);
+				}
+				sun(svg, sx, cy, Math.min(9, perihelion(b) * S * 0.42 + 2));
+				kept.forEach((end, i) => {
+					const m = orbitPos(b, end - b.T / 20);
+					const k = b.e > 0.9 && m.r > 5 ? 0.6 : 0.68;
+					label(svg, String(i + 1), sx + m.x * S * k, cy - m.y * S * k + 4.5, 'ss-kn t-halo');
+				});
+				const ball = planet(svg, b.id === 'halley' ? 'comet' : (b.id as 'mars'), 6);
+				const tail = b.id === 'halley' ? mk(svg, 'path', { class: 'ss-tail', style: `--c:${b.color}`, 'stroke-width': 4 }) : null;
+				const hit = mk(svg, 'circle', { class: 'ss-hit', r: 18, tabindex: 0, role: 'slider', 'aria-label': `${b.name} на орбите` });
+				paint = () => {
+					const p = orbitPos(b, t);
+					const [x, y] = [sx + p.x * S, cy - p.y * S];
+					ball.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+					hit.setAttribute('cx', f1(x));
+					hit.setAttribute('cy', f1(y));
+					hit.setAttribute('aria-valuenow', Math.round((((t / b.T + (b.L0 - b.w) / 360) % 1) + 1) * 100) % 100);
+					live.setAttribute('d', wedge(t));
+					const l = 46 * Math.max(0, 1 - p.r / 6);
+					tail?.setAttribute('d', l > 1 ? `M${f1(x)} ${f1(y)}l${f1((l * p.x) / p.r)} ${f1((-l * p.y) / p.r)}` : '');
+					read();
+				};
+				let held = false;
+				hit.addEventListener('pointerdown', (e) => {
+					held = true;
+					run.set(false);
+					hit.setPointerCapture(e.pointerId);
+				});
+				hit.addEventListener('pointermove', (e) => {
+					if (!held) return;
+					const p = svgPoint(svg, e);
+					// on a long ellipse the angle at its center follows the finger better than the angle at the Sun
+					const E = Math.atan2(((b.retro ? -1 : 1) * (p.y - cy)) / flatness, cx - p.x);
+					t = timeAtAngle(b, Math.abs(E) < 0.05 ? 0 : Math.abs(E) > Math.PI - 0.05 ? Math.PI : E);
+					paint();
+				});
+				for (const s of ['pointerup', 'pointercancel']) hit.addEventListener(s, () => (held = false));
+				hit.addEventListener('keydown', (e) => {
+					const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+					if (!d) return;
+					e.preventDefault();
+					run.set(false);
+					t += (d * b.T) / 100;
+					paint();
+				});
+				paint();
+			};
+			build();
+		}, 500);
+		const run = switcher(fig, () => wake());
+		const wake = loop(fig, (dt) => {
+			if (!run.on()) return false;
+			t += (dt / TURN) * b.T;
+			paint();
+			return true;
+		});
+		const renew = () => {
+			fixed();
+			build();
+		};
+		segment(q('[data-body]'), (btn) => {
+			b = flat(btn.dataset.v!);
+			kept = [];
+			start();
+			renew();
+		});
+		keepBtn.addEventListener('click', () => {
+			kept.push(t);
+			renew();
+		});
+		clearBtn.addEventListener('click', () => {
+			kept = [];
+			renew();
+		});
+		start();
+		renew();
+	}
+
+	// ---------------- how the period grows with the distance
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-periods]')) {
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.ss-draw');
+		const picks = [...fig.querySelectorAll<HTMLElement>('[data-pick]')];
+		const chosen = VIEWS.map((v) => v.ids[0]);
+		const done = new Set<string>();
+		let view = 0;
+		let t = yearsAt(Date.now());
+		let t0 = t;
+		let paint = () => {};
+		let build = () => {};
+		const speed = slider(fig, 'speed', () => tell());
+		/** Years of the model per second of the screen. */
+		const rate = () => VIEWS[view].slow * (VIEWS[view].fast / VIEWS[view].slow) ** +speed.value;
+		const tell = () => {
+			const y = rate();
+			q('[data-out="speed"]').textContent = y < 0.9 ? `${Math.round(y * 365.25)}\u00a0сут за секунду` : `${fmt(y, y < 9.95 ? 1 : 0)}\u00a0${y < 9.95 ? 'года' : 'лет'} за секунду`;
+		};
+		const row = () => {
+			const b = bodyOf(chosen[view]);
+			const ready = done.has(b.id);
+			q('[data-a]').textContent = `${fmt(b.a, b.a < 10 ? 3 : 2)}\u00a0а.е.`;
+			q('[data-t]').textContent = ready ? `${fmt(b.T, b.T < 10 ? 3 : b.T < 100 ? 2 : 1)}\u00a0года` : '—';
+			q('[data-q]').textContent = ready ? fmt(b.T ** 2 / b.a ** 3, 2) : '—';
+		};
+		const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+		scheme(svg, (W, H, narrow) => {
+			build = () => {
+				svg.replaceChildren();
+				const v = VIEWS[view];
+				const bodies = v.ids.map(bodyOf);
+				const D = narrow ? W : Math.min(H, W * 0.5);
+				const drop = narrow ? 0 : (H - D) / 2; // the map stands in the middle of a high drawing
+				const S = (D / 2 - 6) / v.half;
+				const [ox, oy] = [D / 2 - v.shift[0] * S, drop + D / 2 + v.shift[1] * S];
+				for (const b of bodies) orbit(svg, b, ox, oy, S, b.id === chosen[view] ? 'is-c' : '');
+				sun(svg, ox, oy, 5);
+				// one name only, that of the chosen body: two names would meet when their planets do
+				const balls = bodies.map((b) => ({ b, g: planet(svg, b.id === 'halley' ? 'comet' : (b.id as 'mars'), b.id === chosen[view] ? 6 : 4.5) }));
+				const name = label(svg, bodyOf(chosen[view]).name, 0, 0, 't-c t-halo');
+				name.style.setProperty('--c', bodyOf(chosen[view]).color);
+				const date = label(svg, '', 8, 18, 't-strong t-num t-halo', 'start');
+				// the graph
+				const [gx, gy, gw, gh] = narrow ? [44, D + 22, W - 58, H - D - 62] : [D + 54, 24, W - D - 68, H - 66];
+				const X = (a: number) => gx + (gw * Math.log10(a / v.a[0])) / Math.log10(v.a[1] / v.a[0]);
+				const Y = (T: number) => gy + gh - (gh * Math.log10(T / v.T[0])) / Math.log10(v.T[1] / v.T[0]);
+				const lines = (from: number, to: number) => {
+					const out: number[] = [];
+					for (let p = Math.floor(Math.log10(from)); p <= Math.log10(to); p++) for (let k = 1; k < 10; k++) if (k * 10 ** p >= from * 0.999 && k * 10 ** p <= to * 1.001) out.push(+(k * 10 ** p).toPrecision(2));
+					return out;
+				};
+				let fine = '';
+				let main = '';
+				for (const a of lines(...v.a)) (v.marksA.includes(a) ? (main += `M${f1(X(a))} ${f1(gy)}v${f1(gh)}`) : (fine += `M${f1(X(a))} ${f1(gy)}v${f1(gh)}`));
+				for (const T of lines(...v.T)) (v.marksT.includes(T) ? (main += `M${f1(gx)} ${f1(Y(T))}h${f1(gw)}`) : (fine += `M${f1(gx)} ${f1(Y(T))}h${f1(gw)}`));
+				mk(svg, 'path', { class: 'ss-grid is-fine', d: fine });
+				mk(svg, 'path', { class: 'ss-grid', style: 'stroke:var(--sl-color-gray-4)', d: main });
+				mk(svg, 'path', { class: 'ss-frame', d: `M${f1(gx)} ${f1(gy)}v${f1(gh)}h${f1(gw)}` });
+				for (const a of v.marksA) label(svg, String(a).replace('.', ','), X(a), gy + gh + 16, 't-num');
+				for (const T of v.marksT) label(svg, String(T).replace('.', ','), gx - 6, Y(T) + 4, 't-num', 'end');
+				const named = (sym: string, unit: string, x: number, y: number, a: 'start' | 'end') => {
+					const e = label(svg, '', x, y, '', a);
+					mk(e, 'tspan', { class: 't-i' }, sym);
+					mk(e, 'tspan', {}, unit);
+				};
+				named('T', ', лет', gx - 34, gy - 9, 'start');
+				named('a', ', а.е.', gx + gw + 6, gy + gh + 33, 'end');
+				const law = mk(svg, 'path', { class: 'ss-law', d: '' });
+				const pts = bodies.map((b) => {
+					const g = mk(svg, 'g', { style: `--c:${b.color}` });
+					mk(g, 'circle', { class: 'ss-body', cx: f1(X(b.a)), cy: f1(Y(b.T)), r: 5 });
+					const right = v.right.includes(b.id);
+					label(g, b.name.replace('Комета', ''), X(b.a) + (right ? 9 : -9), Y(b.T) + (right ? 12 : -5), 't-c t-halo', right ? 'start' : 'end');
+					return { b, g };
+				});
+				paint = () => {
+					for (const { b, g } of balls) {
+						const p = orbitPos(b, t);
+						const [x, y] = [ox + p.x * S, oy - p.y * S];
+						g.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+						if (b.id !== chosen[view]) continue;
+						const half = name.getComputedTextLength() / 2;
+						name.setAttribute('x', f1(Math.min(D - half - 4, Math.max(half + 4, x))));
+						name.setAttribute('y', f1((y < oy && y > 32) || y > drop + D - 26 ? y - 10 : y + 20)); // away from the Sun
+					}
+					const d = dateAt(t);
+					date.textContent = view ? `${d.getUTCFullYear()} год` : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+					for (const { b, g } of pts) g.style.display = done.has(b.id) ? '' : 'none';
+					const n = bodies.filter((b) => done.has(b.id)).length;
+					const [a1, a2] = [Math.max(v.a[0], v.T[0] ** (2 / 3)), Math.min(v.a[1], v.T[1] ** (2 / 3))];
+					law.setAttribute('d', n > 2 ? `M${f1(X(a1))} ${f1(Y(a1 ** 1.5))}L${f1(X(a2))} ${f1(Y(a2 ** 1.5))}` : '');
+				};
+				paint();
+			};
+			build();
+		});
+		const run = switcher(fig, () => wake());
+		const wake = loop(fig, (dt) => {
+			if (!run.on()) return false;
+			t += dt * rate();
+			const n = done.size;
+			for (const id of VIEWS[view].ids) if (t - t0 >= bodyOf(id).T) done.add(id);
+			if (done.size > n) row();
+			paint();
+			return true;
+		});
+		const show = () => {
+			picks.forEach((p, i) => p.classList.toggle('is-off', i !== view));
+			tell();
+			row();
+			build();
+		};
+		segment(q('[data-view]'), (btn) => {
+			view = +btn.dataset.v!;
+			t = t0 = yearsAt(Date.now());
+			show();
+		});
+		picks.forEach((p, i) =>
+			segment(p, (btn) => {
+				chosen[i] = btn.dataset.v!;
+				show();
+			}),
+		);
+		q('[data-today]').addEventListener('click', () => {
+			t = t0 = yearsAt(Date.now());
+			paint();
+		});
+		show();
+	}
+</script>

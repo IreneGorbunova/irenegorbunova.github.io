@@ -1,0 +1,291 @@
+---
+/**
+ * The interactive task of «Тяготение и законы Кеплера»: the field of a telescope with a planet and its moon, seen along the plane of the orbit. The pupil
+ * measures the greatest distance of the moon with a movable line, the period with the slider of the time, and calculates the mass of the planet.
+ * Motion, cases, the check of the answer: weigh.ts. The planet and the distances are in one scale; the moon is drawn larger than life (Io would be 1 px).
+ * The rings of Saturn lie in the plane of Titan's orbit, so they are seen from the edge.
+ * «Пуск» shows one period in 6 с.
+ */
+import SsStyles from './SsStyles.astro';
+---
+
+<SsStyles />
+<figure class="g7 ss ss-weigh fs2 fs2--wide not-content" style="--h: 348px; --hm: 366px; --ar: 0.96; --fs2-pic: 1.1fr" data-ss-weigh>
+	<div class="g7__grid">
+		<svg class="g7__svg ss-draw" role="img" aria-label="Поле зрения телескопа: планета в середине и её спутник, который ходит вправо и влево. Под полем линейка в тысячах километров, над ней вертикальная линия, которую можно двигать"></svg>
+		<div class="g7__side">
+			<p class="ss-q"><b data-no></b> Найдите массу <span data-planet></span> по движению спутника. Его зовут <span data-moon></span>.</p>
+			<label class="g7__slider"><span>Время</span><output data-out="time"></output><input type="range" min="0" max="600" step="1" value="0" data-in="time" aria-label="Время" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn ss-w" data-play>Пуск</button>
+				<span class="ss-x"><i>x</i> = <b data-x></b></span>
+			</div>
+			<label class="ss-field"><span>Масса планеты, 10<sup>24</sup>&nbsp;кг</span><input type="text" inputmode="decimal" autocomplete="off" data-mass aria-label="Масса планеты, 10²⁴ кг" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другая планета</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+		</div>
+		<p class="g7__msg ss-below" data-msg aria-live="polite"></p>
+	</div>
+	<figcaption class="g7__caption">Мы смотрим вдоль плоскости орбиты, поэтому спутник ходит туда и обратно. Период точнее измерять по моментам, когда он проходит перед серединой планеты.</figcaption>
+</figure>
+
+<style is:global>
+	.ss-weigh .ss-q {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.ss-weigh .ss-w {
+		min-width: 5.4rem;
+	}
+	.ss-weigh .ss-x {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+		font-variant-numeric: tabular-nums;
+	}
+	.ss-weigh .ss-field {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.ss-weigh .ss-field input {
+		width: 6.4rem;
+		margin: 0;
+		padding: 0.35rem 0.6rem;
+		border: 1px solid var(--sl-color-gray-3);
+		border-radius: 0.6rem;
+		background: var(--sl-color-gray-6);
+		color: var(--sl-color-white);
+		font: inherit;
+		font-weight: 700;
+	}
+	.ss-weigh sup {
+		line-height: 0;
+		font-size: 0.72em;
+	}
+	.ss-weigh .g7__msg {
+		min-height: calc(3lh + 1.4rem);
+	}
+	@container (max-width: 36rem) {
+		.ss-weigh .g7__msg {
+			min-height: calc(5lh + 1.4rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .ss-weigh .g7__msg {
+			min-height: calc(5lh + 1.4rem);
+		}
+	}
+	.ss-sky {
+		fill: hsl(228, 38%, 6%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 2;
+	}
+	.ss-moon {
+		fill: hsl(228, 25%, 88%);
+		stroke: hsl(228, 38%, 6%);
+		stroke-width: 1.4;
+	}
+	.ss-hair {
+		fill: none;
+		stroke: var(--g7-green);
+		stroke-width: 1.6;
+	}
+	.ss-grip {
+		fill: var(--g7-green);
+		stroke: var(--sl-color-black);
+		stroke-width: 1;
+	}
+	.ss-drag {
+		cursor: ew-resize;
+		touch-action: pan-y;
+	}
+	.ss-drag:focus-visible {
+		outline: none;
+	}
+	.ss-drag:focus-visible .ss-grip {
+		stroke: var(--sl-color-white);
+		stroke-width: 2;
+	}
+	.ss-area {
+		fill: transparent;
+	}
+</style>
+
+<script>
+	import { M_EARTH } from './bodies';
+	import { clamp, f1, fmt, fmtInt, label, loop, mk, planet, scheme, slider, svgPoint, uid } from './draw';
+	import { CASES, TURNS, clock, judge, mass, parse, place, type Case } from './weigh';
+
+	const GENITIVE: Record<string, string> = { jupiter: 'Юпитера', mars: 'Марса', saturn: 'Сатурна', uranus: 'Урана', neptune: 'Нептуна' };
+	const EARTHS = M_EARTH / 1e24;
+	const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+	const power = (v: number, d = 2) => {
+		let n = Math.floor(Math.log10(v));
+		if (+(v / 10 ** n).toFixed(d) >= 10) n++;
+		return `${fmt(v / 10 ** n, d)}·10${[...String(n)].map((c) => SUP[+c]).join('')}`;
+	};
+	const versus = (c: Case) => {
+		const q = c.planet.M / EARTHS;
+		return q > 1 ? `в\u00a0${q < 20 ? `${fmt(q, 1)}\u00a0раза` : `${fmt(q, 0)}\u00a0раз`} больше массы Земли` : `в\u00a0${fmt(1 / q, 1)}\u00a0раза меньше массы Земли`;
+	};
+	const FIRST = 'Сначала радиус орбиты: поставьте зелёную линию на спутник, когда он дальше всего от планеты. Потом период: время между двумя проходами перед серединой планеты.';
+	const HINT = {
+		units: 'Проверьте единицы: расстояние\u00a0— в метрах, время\u00a0— в секундах.',
+		half: 'Проверьте период: спутник возвращается в ту же точку после полного оборота, а не половины.',
+		span: 'Радиус орбиты\u00a0— расстояние от центра планеты до самой далёкой точки, а не весь размах.',
+		far: 'Пока не сходится. Измерьте ещё раз радиус орбиты и период.',
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-weigh]')) {
+		const RUN = 6; // с of the screen for one period
+		const q = <E extends Element = HTMLElement>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.ss-draw');
+		const msg = q('[data-msg]');
+		const field = q<HTMLInputElement>('[data-mass]');
+		const play = q<HTMLButtonElement>('[data-play]');
+		let k = 0;
+		let hair = 0; // тыс. км
+		let u = 0; // the slider of the time, 0 … 600, not rounded
+		let on = false;
+		let paint = () => {};
+		let build = () => {};
+		const now = () => (u / 600) * TURNS * CASES[k].moon.T;
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ss-below ${cls}`;
+			msg.innerHTML = html;
+		};
+		const tell = () => {
+			const c = CASES[k];
+			q('[data-out="time"]').textContent = `${fmt(clock(c, now()), c.digits)}\u00a0${c.unit}`;
+			q('[data-x]').textContent = `${c.field < 50 ? fmt(hair, 2) : fmtInt(hair)}\u00a0тыс.\u00a0км`;
+		};
+		const time = slider(fig, 'time', () => {
+			u = +time.value;
+			on = false;
+			show();
+			paint();
+		});
+		const show = () => (play.textContent = on ? 'Пауза' : 'Пуск');
+
+		scheme(svg, (W, H) => {
+			build = () => {
+				const c = CASES[k];
+				svg.replaceChildren();
+				const R = Math.min(W / 2 - 14, (H - 58) / 2);
+				const [cx, cy] = [W / 2, R + 8];
+				const S = R / c.field;
+				const X = (x: number) => cx + S * x;
+				const night = mk(svg, 'g', { class: 'ss-night' });
+				mk(night, 'circle', { class: 'ss-sky', cx: f1(cx), cy: f1(cy), r: f1(R) });
+				const clip = uid('field');
+				mk(mk(night, 'clipPath', { id: clip }), 'circle', { cx: f1(cx), cy: f1(cy), r: f1(R - 1) });
+				const sky = mk(night, 'g', { 'clip-path': `url(#${clip})` });
+				const back = mk(sky, 'g');
+				planet(sky, c.planet.id as 'mars', (c.planet.R / 1000) * S, true).setAttribute('transform', `translate(${f1(cx)} ${f1(cy)})`);
+				const front = mk(sky, 'g');
+				const moon = mk(front, 'circle', { class: 'ss-moon', cy: f1(cy), r: 4.6 });
+				// the ruler
+				const y = cy + R + 10;
+				let d = `M${f1(X(-c.field))} ${f1(y)}H${f1(X(c.field))}`;
+				for (let v = -c.field; v <= c.field; v += c.small) {
+					d += `M${f1(X(v))} ${f1(y)}v${v % c.big ? 4.5 : 8}`;
+					if (v % c.big === 0) label(svg, v < 0 ? `−${fmtInt(-v)}` : fmtInt(v), Math.min(W - 21, Math.max(21, X(v))), y + 21, 't-num');
+				}
+				mk(svg, 'path', { class: 'ss-line', d });
+				label(svg, 'тыс. км', W - 6, y + 37, 't-small', 'end');
+				// the movable line
+				const area = mk(svg, 'rect', { class: 'ss-area ss-drag', x: 0, y: 0, width: f1(W), height: f1(H) });
+				const g = mk(svg, 'g', { class: 'ss-drag', tabindex: 0, role: 'slider', 'aria-label': 'Линия для измерения, тысячи километров', 'aria-valuemin': -c.field, 'aria-valuemax': c.field });
+				mk(g, 'path', { class: 'ss-hair', d: `M0 18V${f1(y + 8)}` });
+				mk(g, 'path', { class: 'ss-grip', d: 'M-7.5 3h15v11l-7.5 8l-7.5 -8z' });
+				const put = (v: number) => {
+					hair = clamp((v + c.field) / (2 * c.field)) * 2 * c.field - c.field;
+					paint();
+				};
+				for (const e of [area, g]) {
+					let held = false;
+					e.addEventListener('pointerdown', (ev) => {
+						held = true;
+						e.setPointerCapture(ev.pointerId);
+						put((svgPoint(svg, ev).x - cx) / S);
+					});
+					e.addEventListener('pointermove', (ev) => held && put((svgPoint(svg, ev).x - cx) / S));
+					for (const s of ['pointerup', 'pointercancel']) e.addEventListener(s, () => (held = false));
+				}
+				g.addEventListener('keydown', (e) => {
+					const s = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+					if (!s) return;
+					e.preventDefault();
+					put(hair + (s * c.field) / (e.shiftKey ? 50 : 500));
+				});
+				paint = () => {
+					const p = place(c, now());
+					moon.setAttribute('cx', f1(X(p.x)));
+					(p.front ? front : back).append(moon);
+					g.setAttribute('transform', `translate(${f1(X(hair))} 0)`);
+					g.setAttribute('aria-valuenow', String(+hair.toPrecision(3)));
+					tell();
+				};
+				paint();
+			};
+			build();
+		}, 500);
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			u = (u + (dt / RUN) * (600 / TURNS)) % 600;
+			time.value = String(Math.round(u));
+			paint();
+			return true;
+		});
+		const start = () => {
+			const c = CASES[k];
+			on = false;
+			show();
+			u = 0;
+			time.value = '0';
+			hair = 0;
+			field.value = '';
+			q('[data-no]').textContent = `Планета ${k + 1} из ${CASES.length}.`;
+			q('[data-planet]').textContent = GENITIVE[c.planet.id];
+			q('[data-moon]').textContent = c.moon.name;
+			say(FIRST);
+			build();
+		};
+		play.addEventListener('click', () => {
+			on = !on;
+			show();
+			wake();
+		});
+		const check = () => {
+			const c = CASES[k];
+			const M = parse(field.value);
+			if (!(M > 0)) return say('Введите массу планеты числом: сколько раз по 10²⁴\u00a0кг.');
+			const v = judge(c, M);
+			if (v === 'right') say(`Верно: <i>M</i> ≈ ${power(c.planet.M * 1e24, 1)}\u00a0кг, ${versus(c)}.`, 'is-right');
+			else say(HINT[v], 'is-wrong');
+		};
+		q('[data-check]').addEventListener('click', check);
+		field.addEventListener('keydown', (e) => e.key === 'Enter' && check());
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			start();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const c = CASES[k];
+			hair = c.moon.a;
+			const T = c.moon.T * 86400;
+			say(
+				`<i>a</i> = ${c.field < 50 ? fmt(hair, 2) : fmtInt(hair)}\u00a0тыс.\u00a0км = ${power(hair * 1e6)}\u00a0м<br><i>T</i> = ${fmt(clock(c, c.moon.T), c.digits)}\u00a0${c.unit} = ${power(T)}\u00a0с<br><i>M</i> = 4π²<i>a</i>³/(<i>GT</i>²) ≈ ${power(mass(c.moon.a, c.moon.T) * 1e24)}\u00a0кг`,
+			);
+			paint();
+		});
+		start();
+	}
+</script>

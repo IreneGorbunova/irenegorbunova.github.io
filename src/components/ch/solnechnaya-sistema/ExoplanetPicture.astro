@@ -1,0 +1,141 @@
+---
+/**
+ * Two ways to find a planet of another star. «Transit»: a planet of 0,1 of the star's radius crosses the disc, the star fades by 0,1² = 1 % (exo.ts); the
+ * scale of the graph begins at 98,5 %. «Radial velocity»: star and planet go round their common center, always on opposite sides; we look from below, so
+ * the lines of the star shift to blue while it comes down to us and to red while it goes up. The circle of the star and the shift of the lines are
+ * strongly enlarged (Jupiter shifts a line of the Sun by 2·10⁻⁵ нм). Both loops 6 с.
+ */
+import SsStyles from './SsStyles.astro';
+---
+
+<SsStyles />
+<figure class="g7 g7--pic ss ss-exo not-content" style="--h: 286px; --hm: 286px" data-ss-exo>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg ss-draw ss-night" data-transit role="img" aria-label="Маленькая тёмная планета проходит перед диском звезды. На графике под звездой яркость в это время падает со 100 до 99 процентов"></svg>
+		<svg class="g7__svg ss-draw ss-night" data-wobble role="img" aria-label="Звезда и планета обращаются вокруг общего центра масс. Когда звезда движется к нам, тёмные линии в её спектре сдвигаются к синему краю, когда от нас — к красному"></svg>
+	</div>
+	<figcaption class="g7__caption">Движение звезды и сдвиг линий сильно увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.ss-exo .ex-planet {
+		fill: hsl(228, 30%, 16%);
+		stroke: hsl(228, 20%, 62%);
+		stroke-width: 1;
+	}
+	.ss-exo .ex-curve {
+		fill: none;
+		stroke: var(--ig-v);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	.ss-exo .spk-black {
+		fill: #000;
+	}
+	.ss-exo .spk-frame {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+	}
+	.ss-exo .ex-dark {
+		fill: #000;
+	}
+	.ss-exo .ex-home {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { strip, axis } from '../izluchenie-i-spektry/strip';
+	import { SUN_T } from '../izluchenie-i-spektry/spectra';
+	import { visibleShape } from '../izluchenie-i-spektry/thermal';
+	import { brightness } from './exo';
+	import { arrow, cycle, f1, label, mk, moveTo, planet, scheme, sun } from './draw';
+
+	const T = 6;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-exo]')) {
+		const a = fig.querySelector<SVGSVGElement>('[data-transit]')!;
+		let paintA = (_: number) => {};
+		scheme(a, (W, H) => {
+			a.replaceChildren();
+			const K = 0.1;
+			const R = 58;
+			const [l, r, top, low] = [58, W - 14, 168, H - 34];
+			const [cx, cy] = [(l + r) / 2, 74];
+			sun(a, cx, cy, R, 1.2);
+			const ball = mk(a, 'circle', { class: 'ex-planet', cy: cy + 0.2 * R, r: K * R });
+			const far = (r - l) / 2 / R; // the planet goes from edge to edge of the graph
+			const X = (x: number) => (l + r) / 2 + x * R;
+			const Y = (b: number) => low - ((low - top) * (b - 0.985)) / 0.015;
+			mk(a, 'path', { class: 'ss-grid', style: 'stroke:var(--sl-color-gray-4)', d: `M${l} ${f1(Y(1))}H${f1(r)}M${l} ${f1(Y(0.99))}H${f1(r)}` });
+			mk(a, 'path', { class: 'ss-frame', d: `M${l} ${top - 8}V${low}H${f1(r)}` });
+			label(a, '100 %', l - 6, Y(1) + 4, 't-num', 'end');
+			label(a, '99 %', l - 6, Y(0.99) + 4, 't-num', 'end');
+			label(a, 'яркость звезды', l + 6, top - 12, 't-small', 'start');
+			label(a, 'время', r, low + 18, 't-small', 'end');
+			const pts: [number, number][] = [];
+			for (let i = 0; i <= 240; i++) {
+				const x = far * (i / 120 - 1);
+				pts.push([X(x), Y(brightness(K, x, 0.2))]);
+			}
+			mk(a, 'path', { class: 'ex-curve', style: 'opacity:.35', d: `M${pts.map((p) => p.map(f1).join(' ')).join('L')}` });
+			const line = mk(a, 'path', { class: 'ex-curve' });
+			const dot = mk(a, 'circle', { class: 'ss-sun', r: 4.5 });
+			paintA = (t) => {
+				const u = Math.min(1, t / (T - 0.8));
+				const n = Math.round(u * 240);
+				ball.setAttribute('cx', f1(cx + ((r - l) / 2) * (2 * u - 1)));
+				line.setAttribute('d', `M${pts.slice(0, n + 1).map((p) => p.map(f1).join(' ')).join('L')}`);
+				dot.setAttribute('cx', f1(pts[n][0]));
+				dot.setAttribute('cy', f1(pts[n][1]));
+			};
+			paintA(T * 0.42);
+		});
+
+		const b = fig.querySelector<SVGSVGElement>('[data-wobble]')!;
+		let paintB = (_: number) => {};
+		scheme(b, (W, H) => {
+			b.replaceChildren();
+			const [cx, cy, r1, r2] = [W * 0.42, 88, 21, 68];
+			mk(b, 'circle', { class: 'ss-orbit', cx: f1(cx), cy, r: r2 });
+			mk(b, 'circle', { class: 'ss-orbit ss-dash', cx: f1(cx), cy, r: r1 });
+			const star = mk(b, 'g');
+			sun(star, 0, 0, 15, 1.35);
+			const p = planet(b, 'jupiter', 6);
+			mk(b, 'path', { class: 'ex-home', d: `M${f1(cx - 4)} ${cy}h8m-4 -4v8` });
+			// we look from below
+			const wx = W - 34;
+			arrow(b, 'var(--sl-color-gray-1)')(wx, 64, wx, 126);
+			label(b, 'к нам', wx, 146);
+			const v = arrow(b, 'var(--g7-green)');
+			const note = label(b, '', 0, 0, 't-halo');
+			const box = { x: 14, y: 208, w: W - 28, h: 34, from: 420, to: 680 };
+			strip(b, { all: visibleShape(SUN_T) }, box);
+			const LINES = [434.0, 486.1, 517.3, 589.3, 656.3];
+			const X = axis(box);
+			const homes = LINES.map((nm) => `M${f1(X(nm))} ${box.y - 7}v6M${f1(X(nm))} ${box.y + box.h + 1}v6`).join('');
+			mk(b, 'path', { class: 'ex-home', d: homes });
+			const lines = LINES.map((nm) => ({ nm, e: mk(b, 'rect', { class: 'ex-dark', y: box.y, width: 2.6, height: box.h }) }));
+			label(b, 'спектр звезды', 14, box.y + box.h + 22, 't-small', 'start');
+			paintB = (t) => {
+				const f = (2 * Math.PI * t) / T;
+				const [x, y] = [cx + r1 * Math.cos(f), cy + r1 * Math.sin(f)];
+				star.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				p.setAttribute('transform', `translate(${f1(cx - r2 * Math.cos(f))} ${f1(cy - r2 * Math.sin(f))})`);
+				const down = Math.cos(f); // the part of the speed that points to us
+				v(x, y, x - 30 * Math.sin(f), y + 30 * down);
+				note.textContent = Math.abs(down) < 0.35 ? '' : down > 0 ? 'линии сдвинуты к синему' : 'линии сдвинуты к красному';
+				moveTo(note, W / 2, box.y - 15);
+				// Δλ/λ = −υ/c for all lines alike
+				for (const { nm, e } of lines) e.setAttribute('x', f1(X(nm * (1 - 0.016 * down)) - 1.3));
+			};
+			paintB(0.4);
+		});
+		cycle(fig, T, (t) => {
+			paintA(t);
+			paintB(t);
+		});
+	}
+</script>

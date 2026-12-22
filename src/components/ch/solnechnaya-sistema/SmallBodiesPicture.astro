@@ -1,0 +1,113 @@
+---
+/**
+ * Where the small bodies move, two views from above (north), each to scale: 0–6 а.е. with the asteroid belt (2,1–3,3 а.е.) and the comet 67P, 0–55 а.е.
+ * with the Kuiper belt (30–50 а.е.), Pluto and Halley's comet. The orbits are the true ellipses of bodies.ts turned as they lie in space. The comets
+ * move by Kepler's equation, 67P once in 8 с, Halley once in 12 с, against the planets; the planets stand at their places of 1 Jan 2027.
+ * The tails point away from the Sun and grow only within 3 а.е. (Halley's 12 а.е., or it would not be seen at this scale).
+ */
+import SsStyles from './SsStyles.astro';
+---
+
+<SsStyles />
+<figure class="g7 g7--pic ss ss-small not-content" style="--h: 336px; --hm: 330px" data-ss-small>
+	<div class="g7__grid is-two">
+		<svg class="g7__svg ss-draw ss-night" data-near role="img" aria-label="Вид сверху на орбиты Земли, Марса и Юпитера. Между Марсом и Юпитером точками показан пояс астероидов. Комета Чурюмова — Герасименко движется по вытянутому эллипсу от орбиты Земли до орбиты Юпитера"></svg>
+		<svg class="g7__svg ss-draw ss-night" data-far role="img" aria-label="Вид сверху на орбиты Юпитера и Нептуна. За Нептуном точками показан пояс Койпера, через него проходит орбита Плутона. Комета Галлея движется по очень вытянутому эллипсу от Солнца за орбиту Нептуна"></svg>
+	</div>
+	<figcaption class="g7__caption">Орбиты показаны в масштабе, вид сверху. Сами тела на таком рисунке были бы не видны.</figcaption>
+</figure>
+
+<style is:global>
+	.ss-rock,
+	.ss-ice {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.ss-ice {
+		stroke: color-mix(in oklab, var(--ig-vx) 32%, var(--sl-color-gray-3));
+	}
+</style>
+
+<script>
+	import { bodyOf } from './bodies';
+	import { orbitPos, yearsAt } from './orbits';
+	import { cycle, f1, label, mk, orbit, rng, scheme, sun } from './draw';
+
+	const NOW = yearsAt(Date.UTC(2027, 0, 1));
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-ss-small]')) {
+		const panel = (sel: string, half: number, comet: string, tail: number, T: number, draw: (svg: SVGSVGElement, X: (x: number) => number, Y: (y: number) => number, S: number) => void) => {
+			const svg = fig.querySelector<SVGSVGElement>(sel)!;
+			const b = bodyOf(comet);
+			let paint = (_: number) => {};
+			let t = 0;
+			scheme(svg, (W, H) => {
+				svg.replaceChildren();
+				const S = (Math.min(W, H) / 2 - 4) / half;
+				const [X, Y] = [(x: number) => W / 2 + S * x, (y: number) => H / 2 - S * y];
+				draw(svg, X, Y, S);
+				const way = mk(svg, 'path', { class: 'ss-tail', style: `--c:${b.color}`, 'stroke-width': 3 });
+				const head = mk(svg, 'circle', { class: 'ss-body', style: `--c:${b.color}`, r: 4 });
+				paint = (s) => {
+					t = s;
+					const p = orbitPos(b, (s / T - 0.12) * b.T);
+					const [x, y] = [X(p.x), Y(p.y)];
+					head.setAttribute('cx', f1(x));
+					head.setAttribute('cy', f1(y));
+					const l = 34 * Math.max(0, 1 - p.r / tail);
+					way.setAttribute('d', l > 1 ? `M${f1(x)} ${f1(y)}l${f1((l * p.x) / p.r)} ${f1((-l * p.y) / p.r)}` : '');
+				};
+				paint(t);
+			});
+			cycle(svg, T, (s) => paint(s));
+		};
+		const dots = (svg: SVGSVGElement, X: (x: number) => number, Y: (y: number) => number, r1: number, r2: number, n: number, cls: string) => {
+			const dice = rng(5);
+			let d = '';
+			for (let i = 0; i < n; i++) {
+				const a = 2 * Math.PI * dice();
+				const q = Math.sqrt(r1 * r1 + (r2 * r2 - r1 * r1) * dice());
+				d += `M${f1(X(q * Math.cos(a)))} ${f1(Y(q * Math.sin(a)))}h.01`;
+			}
+			mk(svg, 'path', { class: cls, d });
+		};
+		const planets = (svg: SVGSVGElement, X: (x: number) => number, Y: (y: number) => number, S: number, ids: string[], r: number) => {
+			for (const id of ids) {
+				const b = bodyOf(id);
+				orbit(svg, b, X(0), Y(0), S, 'is-c');
+				const p = orbitPos(b, NOW);
+				mk(svg, 'circle', { class: 'ss-body', style: `--c:${b.color}`, cx: f1(X(p.x)), cy: f1(Y(p.y)), r });
+			}
+		};
+		/** The name of a planet in its color, near its orbit. */
+		const named = (svg: SVGSVGElement, id: string, x: number, y: number, anchor: 'start' | 'middle') => label(svg, bodyOf(id).name, x, y, 't-c t-halo', anchor).style.setProperty('--c', bodyOf(id).color);
+		panel('[data-near]', 5.75, '67p', 3, 8, (svg, X, Y, S) => {
+			dots(svg, X, Y, 2.1, 3.3, 260, 'ss-rock');
+			planets(svg, X, Y, S, ['earth', 'mars', 'jupiter'], 4);
+			orbit(svg, bodyOf('67p'), X(0), Y(0), S, 'ss-dash is-c');
+			sun(svg, X(0), Y(0), 6);
+			label(svg, 'пояс астероидов', X(-0.3), Y(2.7) + 4, 't-halo');
+			named(svg, 'jupiter', X(3.25), Y(2.75), 'middle');
+			named(svg, 'earth', X(1.72), Y(0.2), 'start');
+			named(svg, 'mars', X(1.42), Y(1.02), 'start');
+			label(svg, 'комета Чурюмова —', X(-1.15), Y(-3.5), 't-halo');
+			label(svg, 'Герасименко', X(-1.15), Y(-3.5) + 15, 't-halo');
+		});
+		panel('[data-far]', 52, 'halley', 12, 12, (svg, X, Y, S) => {
+			dots(svg, X, Y, 30, 50, 420, 'ss-ice');
+			planets(svg, X, Y, S, ['jupiter', 'neptune'], 4);
+			orbit(svg, bodyOf('pluto'), X(0), Y(0), S, 'is-c');
+			const p = orbitPos(bodyOf('pluto'), NOW);
+			mk(svg, 'circle', { class: 'ss-body', style: `--c:${bodyOf('pluto').color}`, cx: f1(X(p.x)), cy: f1(Y(p.y)), r: 3 });
+			orbit(svg, bodyOf('halley'), X(0), Y(0), S, 'ss-dash is-c');
+			sun(svg, X(0), Y(0), 5);
+			label(svg, 'пояс Койпера', X(4), Y(-41.5) + 4, 't-halo');
+			named(svg, 'jupiter', X(0), Y(-5.2) + 15, 'middle');
+			named(svg, 'neptune', X(6), Y(-23), 'middle');
+			named(svg, 'pluto', X(36), Y(-30), 'middle');
+			label(svg, 'комета', X(7), Y(18), 't-halo');
+			label(svg, 'Галлея', X(7), Y(18) + 15, 't-halo');
+		});
+	}
+</script>

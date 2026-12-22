@@ -1,0 +1,256 @@
+---
+/**
+ * The three pictures of «Где это встречается».
+ * pic="drag": the atmosphere on a calm day and during a magnetic storm, heights to scale (0–330 км), a satellite of the February of 2022 at 210 км. The
+ *   glow is the density, its fall with the height is that of a scale height of 30 and 45 км, chosen so that the difference is seen. The satellite is
+ *   enlarged; in the storm it comes down in 5 с of the picture, in reality in days.
+ * pic="dart": Didymos (780 м) and its moon Dimorphos (about 150 м) at 1190 м, seen from above the orbit, sizes and distances to scale. DART came head-on:
+ *   the moon loses speed, the point of the impact becomes the farthest point of a smaller orbit (orbits.ts). The real orbit became 3 % smaller
+ *   (11 ч 55 мин → 11 ч 22 мин, a ∝ T^⅔ gives 0,969), the drawn one 10 %.
+ * pic="voyager": the way of «Вояджер-2», JPL Horizons (voyager.ts), 1977–1990 in 10 с, the orbits to scale, the planets at the days of the visits.
+ */
+import SsStyles from './SsStyles.astro';
+interface Props {
+	pic: 'drag' | 'dart' | 'voyager';
+}
+const { pic } = Astro.props;
+const PICS = {
+	drag: { h: 236, hm: 236, two: true, caption: 'Нагретая атмосфера расширяется и тормозит спутник.' },
+	dart: { h: 262, hm: 300, two: false, caption: 'Уменьшение орбиты показано втрое сильнее настоящего.' },
+	voyager: { h: 336, hm: 300, two: false, caption: 'Орбиты показаны в масштабе, вид сверху.' },
+};
+const p = PICS[pic];
+---
+
+<SsStyles />
+<figure class="g7 g7--pic ss ss-uses not-content" style={`--h: ${p.h}px; --hm: ${p.hm}px`} data-ss-uses={pic}>
+	<div class:list={['g7__grid', { 'is-two': p.two }]}>
+		{pic === 'drag' && [
+			<svg class="g7__svg ss-draw ss-night" data-storm="0" role="img" aria-label="Спокойный день: верхняя атмосфера Земли низкая, спутник летит над ней на высоте 210 километров" />,
+			<svg class="g7__svg ss-draw ss-night" data-storm="1" role="img" aria-label="Магнитная буря: атмосфера расширилась, спутник летит сквозь неё, теряет высоту и сгорает" />,
+		]}
+		{pic === 'dart' && <svg class="g7__svg ss-draw ss-night" role="img" aria-label="Маленький астероид обращается вокруг большого. Зонд врезается в него навстречу движению, и орбита становится меньше: оборот занимал 11 часов 55 минут, а стал занимать 11 часов 22 минуты" />}
+		{pic === 'voyager' && <svg class="g7__svg ss-draw ss-night" role="img" aria-label="Путь «Вояджера-2» от Земли мимо Юпитера, Сатурна, Урана и Нептуна. У каждой планеты путь поворачивает" />}
+	</div>
+	<figcaption class="g7__caption">{p.caption}</figcaption>
+</figure>
+
+<style is:global>
+	.ss-uses .us-ground {
+		fill: hsl(210, 45%, 34%);
+	}
+	.ss-uses .us-body {
+		fill: var(--sl-color-gray-2);
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 0.8;
+	}
+	.ss-uses .us-panel {
+		fill: hsl(215, 75%, 55%);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.8;
+	}
+	.ss-uses .us-hot {
+		fill: hsl(28, 100%, 60%);
+	}
+	.ss-uses .us-rock {
+		fill: hsl(30, 12%, 52%);
+		stroke: hsl(30, 12%, 34%);
+		stroke-width: 1.2;
+	}
+	.ss-uses .us-pit {
+		fill: hsl(30, 12%, 43%);
+	}
+	.ss-uses .us-way {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.ss-uses .us-flash {
+		fill: hsl(46, 100%, 80%);
+	}
+</style>
+
+<script>
+	import { bodyOf } from './bodies';
+	import { onEllipse } from './orbits';
+	import { PASSES, WAY, at } from './voyager';
+	import { cycle, ease, f1, label, mk, orbit, part, planet, rng, scheme, sun, uid } from './draw';
+
+	/** A small satellite with its panels around (0, 0). */
+	const craft = (p: Element, k = 1) => {
+		const g = mk(p, 'g');
+		const q = mk(g, 'g', { transform: `scale(${k})` });
+		mk(q, 'path', { class: 'us-panel', d: 'M-17 -3.5H-5V3.5H-17ZM5 -3.5H17V3.5H5Z' });
+		mk(q, 'path', { class: 'us-body', d: 'M-5 -5H5V5H-5Z' });
+		return g;
+	};
+
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-ss-uses="drag"] .ss-draw')) {
+		const storm = svg.dataset.storm === '1';
+		const T = 7;
+		let paint = (_: number) => {};
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const ground = H - 20;
+			const S = (ground - 10) / 330; // px per км
+			const Y = (km: number) => ground - S * km;
+			// density e^(−h/scale) above 60 км, blue below, the heated part red
+			const id = uid('air');
+			const grad = mk(svg, 'linearGradient', { id, x1: 0, x2: 0, y1: 1, y2: 0 });
+			const scale = storm ? 58 : 32;
+			for (let km = 0; km <= 330; km += 22) mk(grad, 'stop', { offset: (km / 330).toFixed(3), style: `stop-color:color-mix(in oklab, hsl(8, 85%, 62%) ${storm ? Math.min(100, Math.max(0, Math.round(km * 0.9 - 50))) : 0}%, hsl(205, 85%, 62%));stop-opacity:${(0.8 * Math.exp(-Math.max(0, km - 60) / scale)).toFixed(3)}` });
+			mk(svg, 'rect', { y: f1(Y(330)), width: f1(W), height: f1(S * 330 + 6), fill: `url(#${id})` });
+			// the curve of the ground in the same scale
+			const R = 6371 * S;
+			const sag = R - Math.sqrt(R * R - (W / 2) ** 2);
+			mk(svg, 'path', { class: 'us-ground', d: `M0 ${H}V${f1(ground + sag)}A${f1(R)} ${f1(R)} 0 0 1 ${f1(W)} ${f1(ground + sag)}V${H}Z` });
+			mk(svg, 'path', { class: 'ss-line ss-dash', style: 'opacity:.7', d: `M0 ${f1(Y(210))}H${f1(W)}` });
+			label(svg, '210 км', W - 8, Y(210) - 7, 't-halo', 'end').style.stroke = 'hsl(230, 45%, 10%)';
+			label(svg, storm ? 'магнитная буря' : 'спокойный день', 10, 22, 't-strong', 'start');
+			const trail = mk(svg, 'path', { class: 'us-way', style: 'opacity:.5;stroke-width:1.6' });
+			const fire = mk(svg, 'path', { class: 'us-hot' });
+			const g = craft(svg);
+			const down = (u: number) => (storm ? 210 - 130 * Math.max(0, u) ** 2.4 : 210);
+			paint = (t) => {
+				const u = Math.min(1, t / (T - 1));
+				const X = (v: number) => -20 + (W + (storm ? -30 : 40)) * v;
+				const [x, y] = [X(u), Y(down(u))];
+				const tilt = storm ? (Math.atan2(Y(down(u)) - Y(down(u - 0.02)), X(u) - X(u - 0.02)) * 180) / Math.PI : 0;
+				const heat = storm ? part(u, 0.8, 1) : 0;
+				g.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) rotate(${f1(tilt)})`);
+				g.setAttribute('opacity', (1 - part(t, T - 1, T - 0.6)).toFixed(2));
+				fire.setAttribute('d', heat ? `M${10} -7Q18 0 10 7Q-10 9 ${f1(-20 - 34 * heat)} 0Q-10 -9 10 -7Z` : '');
+				fire.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) rotate(${f1(tilt)})`);
+				fire.setAttribute('opacity', (0.85 * heat * (1 - part(t, T - 0.8, T - 0.2))).toFixed(2));
+				trail.setAttribute('d', `M${Array.from({ length: 41 }, (_, i) => (u * i) / 40).map((v) => `${f1(X(v))} ${f1(Y(down(v)))}`).join('L')}`);
+			};
+			paint(3);
+		});
+		cycle(svg, T, (t) => paint(t));
+	}
+
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-ss-uses="dart"] .ss-draw')) {
+		const [TURN, HIT, T] = [4, 5, 13]; // с: one turn before the impact, the impact, the loop
+		const K = 0.9; // the new semi-major axis in parts of the old
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const S = Math.min((W - 40) / 2 / 1190, (H - (narrow ? 84 : 34)) / 2 / 1190); // px per м
+			const [cx, cy, a] = [narrow ? W / 2 : W * 0.42, narrow ? H / 2 - 22 : H / 2, 1190 * S];
+			mk(svg, 'circle', { class: 'ss-orbit ss-dash', cx: f1(cx), cy: f1(cy), r: f1(a) });
+			// after the impact: the farthest point where the probe hit, on the right
+			const e = 1 / K - 1;
+			const after = mk(svg, 'ellipse', { class: 'ss-orbit is-c', style: '--c:var(--g7-green)', cx: f1(cx + a - K * a), cy: f1(cy), rx: f1(K * a), ry: f1(K * a * Math.sqrt(1 - e * e)) });
+			const rock = (r: number, n: number, seed: number) => {
+				const d = rng(seed);
+				const g = mk(svg, 'g');
+				const p = Array.from({ length: n }, (_, i) => {
+					const [f, q] = [(2 * Math.PI * i) / n, r * (0.94 + 0.12 * d())];
+					return `${f1(q * Math.cos(f))} ${f1(q * Math.sin(f))}`;
+				});
+				mk(g, 'path', { class: 'us-rock', d: `M${p.join('L')}Z` });
+				return g;
+			};
+			const big = rock(390 * S, 18, 3);
+			big.setAttribute('transform', `translate(${f1(cx)} ${f1(cy)})`);
+			for (const [x, y, r] of [[-0.4, -0.3, 0.2], [0.35, 0.2, 0.26], [-0.2, 0.5, 0.14]]) mk(big, 'circle', { class: 'us-pit', cx: f1(390 * S * x), cy: f1(390 * S * y), r: f1(390 * S * r) });
+			label(svg, 'Дидим', cx, cy + 390 * S + 16);
+			const small = rock(75 * S, 9, 5);
+			const name = label(svg, 'Диморф', 0, 0);
+			const probe = craft(svg, 0.62);
+			const tag = label(svg, 'DART', 0, 0, 't-small');
+			const flash = mk(svg, 'path', { class: 'us-flash', d: 'M0 -15L4 -5L14 -6L7 1L13 10L3 6L-2 15L-4 5L-14 6L-7 -1L-13 -10L-3 -6Z' });
+			const [tx, ty] = narrow ? [W / 2, H - 34] : [cx + a + 34, cy + 38]; // below the way of the probe
+			const lines = [label(svg, 'период был 11 ч 55 мин', tx, ty, 't-halo', narrow ? 'middle' : 'start'), label(svg, 'стал 11 ч 22 мин', tx, ty + 21, 't-green t-strong t-halo', narrow ? 'middle' : 'start')];
+			lines[1].style.fill = 'var(--g7-green)';
+			const after1 = TURN * K ** 1.5; // T² ~ a³
+			const [hx, hy] = [cx + a, cy];
+			paint = (t) => {
+				let [x, y] = [0, 0];
+				if (t < HIT) {
+					// counterclockwise, at the moment of the impact on the right and moving up
+					const f = (2 * Math.PI * (t - HIT)) / TURN;
+					[x, y] = [cx + a * Math.cos(f), cy - a * Math.sin(f)];
+				} else {
+					const { r, nu } = onEllipse(K * a, e, Math.PI + (2 * Math.PI * (t - HIT)) / after1);
+					[x, y] = [cx - r * Math.cos(nu), cy + r * Math.sin(nu)];
+				}
+				small.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				const l = Math.hypot(x - cx, y - cy);
+				name.setAttribute('opacity', (1 - part(t, HIT, HIT + 0.3)).toFixed(2)); // inside the smaller orbit it would meet «Дидим»
+				name.setAttribute('x', f1(x - ((x - cx) / l) * 34));
+				name.setAttribute('y', f1(y - ((y - cy) / l) * 20 + 4));
+				// the probe comes from above, against the motion
+				const s = part(t, HIT - 2, HIT);
+				probe.style.display = tag.style.display = s > 0 && s < 1 ? '' : 'none';
+				const py = -14 + (hy - 75 * S - 5 + 14) * s;
+				probe.setAttribute('transform', `translate(${f1(hx)} ${f1(py)})`);
+				tag.setAttribute('x', f1(hx + 30));
+				tag.setAttribute('y', f1(py + 4));
+				flash.setAttribute('transform', `translate(${f1(hx)} ${f1(hy)}) scale(${(0.5 + 1.1 * part(t, HIT, HIT + 0.3)).toFixed(2)})`);
+				flash.setAttribute('opacity', t < HIT ? '0' : (1 - part(t, HIT + 0.2, HIT + 0.9)).toFixed(2));
+				after.setAttribute('opacity', ease(part(t, HIT, HIT + 0.6)).toFixed(2));
+				lines[1].setAttribute('opacity', part(t, HIT, HIT + 0.6).toFixed(2));
+			};
+			paint(HIT + 3);
+		});
+		cycle(svg, T, (t) => paint(t));
+	}
+
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-ss-uses="voyager"] .ss-draw')) {
+		const [RUN, T] = [10, 12.5];
+		let paint = (_: number) => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			// the window: from Saturn's side of the Sun to Neptune, а.е.
+			const box = { x1: -13, x2: 11, y1: -31.5, y2: 7.5 };
+			const S = Math.min((W - 20) / (box.y2 - box.y1), (H - 16) / (box.x2 - box.x1));
+			// turned by a quarter, so that the way runs across the wide picture: right = −y, up = x
+			const [ox, oy] = [W / 2 + (S * (box.y1 + box.y2)) / 2, H / 2 + (S * (box.x1 + box.x2)) / 2];
+			const X = (_x: number, y: number) => ox - S * y;
+			const Y = (x: number, _y: number) => oy - S * x;
+			const clip = uid('v');
+			mk(mk(svg, 'clipPath', { id: clip }), 'rect', { width: f1(W), height: f1(H) });
+			const back = mk(svg, 'g', { 'clip-path': `url(#${clip})` });
+			const turn = mk(back, 'g', { transform: `rotate(-90 ${f1(X(0, 0))} ${f1(Y(0, 0))})` });
+			for (const id of ['earth', 'jupiter', 'saturn', 'uranus', 'neptune']) orbit(turn, bodyOf(id), X(0, 0), Y(0, 0), S, 'is-c').style.opacity = '0.55';
+			sun(svg, X(0, 0), Y(0, 0), 5);
+			const pts = WAY.map((p) => `${f1(X(p[1], p[2]))} ${f1(Y(p[1], p[2]))}`);
+			mk(svg, 'path', { class: 'us-way ss-dash', style: 'opacity:.4;stroke-width:1.3', d: `M${pts.join('L')}` });
+			const way = mk(svg, 'path', { class: 'us-way' });
+			const R: Record<string, number> = { jupiter: 8, saturn: 7, uranus: 6, neptune: 6 };
+			const OFF: Record<string, [number, number]> = { jupiter: narrow ? [-8, 60] : [-36, 4], saturn: [4, 28], uranus: [24, 22], neptune: narrow ? [-48, -16] : [34, 18] };
+			const stops = PASSES.map(({ id, year }) => {
+				const p = at(year);
+				const [x, y] = [X(p.x, p.y), Y(p.x, p.y)];
+				const g = mk(svg, 'g');
+				planet(g, id as 'mars', R[id]).setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				const [dx, dy] = OFF[id];
+				label(g, bodyOf(id).name, x + dx, y + dy, 't-c t-halo').style.setProperty('--c', bodyOf(id).color);
+				label(g, String(Math.floor(year)), x + dx, y + dy + 14, 't-num t-halo');
+				return { g, year };
+			});
+			// on a phone the orbits are close together: the names stand between them, joined by thin lines
+			const home = narrow ? ['Земля', '1977'] : ['Земля, 1977'];
+			home.forEach((s, i) => (label(svg, s, X(0, 0) + (narrow ? 114 : 0), Y(0, 0) + (narrow ? -40 + 14 * i : 38), 't-halo').style.fill = 'var(--ig-vx)'));
+			if (narrow) {
+				const j = at(PASSES[0].year);
+				mk(svg, 'path', { class: 'ss-thin', d: `M${f1(X(0, 0) + 8)} ${f1(Y(0, 0) - 4)}L${f1(X(0, 0) + 92)} ${f1(Y(0, 0) - 38)}M${f1(X(j.x, j.y) - 1)} ${f1(Y(j.x, j.y) + 10)}L${f1(X(j.x, j.y) - 6)} ${f1(Y(j.x, j.y) + 47)}` });
+			}
+			const ship = mk(svg, 'circle', { class: 'ss-dot', r: 4, style: 'fill:var(--sl-color-white)' });
+			paint = (t) => {
+				const year = WAY[0][0] + (WAY[WAY.length - 1][0] - WAY[0][0]) * Math.min(1, t / RUN);
+				const p = at(year);
+				const [x, y] = [f1(X(p.x, p.y)), f1(Y(p.x, p.y))];
+				way.setAttribute('d', `M${[...pts.slice(0, p.i), `${x} ${y}`].join('L')}`);
+				ship.setAttribute('cx', x);
+				ship.setAttribute('cy', y);
+				for (const s of stops) s.g.setAttribute('opacity', year >= s.year ? '1' : '0.45');
+			};
+			paint(RUN);
+		});
+		cycle(svg, T, (t) => paint(t));
+	}
+</script>
