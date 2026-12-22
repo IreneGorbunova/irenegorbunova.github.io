@@ -1,0 +1,153 @@
+---
+/**
+ * «Меняется одно поле — возникает другое» (model): the two halves of Maxwell's idea side by side, seen a little from above.
+ *   Panel A: a bundle of B⃗ that points up (+y); when it changes, closed lines of E⃗ go round it (curl E⃗ = −∂B⃗/∂t).
+ *   Panel B: a bundle of E⃗ that points up; when it changes, closed lines of B⃗ go round it (curl B⃗ ~ ∂E⃗/∂t).
+ * Buttons: the field «растёт», «не меняется», «убывает», for both panels at once. Directions from lineSense (emw.ts), seen
+ * from above, the near half of a line toward the viewer: A growing — clockwise (near half runs left), B growing —
+ * counterclockwise (near half runs right); falling — reversed; constant — no closed lines.
+ * The field changes at a constant rate, from 0,25 to 1 of the scale in 5 с, so the closed lines stay the same all the time; then it
+ * fades out and the change is shown again. The lines are circles in horizontal planes, drawn at the middle height only.
+ */
+import EmwStyles from './EmwStyles.astro';
+const V = (s: string, c: string) => `<span class="mpv emw-c-${c}"><i>${s}</i></span>`;
+---
+
+<EmwStyles />
+<figure class="g7 g7--stack evs emw fs2 fs2--wide fpl not-content" style="--fs2-pic: 1.25fr" data-emw-pair>
+	<div class="g7__grid">
+		<div class="emw-pics is-two">
+			<div class="emw-pan">
+				<p class="emw-ttl">Меняется магнитное поле</p>
+				<svg class="g7__svg" viewBox="0 0 340 166" role="img" aria-label="Пучок магнитных линий, направленных вверх. Когда магнитное поле растёт или убывает, вокруг него возникают замкнутые линии электрического поля" data-panel="B"></svg>
+			</div>
+			<div class="emw-pan">
+				<p class="emw-ttl">Меняется электрическое поле</p>
+				<svg class="g7__svg" viewBox="0 0 340 166" role="img" aria-label="Пучок линий электрического поля, направленных вверх. Когда электрическое поле растёт или убывает, вокруг него возникают замкнутые магнитные линии" data-panel="E"></svg>
+			</div>
+		</div>
+		<div class="g7__side fpl__side">
+			<div class="g7__seg fpl__seg" role="group" aria-label="Как меняется поле" data-trend>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="1">Поле растёт</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="0">Поле не меняется</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="-1">Поле убывает</button>
+			</div>
+			<ul class="g7__read emw-calc fpl__read" aria-live="polite">
+				<li><span set:html={`Вокруг меняющегося ${V('B', 'b')} линии ${V('E', 'e')}:`}></span><b data-r="B"></b></li>
+				<li><span set:html={`Вокруг меняющегося ${V('E', 'e')} линии ${V('B', 'b')}:`}></span><b data-r="E"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Направление замкнутых линий названо для взгляда сверху. Они есть, только пока поле меняется.</figcaption>
+</figure>
+
+<style is:global>
+	.emw.fpl.g7--stack .g7__side { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+	.fpl .fpl__read { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.fpl .fpl__read li { min-height: 4.1em; align-content: center; }
+	.fpl .fpl__read li b { white-space: normal; width: 100%; }
+	@container (max-width: 36rem) {
+		.fpl .fpl__read { grid-template-columns: minmax(0, 1fr); }
+		.fpl .fpl__seg { width: 100%; }
+		.fpl .fpl__seg .g7__btn { padding-inline: 0.35rem; }
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fpl > .g7__grid > .g7__side .fpl__seg { width: 100%; flex-direction: column; }
+		.igf-view__holder > .g7.fpl > .g7__grid > .g7__side .fpl__seg .g7__btn + .g7__btn { border-left: 0; border-top: 1px solid var(--sl-color-gray-4); }
+	}
+</style>
+
+<script>
+	import { el, loop, segment, vecLabel, headAt, arcPath, f1, TAU } from './emwdraw';
+	import { lineSense, type Trend } from './emw';
+
+	const CX = 170;
+	const CY = 86; // the middle height
+	const TILT = 0.36; // the ratio of the axes of a horizontal circle (the view from 21° above)
+	const H = 60; // half the length of the longest arrow of the bundle
+	const RB = 34; // radius of the bundle
+	const RINGS = [58, 92, 128];
+	const RISE = 5; // s
+	const FADE = 0.35;
+	// the bundle: five arrows round a circle, the far ones first
+	const FEET = [234, 306, 162, 18, 90].map((a) => ({ x: RB * Math.cos((a * TAU) / 360), z: RB * Math.sin((a * TAU) / 360) }));
+	const WORDS: Record<string, string> = { '1': 'против часовой стрелки', '-1': 'по часовой стрелке', '0': 'их нет' };
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-pair]')) {
+		const panels = (['B', 'E'] as const).map((ch) => {
+			const svg = root.querySelector<SVGSVGElement>(`[data-panel="${ch}"]`)!;
+			const [main, ring] = ch === 'B' ? (['b', 'e'] as const) : (['e', 'b'] as const);
+			const gBack = el('g');
+			const gMain = el('g');
+			const gFront = el('g');
+			svg.append(gBack, gMain, gFront);
+			const rings = RINGS.map((r) => {
+				const far = el('path', { class: `emw-${ring} emw-far`, d: arcPath(CX, CY, r, r * TILT, -TAU / 2, 0) });
+				const farHead = el('path', { class: `emw-${ring}h emw-far` });
+				const near = el('path', { class: `emw-${ring}`, d: arcPath(CX, CY, r, r * TILT, 0, TAU / 2) });
+				const head = el('path', { class: `emw-${ring}h` });
+				gBack.append(far, farHead);
+				gFront.append(near, head);
+				return { r, farHead, head };
+			});
+			const arrows = FEET.map((p) => {
+				const s = el('path', { class: `emw-${main} fpl-bar`, 'stroke-width': 3 });
+				const h = el('path', { class: `emw-${main}h` });
+				gMain.append(s, h);
+				return { x: CX + p.x, y: CY + p.z * TILT, s, h };
+			});
+			const lab = el('g');
+			svg.append(lab);
+			const lMain = vecLabel(lab, ch, main, 18);
+			const lRing = vecLabel(lab, ch === 'B' ? 'E' : 'B', ring, 18);
+			return { ch, gBack, gFront, rings, arrows, lMain, lRing, out: root.querySelector<HTMLElement>(`[data-r="${ch}"]`)! };
+		});
+		let trend: Trend = 1;
+		let t = 1.2;
+		const draw = () => {
+			const a = trend === 0 ? 1 : Math.min(1, t / FADE, (RISE + 2 * FADE - t) / FADE);
+			const u = Math.min(1, Math.max(0, (t - FADE) / RISE));
+			const F = trend === 0 ? 0.6 : trend > 0 ? 0.25 + 0.75 * u : 1 - 0.75 * u;
+			for (const p of panels) {
+				const sense = lineSense(p.ch, trend);
+				p.arrows.forEach((w) => {
+					const L = H * F;
+					w.s.setAttribute('d', `M${f1(w.x)} ${f1(w.y + L)}V${f1(w.y - L + 9)}`);
+					w.h.setAttribute('d', headAt(w.x, w.y - L + 5, 0, -1, 11, 5));
+					w.s.setAttribute('opacity', a.toFixed(2));
+					w.h.setAttribute('opacity', a.toFixed(2));
+				});
+				for (const g of [p.gBack, p.gFront]) g.setAttribute('visibility', sense ? 'visible' : 'hidden');
+				if (sense)
+					for (const r of p.rings) {
+						// the near half: clear of the arrows of the bundle, to the side of the middle
+						const c = Math.cos(TAU / 10.5);
+						const s = Math.sin(TAU / 10.5);
+						const x = r.r * c;
+						const y = r.r * TILT * s;
+						for (const [hd, sy] of [[r.head, 1], [r.farHead, -1]] as const) {
+							// tangent of the ellipse at (±x, ±y), running right on the near half for sense = 1
+							hd.setAttribute('d', [-1, 1].map((sx) => headAt(CX + sx * x, CY + sy * y, sense * sy * s, -sense * sx * sy * sy * c * TILT, 10, 4.8)).join(''));
+						}
+					}
+				p.lMain(CX + 56, 26, 1);
+				p.lRing(CX + 146, CY - 14, sense ? 1 : 0);
+				const words = WORDS[String(sense)];
+				if (p.out.textContent !== words) p.out.textContent = words;
+			}
+		};
+		segment(root.querySelector('[data-trend]')!, (b) => {
+			trend = +b.dataset.v! as Trend;
+			t = FADE;
+			draw();
+			wake();
+		});
+		draw();
+		const wake = loop(root, (dt) => {
+			t += dt;
+			if (t > RISE + 2 * FADE) t = 0;
+			draw();
+			return trend !== 0;
+		});
+	}
+</script>

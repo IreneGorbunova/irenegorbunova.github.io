@@ -1,0 +1,167 @@
+---
+/**
+ * «Магнитное поле в зазоре конденсатора» (picture, a loop of 9,6 s, no controls): Maxwell's idea seen on a capacitor.
+ * A plane capacitor with round plates in a closed circuit with a source; the axis x runs along the wires, seen a
+ * little from the side, so circles in the planes x = const are narrow ellipses with their near half on the left.
+ *   0–3 с    «Конденсатор заряжается»: the current (green) runs +x in both wires, the left plate gains «+», the right one
+ *            «−»; E⃗ in the gap points +x and grows (more red lines). Purple lines of B⃗ go round the left wire, the gap and
+ *            the right wire, all in the same sense: the screw along +x, so the near half runs down (x × z = −y).
+ *   3–4,8 с  «Конденсатор заряжен»: no current, E⃗ constant, no lines of B⃗ anywhere.
+ *   4,8–7,8 с «Конденсатор разряжается»: the current runs −x, E⃗ still points +x and falls, all lines of B⃗ reversed.
+ *   7,8–9,6 с «Конденсатор разряжен».
+ * The charge changes linearly, so the current and the lines of B⃗ stay constant within a phase. The gap is drawn wide and
+ * the process very slow (a real one takes microseconds to milliseconds). No compass: the field in such a gap is far too
+ * weak to turn one.
+ */
+import EmwStyles from './EmwStyles.astro';
+const AY = 104; // the axis
+const XL = 116; // left plate
+const XR = 244; // right plate
+const RP = 48; // radius of a plate
+---
+
+<EmwStyles />
+<figure class="g7 g7--pic evs emw cfp not-content" data-emw-cap>
+	<p class="emw-ttl" data-phase aria-live="off">Конденсатор заряжается</p>
+	<svg class="g7__svg" viewBox="0 0 360 212" role="img" aria-label="Конденсатор в цепи с источником. Пока он заряжается, по проводам идёт ток, в зазоре растёт электрическое поле, и замкнутые магнитные линии охватывают и провода, и зазор. Когда конденсатор заряжен, тока и магнитных линий нет. При разрядке ток и магнитные линии направлены в обратную сторону.">
+		<g data-back></g>
+		<path class="emw-wire" d={`M${XL} ${AY} H18 V196 H150 M210 196 H342 V${AY} H${XR}`}></path>
+		<g data-cur></g>
+		<rect x="150" y="182" width="60" height="27" rx="6" class="cfp-src"></rect>
+		<text x="180" y="200" text-anchor="middle">источник</text>
+		<ellipse cx={XL} cy={AY} rx="9" ry={RP} class="emw-plate"></ellipse>
+		<g data-e></g>
+		<ellipse cx={XR} cy={AY} rx="9" ry={RP} class="emw-plate"></ellipse>
+		<g data-q></g>
+		<g data-front></g>
+		<text x="67" y="176" text-anchor="middle" class="emw-green" data-ilab>ток</text>
+		<text x="293" y="176" text-anchor="middle" class="emw-green" data-ilab>ток</text>
+		<g data-lab></g>
+	</svg>
+	<figcaption class="g7__caption">Заряды не проходят через зазор, но магнитное поле есть и там: его создаёт меняющееся электрическое поле. Красные линии — электрическое поле, фиолетовые — магнитное. Процесс сильно замедлен.</figcaption>
+</figure>
+
+<style is:global>
+	.cfp .g7__svg { max-width: 34rem; margin-inline: auto; }
+	.cfp .cfp-src { fill: var(--sl-color-gray-6); stroke: var(--emw-metal); stroke-width: 1.4; }
+	.cfp .cfp-chev { fill: none; stroke: var(--emw-i); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+
+<script>
+	import { el, loop, clamp, vecLabel, newCharge, headAt, arcPath, f1, TAU } from './emwdraw';
+
+	const AY = 104;
+	const XL = 116;
+	const XR = 244;
+	const RP = 48;
+	const PHASES = [
+		{ t: 3, text: 'Конденсатор заряжается', i: 1 },
+		{ t: 1.8, text: 'Конденсатор заряжен', i: 0 },
+		{ t: 3, text: 'Конденсатор разряжается', i: -1 },
+		{ t: 1.8, text: 'Конденсатор разряжен', i: 0 },
+	];
+	const TOTAL = PHASES.reduce((s, p) => s + p.t, 0);
+	// lines of B: [x, ry]; ry > RP goes round the gap outside the plates
+	const RINGS: [number, number][] = [[50, 24], [84, 24], [180, 30], [180, 64], [276, 24], [310, 24]];
+	const ROWS = [0, -16, 16, -32, 32]; // rows of charges and of the lines of E
+	const WIRE: [number, number][][] = [
+		[[150, 196], [18, 196], [18, AY], [XL - 9, AY]],
+		[[XR + 9, AY], [342, AY], [342, 196], [210, 196]],
+	];
+	const STEP = 34;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-cap]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const back = q('[data-back]');
+		const front = q('[data-front]');
+		const rings = RINGS.map(([x, ry]) => {
+			const rx = 0.2 * ry + 2;
+			const far = el('path', { class: 'emw-b emw-far', d: arcPath(x, AY, rx, ry, -TAU / 4, TAU / 4) });
+			const near = el('path', { class: 'emw-b', d: arcPath(x, AY, rx, ry, TAU / 4, (3 * TAU) / 4) });
+			const head = el('path', { class: 'emw-bh' });
+			back.append(far);
+			front.append(near, head);
+			return { x, rx, far, near, head, ry };
+		});
+		// the charges on the plates and the lines of E between them
+		const lines = ROWS.map((dy) => {
+			const half = 9 * Math.sqrt(1 - (dy / RP) ** 2);
+			const y = AY + dy;
+			const g = el('g');
+			g.append(el('path', { class: 'emw-e', d: `M${f1(XL + half)} ${y}H${f1(XR - half - 1)}` }), el('path', { class: 'emw-eh', d: headAt(218, y, 1, 0) }));
+			q('[data-e]').append(g);
+			const p = newCharge(q('[data-q]'), 1, 5.6);
+			const n = newCharge(q('[data-q]'), -1, 5.6);
+			return { g, y, p, n };
+		});
+		const lab = q('[data-lab]');
+		const labE = vecLabel(lab, 'E', 'e');
+		const labB = [vecLabel(lab, 'B', 'b'), vecLabel(lab, 'B', 'b'), vecLabel(lab, 'B', 'b')];
+		// the current: chevrons that run along both wires
+		const path = WIRE.map((pts) => {
+			const seg = pts.slice(1).map((p, k) => ({ a: pts[k], b: p, L: Math.hypot(p[0] - pts[k][0], p[1] - pts[k][1]) }));
+			return { seg, L: seg.reduce((s, x) => s + x.L, 0) };
+		});
+		const at = (w: (typeof path)[0], d: number) => {
+			let s = d;
+			for (const g of w.seg) {
+				if (s <= g.L) return { x: g.a[0] + ((g.b[0] - g.a[0]) * s) / g.L, y: g.a[1] + ((g.b[1] - g.a[1]) * s) / g.L, ux: (g.b[0] - g.a[0]) / g.L, uy: (g.b[1] - g.a[1]) / g.L };
+				s -= g.L;
+			}
+			return null;
+		};
+		const chev = path.map((w) => Array.from({ length: Math.round(w.L / STEP) }, () => q('[data-cur]').appendChild(el('path', { class: 'cfp-chev' }))));
+		const title = q<HTMLElement>('[data-phase]');
+		const ilab = [...root.querySelectorAll('[data-ilab]')];
+		let t = 0.6;
+		let run = 0;
+		const draw = () => {
+			let k = 0;
+			let u = t;
+			while (u >= PHASES[k].t) u -= PHASES[k++].t;
+			const ph = PHASES[k];
+			const x = u / ph.t;
+			const charge = k === 0 ? x : k === 1 ? 1 : k === 2 ? 1 - x : 0;
+			// the current switches on and off within 0,2 s
+			const amp = ph.i ? Math.min(1, u / 0.2, (ph.t - u) / 0.2) : 0;
+			if (title.textContent !== ph.text) title.textContent = ph.text;
+			for (const r of rings) {
+				for (const e of [r.far, r.near, r.head]) e.setAttribute('visibility', amp > 0 ? 'visible' : 'hidden');
+				if (amp > 0) {
+					r.near.setAttribute('opacity', amp.toFixed(2));
+					r.head.setAttribute('opacity', amp.toFixed(2));
+					r.head.setAttribute('d', headAt(r.x - r.rx, AY + (r.ry > RP ? 24 : r.x === 180 ? 8 : 13), 0, ph.i, 9, 4.6));
+				}
+			}
+			lines.forEach((l, i) => {
+				const a = clamp(charge * lines.length - i);
+				l.g.setAttribute('opacity', a.toFixed(2));
+				l.p(XL, l.y, a);
+				l.n(XR, l.y, a);
+			});
+			labE(218, AY - RP - 6, charge > 0.05 ? 1 : 0);
+			[[31, AY - 24], [150, AY - 60], [327, AY - 24]].forEach(([lx, ly], i) => labB[i](lx, ly, amp > 0.4 ? 1 : 0));
+			for (const e of ilab) e.setAttribute('opacity', amp > 0.4 ? '1' : '0');
+			chev.forEach((list, w) =>
+				list.forEach((c, i) => {
+					const d = ((((i * path[w].L) / list.length + run) % path[w].L) + path[w].L) % path[w].L;
+					const p = at(path[w], d)!;
+					const s = ph.i || 1;
+					const [vx, vy] = [p.ux * s, p.uy * s];
+					c.setAttribute('d', `M${f1(p.x - 3 * vx - 4.5 * vy)} ${f1(p.y - 3 * vy + 4.5 * vx)}L${f1(p.x + 3 * vx)} ${f1(p.y + 3 * vy)}L${f1(p.x - 3 * vx + 4.5 * vy)} ${f1(p.y - 3 * vy - 4.5 * vx)}`);
+					c.setAttribute('opacity', (amp * Math.min(1, d / 10, (path[w].L - d) / 10)).toFixed(2));
+				}),
+			);
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			let k = 0;
+			let u = t;
+			while (u >= PHASES[k].t) u -= PHASES[k++].t;
+			run += PHASES[k].i * 26 * dt;
+			draw();
+			return true;
+		});
+	}
+</script>

@@ -1,0 +1,183 @@
+---
+/**
+ * «Куда направлен третий вектор?» (interactive task, the pattern of ForceDirTask in «Магнитное поле»): of E⃗, B⃗ and the
+ * wave's velocity υ⃗ two are given, the pupil picks the direction of the third among ↑ ↓ ← → «к нам ⊙» «от нас ⊗» and
+ * presses «Проверить»: «Верно» (green) or «Подумайте ещё» (red). Six cases, one at a time.
+ * Left, the vectors in the plane of the picture, a vector along the line of sight as ⊙ or ⊗; right, the same vectors in
+ * perspective (the view of WaveScrewPicture). After a right answer or «Показать ответ» the third vector appears in both,
+ * and in the perspective view the right-hand screw turns from E⃗ to B⃗ and moves along υ⃗.
+ * Answers by thirdVector (emw.ts): υ ∥ E × B, B ∥ υ × E, E ∥ B × υ, axes x right, y up, z toward the viewer:
+ *   1 E↑ B⊙ → υ →; 2 E→ B↑ → υ ⊙; 3 E⊙ υ→ → B ↓; 4 B↓ υ← → E ⊗; 5 E← υ⊗ → B ↑; 6 B⊗ υ↓ → E ←.
+ */
+import EmwStyles from './EmwStyles.astro';
+const OPTS = [
+	['up', '↑ вверх'],
+	['down', '↓ вниз'],
+	['left', '← влево'],
+	['right', '→ вправо'],
+	['out', '⊙ к нам'],
+	['in', '⊗ от нас'],
+];
+---
+
+<EmwStyles />
+<figure class="g7 evs emw fs2 fs2--wide wdt not-content" style="--fs2-pic: 1.7fr" data-emw-dir>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 330 262" role="img" aria-label="Из одной точки выходят два вектора из трёх: напряжённость, магнитная индукция и скорость волны. Справа те же векторы в перспективе" data-svg></svg>
+		<div class="g7__side">
+			<p class="wdt__q"><b data-no></b> <span data-ask></span></p>
+			<div class="wdt__opts" role="group" aria-label="Направление вектора">
+				{OPTS.map(([v, t]) => (
+					<button type="button" class="g7__btn" data-opt={v} aria-pressed="false">{t}</button>
+				))}
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check disabled>Проверить</button>
+				<button type="button" class="g7__btn" data-show>Показать ответ</button>
+				<button type="button" class="g7__btn" data-next>Следующий случай</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite">Выберите направление и нажмите «Проверить».</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Справа на рисунке те же векторы в перспективе. Знак ⊙ — вектор направлен к нам, ⊗ — от нас.</figcaption>
+</figure>
+
+<style is:global>
+	.wdt .wdt__q { margin: 0; font-size: var(--sl-text-base); color: var(--sl-color-gray-1); min-height: 3.2em; }
+	.wdt .wdt__opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+	.wdt .wdt__opts .g7__btn { padding: 0.35rem 0.5rem; }
+	.wdt .wdt__opts .g7__btn.is-right { background: color-mix(in oklab, var(--g7-green) 35%, transparent); border-color: var(--g7-green); color: var(--sl-color-white); }
+	.wdt .wdt__opts .g7__btn.is-wrong { background: color-mix(in oklab, var(--g7-red) 30%, transparent); border-color: var(--g7-red); color: var(--sl-color-white); }
+	.wdt .g7__msg { min-height: 4.9em; }
+	.wdt .g7__msg.is-wrong { background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6)); }
+	.wdt .wdt-sep { stroke: var(--sl-color-gray-5); stroke-width: 1; }
+	.wdt .g7__svg .wdt-qm { font-size: 20px; font-weight: 700; fill: var(--sl-color-gray-2); }
+</style>
+
+<script>
+	import { el, loop, view, newArrow, newDot, vecLabel, vecHtml, ease } from './emwdraw';
+	import { screw, SCREW_VIEW } from './screw';
+	import { DIRS, thirdVector, type Dir, type WaveVec } from './emw';
+
+	type Case = { given: Partial<Record<WaveVec, Dir>>; find: WaveVec };
+	const CASES: Case[] = [
+		{ given: { E: 'up', B: 'out' }, find: 'v' },
+		{ given: { E: 'right', B: 'up' }, find: 'v' },
+		{ given: { E: 'out', v: 'right' }, find: 'B' },
+		{ given: { B: 'down', v: 'left' }, find: 'E' },
+		{ given: { E: 'left', v: 'in' }, find: 'B' },
+		{ given: { B: 'in', v: 'down' }, find: 'E' },
+	];
+	const SYM = { E: ['E', 'e'], B: ['B', 'b'], v: ['υ', 'c'] } as const;
+	const ARROW = { E: 'e', B: 'b', v: 'gold' } as const;
+	const ASK: Record<WaveVec, string> = {
+		E: `Куда направлена напряжённость ${vecHtml('E', 'e')}?`,
+		B: `Куда направлена магнитная индукция ${vecHtml('B', 'b')}?`,
+		v: `Куда направлена скорость волны ${vecHtml('υ', 'c')}?`,
+	};
+	const NAME: Record<Dir, string> = { up: 'вверх ↑', down: 'вниз ↓', left: 'влево ←', right: 'вправо →', out: 'к нам ⊙', in: 'от нас ⊗' };
+	const RULE = `Винт вращают от ${vecHtml('E', 'e')} к ${vecHtml('B', 'b')}, и он движется по ${vecHtml('υ', 'c')}.`;
+	const A = { x: 82, y: 131 }; // the common point, plane view
+	const B0 = { x: 248, y: 131 }; // the same, perspective
+	const cam = view(...SCREW_VIEW, B0.x, B0.y);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-dir]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q('[data-svg]');
+		const opts = [...root.querySelectorAll<HTMLButtonElement>('[data-opt]')];
+		const msg = q<HTMLElement>('[data-msg]');
+		let k = 0;
+		let pick: Dir | null = null;
+		let solved = false;
+		let turn: ((u: number, a: number) => void) | null = null;
+		let t = 0;
+
+		const drawVec = (name: WaveVec, d: Dir) => {
+			const [x, y, z] = DIRS[d];
+			const [sym, color] = SYM[name];
+			if (z) {
+				newDot(svg, color, 11)(A.x, A.y, z);
+				// the label in the free quarter: away from both arrows of the plane
+				vecLabel(svg, sym, color, 18)(A.x + free.x * 24, A.y + free.y * 24 + 7);
+			} else {
+				newArrow(svg, ARROW[name])(A.x + 14 * x, A.y - 14 * y, A.x + 70 * x, A.y - 82 * y, 12, 6);
+				vecLabel(svg, sym, color, 18)(A.x + 50 * x + (y ? 18 : 0), A.y - 50 * y + (x ? 28 : 6));
+			}
+			const o = cam.p(0, 0, 0);
+			const p = cam.p(60 * x, 72 * y, 68 * z);
+			const n = Math.hypot(p.x - o.x, p.y - o.y);
+			newArrow(svg, ARROW[name])(o.x, o.y, p.x, p.y, 10, 5);
+			// a vector toward us or away from us gets its letter below or above its end, clear of the screw
+			if (z) vecLabel(svg, sym, color, 16)(p.x - 2 * z, p.y + (z > 0 ? 23 : -9));
+			else vecLabel(svg, sym, color, 16)(p.x + (15 * (p.x - o.x)) / n, p.y + (13 * (p.y - o.y)) / n + 6);
+		};
+		let free = { x: -1, y: -1 };
+		const draw = () => {
+			const c = CASES[k];
+			const ans = thirdVector(c.find, c.given);
+			const all = { ...c.given, [c.find]: ans } as Record<WaveVec, Dir>;
+			svg.replaceChildren(el('path', { class: 'wdt-sep', d: 'M165 14V248' }));
+			// the quarter opposite to both arrows of the plane
+			const sum = Object.values(all).reduce((s, d) => ({ x: s.x + DIRS[d][0], y: s.y - DIRS[d][1] }), { x: 0, y: 0 });
+			free = { x: -sum.x, y: -sum.y };
+			turn = solved ? screw(svg, cam, { E: DIRS[all.E], B: DIRS[all.B], at: -78, k: 0.95 }) : null;
+			for (const n of ['E', 'B', 'v'] as WaveVec[]) if (n !== c.find || solved) drawVec(n, all[n]);
+			turn?.(ease((t - 0.4) / 1.8), 1);
+			q('[data-no]').textContent = `Случай ${k + 1} из ${CASES.length}.`;
+			q('[data-ask]').innerHTML = ASK[c.find];
+			for (const b of opts) {
+				b.setAttribute('aria-pressed', String(b.dataset.opt === pick && !solved));
+				b.classList.toggle('is-right', solved && b.dataset.opt === ans);
+			}
+			q<HTMLButtonElement>('[data-check]').disabled = !pick || solved;
+			q<HTMLButtonElement>('[data-show]').disabled = solved;
+		};
+		const say = (cls: string, html: string) => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const solve = (cls: string, lead: string) => {
+			const c = CASES[k];
+			solved = true;
+			t = 0;
+			for (const o of opts) o.classList.remove('is-wrong');
+			say(cls, `${lead}: ${NAME[thirdVector(c.find, c.given)]}. ${RULE}`);
+			draw();
+			wake();
+		};
+		for (const b of opts)
+			b.addEventListener('click', () => {
+				if (solved) return;
+				pick = b.dataset.opt as Dir;
+				for (const o of opts) o.classList.remove('is-wrong');
+				say('', 'Нажмите «Проверить».');
+				draw();
+			});
+		q('[data-check]').addEventListener('click', () => {
+			const c = CASES[k];
+			if (pick === thirdVector(c.find, c.given)) solve('is-right', 'Верно');
+			else {
+				say('is-wrong', `Подумайте ещё. ${RULE}`);
+				opts.find((o) => o.dataset.opt === pick)?.classList.add('is-wrong');
+				pick = null;
+				draw();
+			}
+		});
+		q('[data-show]').addEventListener('click', () => solve('', 'Ответ'));
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			pick = null;
+			solved = false;
+			for (const o of opts) o.classList.remove('is-wrong');
+			say('', 'Выберите направление и нажмите «Проверить».');
+			draw();
+		});
+		draw();
+		// the screw turns again every 4 s while the answer is shown
+		const wake = loop(root, (dt) => {
+			t = (t + dt) % 4;
+			turn?.(ease((t - 0.4) / 1.8), Math.min(1, t / 0.25, (4 - t) / 0.25));
+			return solved;
+		});
+	}
+</script>

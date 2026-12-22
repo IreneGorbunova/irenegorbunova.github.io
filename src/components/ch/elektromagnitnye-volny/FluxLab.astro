@@ -1,0 +1,176 @@
+---
+/**
+ * «Плотность потока излучения точечного источника» (model). A point source radiates evenly; the rays that pass one cell
+ * 10 × 10 см at 1 м cover 4 cells at 2 м, 9 at 3 м, 16 at 4 м. A meter of the size of one cell stands at the distance r.
+ *   P = P₀(ν/ν₀)⁴, P₀ = 0,1 Вт (the amplitude of the charges is fixed); I = P/(4πr²) (wave.ts); the square of the pyramid
+ *   S = 100 см²·(r/1 м)²; the power through it I·S does not depend on r.
+ *   ν = ν₀: I = 7,96 / 1,99 / 0,884 / 0,497 мВт/м² at 1 / 2 / 3 / 4 м, through the pyramid 0,0796 мВт; ν = 2ν₀: 127 / 31,8 / 14,1 / 7,96
+ *   and 1,27 мВт.
+ * Controls: r 1…4 м (step 0,5), ν/ν₀ 1…2 (step 0,1). The graph I(r) has the current point; the scale of I follows P.
+ * Drawing: the distances along the axis are to scale, the cross-sections are enlarged about three times (the caption says it). Pale
+ * squares run out from the source: the same energy spreads over a growing area (their brightness falls as 1/r²).
+ */
+import EmwStyles from './EmwStyles.astro';
+---
+
+<EmwStyles />
+<figure class="g7 evs emw fs2 fs2--wide fll not-content" style="--fs2-pic: 1.45fr" data-emw-fluxlab>
+	<div class="g7__grid fll-grid">
+		<div class="emw-pics">
+			<svg class="g7__svg" viewBox="0 0 360 176" role="img" aria-label="От точечного источника расходится пирамида лучей. На расстоянии один метр она проходит через одну клетку, на двух метрах через четыре, на трёх через девять" data-svg></svg>
+			<svg class="g7__svg" viewBox="0 0 360 146" role="img" aria-label="График плотности потока излучения от расстояния, на нём отмечена точка, где стоит измеритель" data-graph></svg>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Расстояние <i>r</i></span><output data-o="r"></output><input type="range" min="1" max="4" step="0.5" value="1" data-in="r" /></label>
+			<label class="g7__slider"><span>Частота <i>ν</i></span><output data-o="q"></output><input type="range" min="1" max="2" step="0.1" value="1" data-in="q" /></label>
+			<ul class="g7__read emw-calc-side">
+				<li><span>Мощность источника <i>P</i></span><b data-r="P"></b></li>
+				<li><span>Площадь сферы 4π<i>r</i>²</span><b data-r="sph"></b></li>
+				<li class="is-warm"><span><i>I</i> = <i>P</i>/(4π<i>r</i>²)</span><b data-r="I"></b></li>
+				<li><span>Лучи занимают</span><b data-r="n"></b></li>
+				<li><span>Их мощность <i>I·S</i></span><b data-r="IS"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Клетка — 10 × 10 см. Поперечные размеры на рисунке увеличены. Настоящая антенна излучает в разные стороны неодинаково, а здесь источник точечный и излучает равномерно.</figcaption>
+</figure>
+
+<style is:global>
+	.fll { --ig-range-c: var(--g7-gold); }
+	.fll .fll-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+	@container (max-width: 34rem) {
+		.fll .fll-grid { grid-template-columns: minmax(0, 1fr); }
+	}
+	.fll .fll-ray { fill: none; stroke: color-mix(in oklab, var(--evs-c) 65%, transparent); stroke-width: 1.1; }
+	.fll .fll-cells { fill: color-mix(in oklab, var(--evs-c) 14%, transparent); stroke: var(--sl-color-gray-3); stroke-width: 0.9; }
+	.fll .fll-cells.is-on { stroke: var(--sl-color-white); stroke-width: 1.5; fill: color-mix(in oklab, var(--evs-c) 26%, transparent); }
+	.fll .fll-pulse { fill: var(--evs-c); }
+	.fll .fll-meter { fill: var(--g7-blue); stroke: var(--sl-color-white); stroke-width: 1.4; }
+	.fll .fll-stand { stroke: var(--emw-metal); stroke-width: 2.6; }
+	.fll .fll-src { fill: var(--evs-c); stroke: var(--sl-color-white); stroke-width: 1.2; }
+	.fll .fll-curve { fill: none; stroke: var(--evs-c); stroke-width: 2.4; }
+	.fll .fll-pt { fill: var(--g7-blue); stroke: var(--sl-color-white); stroke-width: 1.4; }
+	.fll .fll-guide { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1; stroke-dasharray: 3 3; }
+	.fll .g7__read li b { white-space: nowrap; }
+</style>
+
+<script>
+	import { niceMax } from '../elektromagnitnye-kolebaniya/draw';
+	import { intensity } from '../mehanicheskie-volny/wave';
+	import { sig } from '../elektrostatika/vec';
+	import { el, loop, fmt, view, f1 } from './emwdraw';
+	import { FLUX, pyramidArea, sourcePower } from './emw';
+
+	const K = 82; // px per м along the axis
+	const CELL = 24; // px of the side of the pyramid per м of distance (one cell at 1 м)
+	const YAW = (36 * Math.PI) / 180;
+	const cam = view(YAW, (9 * Math.PI) / 180, 26, 54);
+	const P = (r: number, y = 0, z = 0) => cam.p(r * K, y, z);
+	const xy = (p: { x: number; y: number }) => `${f1(p.x)} ${f1(p.y)}`;
+	const RULER = 152;
+	const square = (r: number) => {
+		const h = (CELL * r) / 2;
+		return `M${xy(P(r, h, -h))}L${xy(P(r, h, h))}L${xy(P(r, -h, h))}L${xy(P(r, -h, -h))}Z`;
+	};
+	/** The square of the pyramid at r with the borders of the cells 10 × 10 см. */
+	const cells = (r: number) => {
+		const h = (CELL * r) / 2;
+		let d = square(r);
+		for (let c = CELL; c < 2 * h - 0.5; c += CELL) d += `M${xy(P(r, h, h - c))}L${xy(P(r, -h, h - c))}M${xy(P(r, h - c, -h))}L${xy(P(r, h - c, h))}`;
+		return d;
+	};
+	const G = { x: 44, y: 28, w: 292, h: 88 };
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-fluxlab]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q('[data-svg]');
+		const rIn = q<HTMLInputElement>('[data-in="r"]');
+		const qIn = q<HTMLInputElement>('[data-in="q"]');
+		const gPulse = el('g');
+		const gFar = el('g');
+		const o = P(0);
+		for (const [a, b] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) svg.append(el('path', { class: 'fll-ray', d: `M${xy(o)}L${xy(P(4.25, (a * CELL * 4.25) / 2, (b * CELL * 4.25) / 2))}` }));
+		for (const r of [1, 2, 3, 4]) gFar.append(el('path', { class: 'fll-cells', d: cells(r) }));
+		const on = el('path', { class: 'fll-cells is-on' });
+		const stand = el('path', { class: 'fll-stand' });
+		const meter = el('path', { class: 'fll-meter' });
+		svg.append(gPulse, gFar, on, stand, meter, el('circle', { class: 'fll-src', cx: f1(o.x), cy: f1(o.y), r: 6 }));
+		const pulses = [0, 1, 2].map(() => gPulse.appendChild(el('path', { class: 'fll-pulse' })));
+		// the ruler of distances under the picture
+		svg.append(el('path', { class: 'evs-axis', d: `M${f1(o.x)} ${RULER}H${f1(P(4.1).x)}` }));
+		for (const r of [0, 1, 2, 3, 4]) {
+			svg.append(el('path', { class: 'evs-tick', d: `M${f1(P(r).x)} ${RULER - 4}V${RULER + 4}` }));
+			svg.append(el('text', { x: f1(P(r).x), y: RULER + 17, 'text-anchor': 'middle' }, String(r)));
+		}
+		const rl = el('text', { x: 356, y: RULER + 17, 'text-anchor': 'end' });
+		rl.innerHTML = '<tspan class="t-i">r</tspan>, м';
+		svg.append(rl);
+		// the graph
+		const graph = q('[data-graph]');
+		const X = (r: number) => G.x + (r / 4.3) * G.w;
+		graph.append(el('path', { class: 'evs-axis', d: `M${G.x} ${G.y - 6}V${G.y + G.h}H${G.x + G.w + 6}` }));
+		for (const r of [1, 2, 3, 4]) graph.append(el('path', { class: 'evs-tick', d: `M${f1(X(r))} ${G.y + G.h - 3}V${G.y + G.h + 3}` }), el('text', { x: f1(X(r)), y: G.y + G.h + 17, 'text-anchor': 'middle' }, String(r)));
+		const gl = el('text', { x: 356, y: G.y + G.h + 17, 'text-anchor': 'end' });
+		gl.innerHTML = '<tspan class="t-i">r</tspan>, м';
+		const il = el('text', { x: G.x - 4, y: 13 });
+		il.innerHTML = '<tspan class="t-i">I</tspan>, мВт/м²';
+		const top = el('text', { x: G.x - 6, y: G.y + 5, 'text-anchor': 'end' });
+		const curve = el('path', { class: 'fll-curve' });
+		const guide = el('path', { class: 'fll-guide' });
+		const pt = el('circle', { class: 'fll-pt', r: 5 });
+		graph.append(gl, il, top, el('text', { x: G.x - 6, y: G.y + G.h + 4, 'text-anchor': 'end' }, '0'), guide, curve, pt);
+
+		let t = 0;
+		const settle = () => {
+			const r = +rIn.value;
+			const k = +qIn.value;
+			const pow = sourcePower(k);
+			const I = intensity(pow, r);
+			const S = pyramidArea(r);
+			on.setAttribute('d', cells(r));
+			const h = (CELL * r) / 2;
+			// the meter covers the near lower cell
+			const c = [P(r, -h + CELL, h - CELL), P(r, -h + CELL, h), P(r, -h, h), P(r, -h, h - CELL)];
+			meter.setAttribute('d', `M${c.map(xy).join('L')}Z`);
+			const foot = P(r, -h, h - CELL / 2);
+			stand.setAttribute('d', `M${xy(foot)}V${RULER}`);
+			// I(r) within the axis: the scale is fitted to I at 1 м
+			const max = niceMax(intensity(pow, 1) * 1e3);
+			const Y = (v: number) => G.y + G.h - (v / max) * G.h;
+			const r0 = Math.sqrt((intensity(pow, 1) * 1e3) / max);
+			let d = '';
+			for (let i = 0; i <= 80; i++) {
+				const x = r0 + ((4.25 - r0) * i) / 80;
+				d += `${i ? 'L' : 'M'}${f1(X(x))} ${f1(Y(intensity(pow, x) * 1e3))}`;
+			}
+			curve.setAttribute('d', d);
+			top.textContent = fmt(max, 0);
+			pt.setAttribute('cx', f1(X(r)));
+			pt.setAttribute('cy', f1(Y(I * 1e3)));
+			guide.setAttribute('d', `M${G.x} ${f1(Y(I * 1e3))}H${f1(X(r))}V${G.y + G.h}`);
+			q('[data-o="r"]').textContent = `${fmt(r, 1)} м`;
+			q('[data-o="q"]').innerHTML = k === 1 ? '<i>ν</i><sub>0</sub>' : `${fmt(k, 1)} <i>ν</i><sub>0</sub>`;
+			q('[data-r="P"]').textContent = `${fmt(pow, pow < 1 ? 3 : 2)} Вт`;
+			q('[data-r="sph"]').textContent = `${fmt(4 * Math.PI * r * r, 1)} м²`;
+			q('[data-r="I"]').textContent = `${sig(I * 1e3)} мВт/м²`;
+			const nc = S / FLUX.cell;
+			q('[data-r="n"]').textContent = `${fmt(nc, nc % 1 ? 2 : 0)} ${nc === 1 ? 'клетку' : nc % 1 || nc === 4 ? 'клетки' : 'клеток'}`;
+			q('[data-r="IS"]').textContent = `${sig(I * S * 1e3)} мВт`;
+		};
+		for (const i of [rIn, qIn]) i.addEventListener('input', settle);
+		const draw = () => {
+			pulses.forEach((p, i) => {
+				const r = (((t / 4.2 + i / 3) % 1) + 1) % 1 * 4.25;
+				p.setAttribute('d', square(Math.max(0.05, r)));
+				p.setAttribute('fill-opacity', Math.min(0.75, 0.6 / Math.max(0.5, r) ** 2).toFixed(3));
+			});
+		};
+		settle();
+		draw();
+		loop(root, (dt) => {
+			t += dt;
+			draw();
+			return true;
+		});
+	}
+</script>

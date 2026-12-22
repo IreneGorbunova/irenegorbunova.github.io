@@ -1,0 +1,88 @@
+---
+/**
+ * «Правило правого винта для волны» (picture, a slow loop of 5 s). E⃗, B⃗ and υ⃗ from one point, axes x right, y up, z toward the
+ * viewer, drawn with the view of the chapter turned by 32° and seen 20° from above (evs.ts `view`).
+ *   Panel 1: E⃗ up, B⃗ toward the viewer, υ⃗ right. A right-hand screw lies on the axis x; its handle turns from the
+ *     direction of E⃗ to that of B⃗ by the short way (90° about +x, y → z) and the screw moves along +x, as υ⃗ = E⃗ × B⃗.
+ *   Panel 2: half a period later E⃗ down, B⃗ away from the viewer, υ⃗ again right.
+ * The screw is drawn by screw.ts (right-hand thread: the thread stays in place while the screw turns and advances).
+ */
+import EmwStyles from './EmwStyles.astro';
+---
+
+<EmwStyles />
+<figure class="g7 g7--pic evs emw wsp not-content" data-emw-screw>
+	<div class="emw-pics is-two">
+		<div class="emw-pan">
+			<svg class="g7__svg" viewBox="92 24 220 134" role="img" aria-label="Из одной точки выходят красный вектор E вверх, фиолетовый вектор B к нам и золотой вектор скорости вправо. Рукоятка правого винта поворачивается от E к B, и винт движется вправо, туда же, куда волна" data-p="1"></svg>
+			<p class="emw-note">Винт вращают от <span class="mpv emw-c-e"><i>E</i></span> к <span class="mpv emw-c-b"><i>B</i></span>, и он движется туда же, куда волна.</p>
+		</div>
+		<div class="emw-pan">
+			<svg class="g7__svg" viewBox="92 24 220 134" role="img" aria-label="Через полпериода: красный вектор E направлен вниз, фиолетовый вектор B от нас, золотой вектор скорости по-прежнему вправо" data-p="-1"></svg>
+			<p class="emw-note">Через полпериода <span class="mpv emw-c-e"><i>E</i></span> и <span class="mpv emw-c-b"><i>B</i></span> направлены наоборот, а волна бежит туда же.</p>
+		</div>
+	</div>
+</figure>
+
+<style is:global>
+	.emw .scr-body { fill: none; stroke: var(--emw-metal); stroke-width: 8; stroke-linecap: butt; }
+	.emw .scr-thread { fill: none; stroke: var(--sl-color-gray-1); stroke-width: 1.8; stroke-linecap: round; }
+	.emw .scr-handle { fill: none; stroke: color-mix(in oklab, var(--ig-v) 45%, var(--sl-color-gray-3)); stroke-width: 7; stroke-linecap: round; }
+	.emw .scr-turn { fill: none; stroke: var(--sl-color-white); stroke-width: 2; stroke-linecap: round; }
+	.emw .scr-turnh { fill: var(--sl-color-white); }
+	.wsp .wsp-right { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.3; }
+</style>
+
+<script>
+	import { el, loop, view, newArrow, vecLabel, ease } from './emwdraw';
+	import { screw, SCREW_VIEW } from './screw';
+	import { DIRS, thirdVector } from './emw';
+
+	const T = 5; // s of the loop
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-screw]')) {
+		const turning: ((u: number, a: number) => void)[] = [];
+		for (const svg of root.querySelectorAll<SVGSVGElement>('[data-p]')) {
+			const up = svg.dataset.p === '1';
+			const E = DIRS[up ? 'up' : 'down'];
+			const B = DIRS[up ? 'out' : 'in'];
+			const v = DIRS[thirdVector('v', { E: up ? 'up' : 'down', B: up ? 'out' : 'in' })];
+			const cam = view(...SCREW_VIEW, 170, up ? 100 : 80);
+			const L = 70;
+			const O = cam.p(0, 0, 0);
+			const at = (d: readonly number[], k: number) => cam.p(d[0] * k, d[1] * k, d[2] * k);
+			const g = el('g');
+			svg.append(g);
+			// the right-angle marks between each two vectors
+			for (const [a, b] of [[E, B], [E, v], [B, v]] as const) {
+				const p = at(a, 13);
+				const m = cam.p(13 * (a[0] + b[0]), 13 * (a[1] + b[1]), 13 * (a[2] + b[2]));
+				const r = at(b, 13);
+				g.append(el('path', { class: 'wsp-right', d: `M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${m.x.toFixed(1)} ${m.y.toFixed(1)}L${r.x.toFixed(1)} ${r.y.toFixed(1)}` }));
+			}
+			const arr = (d: readonly number[], k: number, c: string) => {
+				const p = at(d, k);
+				newArrow(g, c)(O.x, O.y, p.x, p.y, 11, 5.5);
+				return p;
+			};
+			const pv = arr(v, 118, 'gold');
+			const pe = arr(E, L, 'e');
+			const pb = arr(B, L, 'b');
+			vecLabel(g, 'E', 'e', 15)(pe.x + 16, pe.y + (up ? 8 : 4));
+			vecLabel(g, 'B', 'b', 15)(pb.x + (up ? -14 : 16), pb.y + (up ? 4 : 0));
+			vecLabel(g, 'υ', 'c', 15)(pv.x + 2, pv.y - 14);
+			if (up) turning.push(screw(g, cam, { E, B, at: -78 }));
+		}
+		let t = 0.9;
+		const draw = () => {
+			// 0,6 s at the start, 2,2 s of turning, 1,4 s at the end, a fade
+			const a = Math.min(1, t / 0.3, (T - t) / 0.3);
+			for (const s of turning) s(ease((t - 0.6) / 2.2), a);
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % T;
+			draw();
+			return true;
+		});
+	}
+</script>

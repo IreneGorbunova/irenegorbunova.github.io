@@ -1,0 +1,309 @@
+---
+/**
+ * «Раскрываем контур» (model): the closed oscillatory circuit opens into a straight antenna.
+ * The drawing: from the coil two arms of three links go round to the plates of the capacitor; opening by the share u turns the
+ * links until both arms are straight up and down, the plates shrink and the coil is stretched into a wire. The length of the
+ * wire stays 1 м (the picture zooms out from 540 to 100 px per м, so that the wave fits in).
+ * L, C, ν = 1/(2π√(LC)), λ = c/ν (openCircuit in emw.ts, geometric interpolation between the marked stages):
+ *   u = 0: 1,0 мкГн, 100 пФ, 15,9 МГц, 18,8 м; 1/3: 1,0; 10; 50,3; 5,96; 2/3: 0,50; 5,0; 101; 2,98; 1: 0,50; 2,25; 150; 2,00
+ *   (the last row agrees with the wire: λ = 2l = 2 м).
+ * Field of E⃗ (red): level lines of one function (openField in emw.ts), so the lines never cross at any stage. Closed: the lines of
+ * the charged plates, brightness ∝ |q|. While the plates part, the same lines bulge out; at u = 1 it is the exact field of a
+ * half-wave antenna, where closed loops leave the wire. Between these ends it is a smooth passage, not an exact field.
+ * B⃗ (purple): inside the coil three lines, brightness ∝ |i|, so strongest when the plates are uncharged; up when the current goes up the
+ * wire (the turns run counterclockwise seen from above: up on the right goes behind). They fade as the coil is stretched, and
+ * the ⊙ and ⊗ of the wave come up on the middle line; E⃗ × B⃗ points outward there.
+ * Charges: q of the upper end ∝ sin ωt, the electrons («−») of the wire are then shifted downward; shift exaggerated.
+ * The oscillation is slowed; on the screen its period falls from 4,5 to 2,4 s, less than in reality (the caption says it).
+ */
+import EmwStyles from './EmwStyles.astro';
+---
+
+<EmwStyles />
+<figure class="g7 evs emw fs2 fs2--wide ocl not-content" style="--fs2-pic: 1.5fr" data-emw-open>
+	<div class="g7__grid ocl-grid">
+		<svg class="g7__svg" viewBox="0 0 360 300" role="img" aria-label="Колебательный контур из катушки и конденсатора раскрывается в прямой провод. Сначала линии электрического поля только между обкладками, а магнитного — внутри катушки, в конце они занимают пространство вокруг провода, и от него уходят замкнутые линии — волна">
+			<svg x="0" y="0" width="360" height="264" viewBox="0 0 360 264" overflow="hidden">
+				<g data-field><path class="emw-e" data-lines></path><path class="emw-eh" data-heads></path></g>
+			</svg>
+			<g data-b></g>
+			<path class="emw-wire ocl-wire ocl-wire--back" data-back></path>
+			<g data-coil><path class="emw-b" data-coilb></path><path class="emw-bh" data-coilh></path></g>
+			<path class="emw-wire ocl-wire" data-wire></path>
+			<path class="ocl-plates" data-plates></path>
+			<g data-el></g>
+			<g data-q></g>
+			<g data-size>
+				<path class="evs-axis" d="M20 270V280M120 270V280M20 275H120"></path>
+				<text x="70" y="294" text-anchor="middle">провод 1 м</text>
+				<path class="evs-lambda" d="M140 270V280M340 270V280M140 275H340"></path>
+				<text class="t-l" x="240" y="294" text-anchor="middle"><tspan class="t-i">λ</tspan> = 2 м</text>
+			</g>
+			<path class="evs-axis" d="M0 264H360"></path>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play></button>
+			</div>
+			<label class="g7__slider"><span>Раскрываем контур</span><output data-o></output><input type="range" min="0" max="100" step="1" value="0" data-share /></label>
+			<ul class="g7__read">
+				<li><span>Индуктивность <i>L</i></span><b data-r="L"></b></li>
+				<li><span>Ёмкость <i>C</i></span><b data-r="C"></b></li>
+				<li><span>Частота <i>ν</i></span><b data-r="nu"></b></li>
+				<li><span>Длина волны <i>λ</i></span><b data-r="lam"></b></li>
+				<li class="is-warm"><span>Излучает волну</span><b data-r="w"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Красные линии — электрическое поле, фиолетовые линии и знаки ⊙ и ⊗ — магнитное. Поле катушки снаружи слабое, оно не показано. Значения <i>L</i> и <i>C</i> взяты для примера: у прямого провода это оценка. Масштаб рисунка меняется, длина провода остаётся прежней. Колебания замедлены, и на экране их частота растёт меньше, чем на самом деле.</figcaption>
+</figure>
+
+<style is:global>
+	.ocl .ocl-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+	@container (max-width: 34rem) {
+		.ocl .ocl-grid { grid-template-columns: minmax(0, 1fr); }
+	}
+	.ocl .ocl-wire { stroke-width: 5; }
+	.ocl .ocl-wire--back { stroke: color-mix(in oklab, var(--emw-metal) 55%, var(--g7-paper)); }
+	.ocl .ocl-plates { fill: none; stroke: var(--sl-color-white); stroke-width: 5; stroke-linecap: round; }
+	.ocl .emw-e { stroke-width: 1.5; }
+</style>
+
+<script>
+	import { el, loop, fmt, clamp, ease, newCharge, newDot, headAt, playButton, f1, TAU } from './emwdraw';
+	import { openCircuit, openField } from './emw';
+
+	const CX = 180;
+	const CY = 132;
+	type P2 = { x: number; y: number };
+	const N_EL = 9; // electrons drawn along the wire
+	const LEVELS = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8];
+	const STEP = 3; // px of the grid for the lines of E
+	const [NX, NY] = [360 / STEP + 1, 264 / STEP + 1];
+	const TURNS = 4;
+	const HC = 0.1; // half of the coil along its axis, м
+	const mix = (a: number, b: number, u: number) => a + (b - a) * u;
+
+	/** Geometry of the circuit opened by u, in px of the picture. `at(s)`, s = −0,5…0,5 м along the wire from its lower end. */
+	const shape = (u: number) => {
+		const zoom = 540 * (100 / 540) ** u;
+		const links = [0.1, mix(0.12, 0.15, u), mix(0.18, 0.15, u)];
+		const ang = [90, mix(0, 90, u), mix(-90, 90, u)].map((a) => (a * Math.PI) / 180);
+		const rc = u >= 1 ? 0 : 0.04 * (1 - u) ** 0.45; // radius of the coil, м
+		const half = mix(0.075, 0, u); // half-width of a plate, м
+		const knots: P2[] = [{ x: 0, y: HC }];
+		links.forEach((l, i) => knots.push({ x: knots[i].x + l * Math.cos(ang[i]), y: knots[i].y + l * Math.sin(ang[i]) }));
+		const off = -(knots[3].x - 2 * rc) / 2;
+		const px = (p: P2): P2 => ({ x: CX + (p.x + off) * zoom, y: CY - p.y * zoom });
+		// the coil: a helix seen a little from above, its right side in line with the leads
+		const turn = (s: number) => (TAU * TURNS * s) / (2 * HC);
+		const behind = (s: number) => rc > 0 && Math.abs(s) < HC && Math.sin(turn(s)) > 0;
+		const upper = (s: number): P2 => {
+			if (s <= HC) return { x: -rc * (1 - Math.cos(turn(s))), y: s + 0.28 * rc * Math.sin(turn(s)) };
+			let r = s - HC;
+			for (let i = 0; i < 3; i++) {
+				if (r <= links[i] || i === 2) return { x: knots[i].x + r * Math.cos(ang[i]), y: knots[i].y + r * Math.sin(ang[i]) };
+				r -= links[i];
+			}
+			return knots[3];
+		};
+		const at = (s: number) => {
+			const p = upper(Math.abs(s));
+			return px({ x: p.x, y: s < 0 ? -p.y : p.y });
+		};
+		const n = { x: Math.cos(ang[2]), y: -Math.sin(ang[2]) }; // the way the upper arm ends, on the screen
+		const end = at(0.5);
+		const axis = px({ x: -rc, y: 0 }).x; // of the coil
+		return { u, zoom, at, behind, up: end, low: at(-0.5), n, tan: { x: -n.y, y: n.x }, half: half * zoom, w: ease((u - 0.65) / 0.35), bow: end.x - axis, coil: { x: axis, r: rc * zoom, h: HC * zoom } };
+	};
+	type Shape = ReturnType<typeof shape>;
+
+	/** W and the lag of the wave (openField) on the grid: computed once per shape, a frame only turns the phase. */
+	const newGrid = (g: Shape) => {
+		const W = new Float32Array(NX * NY);
+		const lag = new Float32Array(NX * NY);
+		for (let j = 0; j < NY; j++)
+			for (let i = 0; i < NX; i++) {
+				const f = openField(g, i * STEP, j * STEP);
+				W[j * NX + i] = f.W;
+				lag[j * NX + i] = f.lag;
+			}
+		// Ψ jumps across a plate: the lines end in front of the cells that hold it
+		const plate = new Uint8Array(NX * NY);
+		if (g.half > 1)
+			for (const [c, ty] of [[g.up, g.tan.y], [g.low, -g.tan.y]] as const)
+				for (let r = -g.half; r <= g.half; r += 0.5) plate[Math.floor((c.y + r * ty) / STEP) * NX + Math.floor((c.x + r * g.tan.x) / STEP)] = 1;
+		return { W, lag, plate };
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-open]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const slider = q<HTMLInputElement>('[data-share]');
+		const electrons = Array.from({ length: N_EL }, () => newCharge(q('[data-el]'), -1, 5));
+		const signs = Array.from({ length: 5 }, () => [1, -1].map((s) => [newCharge(q('[data-q]'), s as 1 | -1, 5.6), newCharge(q('[data-q]'), s as 1 | -1, 5.6)]));
+		const dots = [52, 96, 138].flatMap((r) => [1, -1].map((side) => ({ r, side, set: newDot(q('[data-b]'), 'b', 7) })));
+		let g = shape(0);
+		let grid = newGrid(g);
+		let k = 0; // 2π/λ, 1/px
+		let phase = 0.9;
+
+		/** The lines of E at the present moment: marching squares over the grid. */
+		const lines = (levels: number[]) => {
+			const val = grid.W.map((W, n) => W * Math.sin(phase - k * grid.lag[n]));
+			let d = '';
+			for (const lv of levels)
+				for (let j = 0; j < NY - 1; j++)
+					for (let i = 0; i < NX - 1; i++) {
+						const n = j * NX + i;
+						if (grid.plate[n]) continue;
+						const c = [val[n], val[n + 1], val[n + NX + 1], val[n + NX]];
+						const on = c.map((v) => v > lv);
+						if (on[0] === on[1] && on[1] === on[2] && on[2] === on[3]) continue;
+						const corner = [[0, 0], [1, 0], [1, 1], [0, 1]];
+						const pts: string[] = [];
+						for (let a = 0; a < 4; a++) {
+							const b = (a + 1) % 4;
+							if (on[a] === on[b]) continue;
+							const w = (lv - c[a]) / (c[b] - c[a]);
+							pts.push(`${f1((i + mix(corner[a][0], corner[b][0], w)) * STEP)} ${f1((j + mix(corner[a][1], corner[b][1], w)) * STEP)}`);
+						}
+						d += `M${pts[0]}L${pts[1]}`;
+						if (pts.length === 4) d += `M${pts[2]}L${pts[3]}`;
+					}
+			return d;
+		};
+		/** Arrowheads where the lines cross a level above the middle: E⃗ is Ψ's gradient turned by 90°, to the left of the axis the other way. */
+		const heads = (levels: number[]) => {
+			const psi = (x: number, y: number) => {
+				const f = openField(g, x, y);
+				return f.W * Math.sin(phase - k * f.lag);
+			};
+			const y = (g.up.y + g.low.y) / 2 - 0.31 * (g.low.y - g.up.y) * ease((g.u - 0.15) / 0.4);
+			let d = '';
+			const row = Array.from({ length: 119 }, (_, i) => psi(3 + 3 * i, y));
+			for (const lv of levels)
+				for (let i = 0; i < 118; i++) {
+					const [a, b] = [row[i] - lv, row[i + 1] - lv];
+					if (a > 0 === b > 0) continue;
+					const x = 3 + 3 * (i + a / (a - b));
+					if (x < 6 || x > 354 || (g.half < 8 && Math.abs(x - g.up.x) < 12)) continue;
+					const side = openField(g, x, y).side;
+					d += headAt(x, y, side * (psi(x, y + 1) - psi(x, y - 1)), -side * (psi(x + 1, y) - psi(x - 1, y)), 8, 3.8);
+				}
+			return d;
+		};
+		/** B⃗ inside the coil: three lines that part a little outside it, a head where they come out. */
+		const coil = () => {
+			const i = Math.cos(phase);
+			const share = 1 - ease((g.u - 0.1) / 0.55);
+			q('[data-coil]').setAttribute('opacity', (share * clamp(Math.abs(i) * 1.15 - 0.05)).toFixed(2));
+			if (share <= 0) return;
+			const { x, r, h } = g.coil;
+			const out = 0.9 * r + 4;
+			let d = '';
+			let hd = '';
+			for (const o of [-1, 0, 1]) {
+				const [xi, xo] = [x + 0.36 * o * r, x + 0.72 * o * r];
+				d += `M${f1(xo)} ${f1(CY - h - out)}Q${f1(xi)} ${f1(CY - h - out * 0.4)} ${f1(xi)} ${f1(CY - h + 4)}V${f1(CY + h - 4)}Q${f1(xi)} ${f1(CY + h + out * 0.4)} ${f1(xo)} ${f1(CY + h + out)}`;
+				hd += headAt(xo, CY - Math.sign(i) * (h + out), (xo - xi) * 1.2, -Math.sign(i) * out, clamp(r / 14, 0.5, 1) * 9, clamp(r / 14, 0.5, 1) * 4);
+			}
+			q('[data-coilb]').setAttribute('d', d);
+			q('[data-coilh]').setAttribute('d', hd);
+		};
+
+		const draw = () => {
+			const sin = Math.sin(phase);
+			// closed: the same lines, their brightness follows the charge; open: the lines of a fixed flux grow out of the wire
+			const open = ease(g.u / 0.35);
+			const levels = LEVELS.map((l) => l * mix(Math.max(0.06, Math.abs(sin)), 1, open))
+				// near the line between the plates |Ψ| ≤ |sin ωt|: a loop thinner than the grid is not drawn
+				.filter((l) => g.w > 0 || Math.abs(l) < 0.4 || Math.abs(l) < 0.95 * Math.abs(sin));
+			q('[data-field]').setAttribute('opacity', mix(Math.min(1, Math.abs(sin) * 1.4), 1, open).toFixed(2));
+			q('[data-lines]').setAttribute('d', lines(levels));
+			q('[data-heads]').setAttribute('d', heads(levels));
+			coil();
+			const share = ease((g.u - 0.45) / 0.5); // of the ⊙ and ⊗ of the wave
+			for (const s of dots) {
+				const f = openField(g, CX + s.side * s.r, CY);
+				const v = Math.cos(phase - k * f.lag);
+				// the current up makes B away from us on the right of the wire, toward us on the left
+				s.set(CX + s.side * s.r, CY, -s.side * v, 0.35 + 0.65 * Math.abs(v), Math.abs(v) < 0.12 ? 0 : share);
+			}
+			// the electrons: shifted from the end that is charged positively
+			electrons.forEach((e, i) => {
+				const s = -0.4 + (0.8 * i) / (N_EL - 1);
+				const sNow = s - (11 / g.zoom) * sin * Math.cos(Math.PI * s);
+				const p = g.at(sNow);
+				e(p.x, p.y, g.behind(sNow) ? 0.5 : 1);
+			});
+			// the signs on the plates, or at the two ends of the straight wire
+			const n = Math.max(1, Math.min(5, Math.round((2 * g.half) / 13)));
+			signs.forEach((pair, i) => {
+				const on = i < n ? clamp(Math.abs(sin) * 1.6 - 0.2) : 0;
+				const a = n > 1 ? ((i / (n - 1)) * 2 - 1) * (g.half - 4) : 0;
+				const up = { x: g.up.x + g.tan.x * a - g.n.x * 3, y: g.up.y + g.tan.y * a - g.n.y * 3 };
+				const lo = { x: g.low.x + g.tan.x * a - g.n.x * 3, y: g.low.y - g.tan.y * a + g.n.y * 3 };
+				pair[0][0](up.x, up.y, sin > 0 ? on : 0);
+				pair[1][0](up.x, up.y, sin < 0 ? on : 0);
+				pair[0][1](lo.x, lo.y, sin < 0 ? on : 0);
+				pair[1][1](lo.x, lo.y, sin > 0 ? on : 0);
+			});
+		};
+		const settle = () => {
+			const u = +slider.value / 100;
+			g = shape(u);
+			grid = newGrid(g);
+			// the wire, the far halves of the turns apart
+			const path = { front: '', back: '' };
+			let last = '';
+			for (let i = 0; i <= 500; i++) {
+				const s = -0.5 + i / 500;
+				const part = g.behind(s) ? 'back' : 'front';
+				const p = g.at(s);
+				const pt = `${f1(p.x)} ${f1(p.y)}`;
+				if (part !== last && last) path[last as 'front'] += `L${pt}`;
+				path[part] += `${part === last ? 'L' : 'M'}${pt}`;
+				last = part;
+			}
+			q('[data-wire]').setAttribute('d', path.front);
+			q('[data-back]').setAttribute('d', path.back);
+			const plate = (p: P2, ty: number) => `M${f1(p.x - g.tan.x * g.half)} ${f1(p.y - ty * g.half)}L${f1(p.x + g.tan.x * g.half)} ${f1(p.y + ty * g.half)}`;
+			q('[data-plates]').setAttribute('d', g.half > 1 ? plate(g.up, g.tan.y) + plate(g.low, -g.tan.y) : '');
+			q('[data-size]').setAttribute('visibility', u >= 1 ? 'visible' : 'hidden');
+			const c = openCircuit(u);
+			k = TAU / (c.lambda * g.zoom);
+			q('[data-o]').textContent = `${slider.value} %`;
+			q('[data-r="L"]').textContent = `${fmt(c.L * 1e6, 2)} мкГн`;
+			q('[data-r="C"]').textContent = `${fmt(c.C * 1e12, c.C > 9.95e-12 ? 0 : 2)} пФ`;
+			q('[data-r="nu"]').textContent = `${fmt(c.nu / 1e6, c.nu > 99.5e6 ? 0 : 1)} МГц`;
+			q('[data-r="lam"]').textContent = `${fmt(c.lambda, c.lambda > 9.95 ? 1 : 2)} м`;
+			q('[data-r="w"]').textContent = u < 0.2 ? 'почти нет' : u < 0.55 ? 'слабо' : u < 0.9 ? 'заметно' : 'сильно';
+			draw();
+		};
+		let pos = 0; // the share of the opening while the run goes on
+		const play = playButton(
+			q('[data-play]'),
+			() => {
+				pos = +slider.value >= 100 ? 0 : +slider.value / 100;
+			},
+			false,
+		);
+		slider.addEventListener('input', () => {
+			play.set(false);
+			settle();
+		});
+		settle();
+		loop(root, (dt) => {
+			if (play.running()) {
+				pos = Math.min(1, pos + dt / 8);
+				slider.value = String(Math.round(pos * 100));
+				slider.dispatchEvent(new Event('change'));
+				settle();
+				if (pos >= 1) play.set(false);
+			}
+			phase += (TAU * dt) / (4.5 * (2.4 / 4.5) ** g.u);
+			draw();
+			return true;
+		});
+	}
+</script>
