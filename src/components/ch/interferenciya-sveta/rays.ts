@@ -35,6 +35,8 @@ export interface Look {
 	mark?: number;
 	/** The place of the arrow heads on the outgoing rays, a share of their drawn part. */
 	head?: number;
+	/** The same for the falling ray, where no lamp shows its direction. */
+	fall?: number;
 }
 type P = [number, number];
 
@@ -66,7 +68,7 @@ export const twoRays = (g: Element, layer: Layer, look: Look) => {
 		const p = line(a, b, 'isv-ray');
 		p.style.cssText = `stroke: ${color}; stroke-width: 1.3; opacity: 0.55`;
 	}
-	const heads = midHead(...low, ...on, 0.96, 9) + midHead(...up1, ...to1, head, 10) + midHead(...out, ...to2, head, 10);
+	const heads = (look.fall ? midHead(...from, ...up1, look.fall, 9) : '') + midHead(...low, ...on, 0.96, 9) + midHead(...up1, ...to1, head, 10) + midHead(...out, ...to2, head, 10);
 	mk(g, 'path', { d: heads }).style.fill = color;
 	/** The parts of the way: from, to, waves passed since the upper surface at the start, waves per px of height, phase. */
 	const parts: [P, P, number, number, number][] = [
