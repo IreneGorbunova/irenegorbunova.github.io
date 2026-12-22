@@ -1,0 +1,557 @@
+---
+/**
+ * «Урок на Луне»: the picture of the lunar task of «Маятники». Inside the dome of a lunar base a teacher
+ * (people/irina.ts, her own clothes) lets go of the ball of a one-meter pendulum on a laboratory stand, a
+ * girl starts a stopwatch, a boy watches. No numbers and no words in the picture: the pupil finds g.
+ *
+ * Computed, in real time: l = 1,00 м (from the rod to the center of the ball), g = 1,62 м/с², amplitude 10°,
+ *   T = 2π√(l/g) = 4,94 с (on the Earth 2,01 с); θ = −10°·cos(2πt/T), no damping over the two swings shown.
+ * The loop, 13 с: she holds the ball 1 с, the fingers open, the hand leaves to the side, the girl presses the button;
+ *   two full swings; the open hand waits at the turning point and closes on the ball, the girl stops the stopwatch and
+ *   sets it back to zero. The first and the last frame are the same.
+ * Sizes: the teacher 175 см, the girl 160 см, the boy 165 см, the ball 9 см, the stopwatch 5,5 см, the stand 2,2 м.
+ *   One-point perspective, X = 360 + 720·x/z, Y = 170 − 720·(h − 150)/z (см), the eye 150 см above the floor; the
+ *   pendulum, the teacher and the girl stand 4,8 м from the eye (1,5 px per см), the boy 5,6 м. The dome is a sphere of
+ *   4,5 м; D(φ, θ) puts a point of its wall by azimuth and elevation, so the frames, the hatch and the shelves bend.
+ * Enlarged: only the round dial, the stopwatch in the girl's hand about 10 times larger (one turn of its hand is 60 с).
+ * Outside: the Earth is 1,9° across (24 px at this perspective, not enlarged) about 8° above the horizon, as seen from a
+ *   base near a pole of the Moon. The Sun is low on the left behind us: the lit side of the Earth is on the left (75 %),
+ *   the shadows of the stones run to the right. No stars: beside the sunlit ground and a lit room the eye does not see
+ *   them. There is no air and no haze: the far mountains are as sharp as the near stones.
+ * Light gravity: the girl's pony tail sways slowly after she leans forward (a pendulum of 13 см in 1,62 м/с², damped).
+ * On a phone (up to 32rem) the picture shows the middle 346 px of the 720 at the full height, by CSS only: the teacher,
+ *   the pendulum and the girl, without the boy; the dial stands above the girl's head.
+ *   The ball is then 9 px across on a screen of 320 px and 11,8 px on one of 390 px.
+ */
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import PicStyles from './PicStyles.astro';
+
+const uid = Math.random().toString(36).slice(2, 8);
+const id = (n: string) => `${n}-${uid}`;
+const url = (n: string) => `url(#${id(n)})`;
+const RAD = Math.PI / 180;
+const f = (v: number) => v.toFixed(1);
+type P2 = [number, number];
+/** A point x см to the right of the axis, h см above the floor, z см from the eye. */
+const P = (x: number, h: number, z: number): P2 => [360 + (720 * x) / z, 170 - (720 * (h - 150)) / z];
+const [R, H0, ZC] = [450, 60, 350];
+/** A point of the dome: azimuth φ from the axis (right is positive), elevation θ, degrees. */
+const D = (phi: number, th: number, r = R): P2 =>
+	P(r * Math.cos(th * RAD) * Math.sin(phi * RAD), H0 + r * Math.sin(th * RAD), ZC + r * Math.cos(th * RAD) * Math.cos(phi * RAD));
+const path = (pts: P2[], close = false) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f(x)} ${f(y)}`).join('') + (close ? 'Z' : '');
+const range = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+const meridian = (phi: number, a: number, b: number) => path(range(a, b, 16).map((t) => D(phi, t)));
+const parallel = (th: number, a: number, b: number) => path(range(a, b, 30).map((p) => D(p, th)));
+/** A rounded rectangle on the wall between azimuths p1, p2 and elevations t1, t2; `r` is the corner in degrees. */
+const patch = (p1: number, p2: number, t1: number, t2: number, r: number) => {
+	const pts: P2[] = [];
+	for (const [cp, ct, a0] of [[p2 - r, t2 - r, 0], [p1 + r, t2 - r, 90], [p1 + r, t1 + r, 180], [p2 - r, t1 + r, 270]]) {
+		for (const a of range(a0, a0 + 90, 8)) pts.push(D(cp + r * Math.cos(a * RAD), ct + r * Math.sin(a * RAD)));
+		// the long sides follow the wall
+		const next: Record<number, [number, number][]> = {
+			0: range(p2 - r, p1 + r, 14).map((p) => [p, t2]),
+			90: range(t2 - r, t1 + r, 14).map((t) => [p1, t]),
+			180: range(p1 + r, p2 - r, 14).map((p) => [p, t1]),
+			270: range(t1 + r, t2 - r, 14).map((t) => [p2, t]),
+		};
+		for (const [p, t] of next[a0]) pts.push(D(p, t));
+	}
+	return path(pts, true);
+};
+const WIN = [-33, -14, 5, 24]; // the frames of the window
+const [T1, T2] = [-3.6, 30.5];
+const panes = [0, 1, 2].map((i) => patch(WIN[i] + 0.55, WIN[i + 1] - 0.55, T1, T2, 2.2));
+const frame = patch(WIN[0] - 0.9, WIN[3] + 0.9, T1 - 1.2, T2 + 1.2, 3.2);
+// the wall meets the floor on a circle
+const RF = Math.sqrt(R * R - H0 * H0);
+const ring = (r: number, a = -90, b = 90): P2[] => range(a, b, 40).map((p) => P(r * Math.sin(p * RAD), 0, ZC + r * Math.cos(p * RAD))).filter(([, y]) => y < 470 && y > 0);
+const floorEdge = ring(RF, -75, 75);
+const floor = `${path(floorEdge)}L900 480L-200 480Z`;
+const spokes = [-60, -40, -20, 0, 20, 40, 60].map((p) => {
+	const a = P(RF * Math.sin(p * RAD), 0, ZC + RF * Math.cos(p * RAD));
+	const b = P(110 * Math.sin(p * RAD), 0, ZC + 110 * Math.cos(p * RAD));
+	return path([a, b]);
+});
+// the light of the bright ground outside on the floor: from the window toward us
+const glow = path([...range(-30, 21, 12).map((p) => P(RF * Math.sin(p * RAD), 0, ZC + RF * Math.cos(p * RAD))), P(90, 0, 420), P(-170, 0, 420)], true);
+
+// ---- outside. A stone on the ground (x, z in см; w, h its size) with its long shadow to the right and a little away
+const SHAPES: { out: P2[]; dark: P2[] }[] = [
+	{ out: [[-0.5, 0], [-0.36, 0.62], [-0.05, 1], [0.3, 0.72], [0.5, 0], [0.1, -0.12]], dark: [[-0.05, 1], [0.3, 0.72], [0.5, 0], [0.1, -0.12], [0.12, 0.5]] },
+	{ out: [[-0.5, 0], [-0.44, 0.38], [-0.2, 0.86], [0.22, 1], [0.44, 0.44], [0.5, 0], [-0.05, -0.1]], dark: [[0.22, 1], [0.44, 0.44], [0.5, 0], [0.05, -0.09], [0.1, 0.6]] },
+	{ out: [[-0.5, 0], [-0.3, 0.8], [0.02, 0.74], [0.36, 0.42], [0.5, 0], [0, -0.1]], dark: [[0.02, 0.74], [0.36, 0.42], [0.5, 0], [0.12, -0.08], [0.16, 0.36]] },
+];
+const stones = [
+	[-560, 1700, 34, 20], [-250, 1290, 20, 11], [-420, 2600, 60, 38], [-60, 2100, 26, 14], [150, 1500, 24, 15], [215, 2300, 44, 27],
+	[20, 3600, 60, 34], [-900, 4200, 110, 70], [420, 4200, 90, 50], [-180, 5200, 80, 46], [230, 3000, 30, 18], [-330, 1880, 16, 9],
+].map(([x, z, w, h], i) => {
+	const [x0, y0] = P(x, 0, z);
+	const k = 720 / z;
+	const [ww, hh] = [w * k, h * k];
+	const [sx, sy] = P(x + 5 * h, 0, z + 1.6 * h);
+	// an angular block: the outline in parts of w and h, the edge between the lit and the dark side
+	const v = SHAPES[i % SHAPES.length];
+	const pt = ([a, b]: P2) => `${f(x0 + a * ww)} ${f(y0 - b * hh)}`;
+	return {
+		shade: `M${pt(v.out[1])}L${f(sx)} ${f(sy)}L${pt([0.45, -0.06])}L${pt([-0.4, -0.02])}Z`,
+		body: `M${v.out.map(pt).join('L')}Z`,
+		dark: `M${v.dark.map(pt).join('L')}Z`,
+	};
+});
+// craters: flat ellipses at this low eye, the inner wall on the left in shadow, the right one lit
+const craters = [
+	[-330, 2300, 150], [330, 1750, 90], [120, 5200, 420], [-1100, 6500, 600], [-110, 1530, 45], [900, 5200, 380],
+].map(([x, z, r]) => {
+	const [cx, cy] = P(x, 0, z);
+	const rx = (720 * r) / z;
+	const ry = Math.max(0.9, (720 * 150 * r) / (z * z));
+	return { cx, cy, rx, ry };
+});
+// ---- the stand, in the plane of the people
+const PIV: P2 = [330, 88];
+const POST = 396;
+const FL = 395;
+// ---- the enlarged stopwatch
+const W = { x: 652, y: 66, r: 40 };
+const ticks = (n: number, r1: number, r2: number, skip = 0) =>
+	range(0, n - 1, n - 1)
+		.filter((i) => !skip || i % skip)
+		.map((i) => {
+			const a = (i * 2 * Math.PI) / n;
+			return `M${f(r1 * Math.sin(a))} ${f(-r1 * Math.cos(a))}L${f(r2 * Math.sin(a))} ${f(-r2 * Math.cos(a))}`;
+		})
+		.join('');
+// ---- plants on the shelves: a leaf from (x, y) at angle a, length l, width w
+const leaf = (x: number, y: number, a: number, l: number, w: number) => {
+	const [c, s] = [Math.cos(a * RAD), Math.sin(a * RAD)];
+	const q = (u: number, v: number) => `${f(x + u * c - v * s)} ${f(y + u * s + v * c)}`;
+	return `M${f(x)} ${f(y)}Q${q(l * 0.45, w)} ${q(l, 0)}Q${q(l * 0.45, -w)} ${f(x)} ${f(y)}Z`;
+};
+const shelf = (h: number) => {
+	const a = range(-56, -36.5, 10).map((p) => D(p, Math.asin((h - H0) / R) / RAD));
+	const b = range(-36.5, -56, 10).map((p) => D(p, Math.asin((h - H0) / (R - 34)) / RAD, R - 34));
+	const front = [...b].reverse();
+	return { top: path([...a, ...b], true), front: path([...front, ...[...front].reverse().map(([x, y]) => [x, y + 4] as P2)], true), line: front };
+};
+const shelves = [shelf(168), shelf(104)];
+const at = (s: { line: P2[] }, x: number) => {
+	const i = s.line.findIndex(([q]) => q > x);
+	const [a, b] = [s.line[Math.max(0, i - 1)], s.line[i]];
+	return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1) - 3;
+};
+type Plant = { x: number; y: number; w: number; h: number; leaves: string[]; stems?: string };
+const plants: Plant[] = [
+	(() => { const [x, y] = [22, at(shelves[0], 22)]; return { x, y, w: 21, h: 15, leaves: [-150, -128, -108, -90, -70, -48, -28].map((a, i) => leaf(x, y - 14, a, 25 + (i % 3) * 5, 4.4)) }; })(),
+	(() => { const [x, y] = [67, at(shelves[0], 67)]; return { x, y, w: 17, h: 12, leaves: [-165, -135, -112, -88, -64, -40, -14].map((a, i) => leaf(x, y - 11, a, 13 + (i % 2) * 4, 5)) }; })(),
+	(() => { const [x, y] = [30, at(shelves[1], 30)]; return { x, y, w: 26, h: 11, leaves: [-6, 0, 6].flatMap((dx) => [-128, -100, -76, -50].map((a, i) => leaf(x + dx * 1.3, y - 10, a, 11 + ((i + dx) & 1) * 4, 4))) }; })(),
+	(() => { const [x, y] = [75, at(shelves[1], 75)]; return { x, y, w: 15, h: 13, leaves: [-118, -98, -82, -62].map((a, i) => leaf(x, y - 12, a, 24 - (i % 2) * 6, 2.8)) }; })(),
+];
+---
+
+<PeopleStyles />
+<PicStyles />
+<figure class="mp-pic unl not-content" data-unl>
+	<svg class="mp-pic__svg unl__svg" viewBox="0 0 720 430" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Урок физики на лунной базе. За большим окном купола чёрное небо, серая освещённая Солнцем равнина и Земля. Учительница отпускает шарик длинного маятника на штативе, девочка включает секундомер, мальчик следит за шариком. Шарик качается медленно.">
+		<defs>
+			<linearGradient id={id('wall')} x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="unl-wall-a"></stop><stop offset="1" class="unl-wall-b"></stop></linearGradient>
+			<linearGradient id={id('floor')} x1="0" y1="290" x2="0" y2="430" gradientUnits="userSpaceOnUse"><stop offset="0" class="unl-floor-a"></stop><stop offset="1" class="unl-floor-b"></stop></linearGradient>
+			<linearGradient id={id('ground')} x1="0" y1="170" x2="0" y2="282" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="hsl(40, 4%, 70%)"></stop><stop offset="0.35" stop-color="hsl(40, 4%, 62%)"></stop><stop offset="1" stop-color="hsl(40, 4%, 52%)"></stop></linearGradient>
+			<linearGradient id={id('hill')} x1="0" y1="0" x2="1" y2="0.25"><stop offset="0" stop-color="hsl(40, 5%, 74%)"></stop><stop offset="0.5" stop-color="hsl(40, 4%, 60%)"></stop><stop offset="1" stop-color="hsl(40, 4%, 38%)"></stop></linearGradient>
+			<linearGradient id={id('glow')} x1="0" y1="300" x2="0" y2="400" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="hsl(45, 30%, 92%)" stop-opacity="0.55"></stop><stop offset="1" stop-color="hsl(45, 30%, 92%)" stop-opacity="0"></stop></linearGradient>
+			<radialGradient id={id('ball')} cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="hsl(20, 100%, 74%)"></stop><stop offset="0.45" stop-color="hsl(10, 88%, 55%)"></stop><stop offset="1" stop-color="hsl(4, 75%, 36%)"></stop></radialGradient>
+			<linearGradient id={id('steel')} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="hsl(210, 14%, 90%)"></stop><stop offset="0.5" stop-color="hsl(210, 10%, 72%)"></stop><stop offset="1" stop-color="hsl(212, 12%, 50%)"></stop></linearGradient>
+			<radialGradient id={id('lamp')}><stop offset="0" stop-color="hsl(48, 90%, 88%)" stop-opacity="0.55"></stop><stop offset="1" stop-color="hsl(48, 90%, 88%)" stop-opacity="0"></stop></radialGradient>
+			<filter id={id('soft')} x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="3.2"></feGaussianBlur></filter>
+			<filter id={id('strip')} x="-10%" y="-200%" width="120%" height="500%"><feGaussianBlur stdDeviation="6"></feGaussianBlur></filter>
+			<clipPath id={id('win')}>{panes.map((d) => <path d={d}></path>)}</clipPath>
+			<clipPath id={id('earth')}><circle r="12"></circle></clipPath>
+		</defs>
+		<g class="unl-scene">
+
+		<!-- the wall of the dome -->
+		<rect width="720" height="430" fill={url('wall')}></rect>
+		{[-52, -33, -14, 5, 24, 45, 60].map((p) => <path class="unl-rib" d={meridian(p, -8, 60)}></path>)}
+		<path class="unl-rib" d={parallel(33.2, -70, 70)}></path>
+		<path class="unl-seam" d={parallel(12, 25, 70) + parallel(12, -70, -34)}></path>
+		<path class="unl-strip-glow" d={parallel(34.6, -70, 70)} filter={url('strip')}></path>
+		<path class="unl-strip" d={parallel(34.6, -70, 70)}></path>
+
+		<!-- the window and what is outside -->
+		<path class="unl-frame" d={frame}></path>
+		<g clip-path={url('win')}>
+			<rect class="unl-space" x="90" y="0" width="470" height="300"></rect>
+			<g transform="translate(296 62) rotate(-18)">
+				<circle r="12" fill="hsl(212, 78%, 46%)"></circle>
+				<g clip-path={url('earth')}>
+					<path fill="hsl(80, 28%, 42%)" d="M-10 -5Q-7 -9 -4 -8Q-2 -6 -4 -4Q-6 -1 -8 -2Z M-5 1Q-1 0 1 3Q1 7 -2 9Q-5 6 -5 1Z M4 -8Q8 -8 9 -4Q6 -3 4 -5Z"></path>
+					<path fill="none" stroke="hsl(0, 0%, 100%)" stroke-linecap="round" stroke-width="1.5" opacity="0.9" d="M-11 -1Q-6 -2 -2 0Q2 2 7 0M-9 6Q-5 7.5 -1 5.5M-3 -10Q1 -8 5 -10.5M-5 10.5Q0 9 5 10.5"></path>
+					<path fill="none" stroke="hsl(0, 0%, 100%)" stroke-linecap="round" stroke-width="0.9" opacity="0.75" d="M-8 2.5Q-5 2 -3 3.5M0 -4Q3 -5 5 -3M2 5Q5 5 7 3.5"></path>
+					<!-- the night side: the terminator is half an ellipse, 0,5 of the radius wide -->
+					<path fill="hsl(225, 55%, 6%)" opacity="0.93" d="M0 -12.5A12.5 12.5 0 0 1 0 12.5A6.2 12.5 0 0 0 0 -12.5Z" transform="rotate(18)"></path>
+				</g>
+			</g>
+			<path fill={url('hill')} d="M90 172V120Q112 104 136 110Q160 98 184 116Q206 126 226 146Q246 158 270 164Q284 168 300 172Z"></path>
+			<path class="unl-hill-dark" d="M136 110Q160 98 184 116Q206 126 226 146Q246 158 270 164Q284 168 300 172H236Q214 164 198 146Q176 130 162 118Q150 110 136 110Z"></path>
+			<path fill={url('hill')} d="M366 172Q392 166 410 156Q432 134 456 132Q470 118 492 121Q520 126 560 140V172Z"></path>
+			<path class="unl-hill-dark" d="M456 132Q470 118 492 121Q520 126 560 140V172H508Q500 152 484 142Q470 134 456 132Z"></path>
+			<path fill={url('hill')} d="M250 172Q280 162 306 165Q330 161 352 166Q376 164 400 172Z"></path>
+			<rect x="90" y="170" width="470" height="130" fill={url('ground')}></rect>
+			{craters.map((c) => (
+				<>
+					<ellipse class="unl-crater" cx={f(c.cx)} cy={f(c.cy)} rx={f(c.rx)} ry={f(c.ry)}></ellipse>
+					<path class="unl-crater-dark" d={`M${f(c.cx)} ${f(c.cy - c.ry)}A${f(c.rx)} ${f(c.ry)} 0 0 0 ${f(c.cx)} ${f(c.cy + c.ry)}Q${f(c.cx - c.rx * 0.75)} ${f(c.cy)} ${f(c.cx)} ${f(c.cy - c.ry)}Z`}></path>
+				</>
+			))}
+			{stones.map((s) => <><path class="unl-stone-shade" d={s.shade}></path><path class="unl-stone" d={s.body}></path><path class="unl-stone-dark" d={s.dark}></path></>)}
+			<!-- another dome of the base and a mast with solar panels, far away -->
+			<path class="unl-stone-shade" d="M432 176H446L520 173.5L446 174Z"></path>
+			<path class="unl-far-dome" d="M414 176A17 15 0 0 1 448 176Z"></path>
+			<path class="unl-far-dark" d="M433 161.2A17 15 0 0 1 448 176H438Q439 168 433 161.2Z"></path>
+			<path class="unl-mast" d="M168 178V150"></path>
+			<path class="unl-panel" d="M161 151H175V166H161Z"></path>
+			<path class="unl-panel-line" d="M161 156H175M161 161H175M168 151V166"></path>
+			<path class="unl-glass" d="M150 20L210 20L120 290L60 290Z M232 20L246 20L156 290L142 290Z M470 20L520 20L430 290L380 290Z"></path>
+		</g>
+		{panes.map((d) => <path class="unl-pane" d={d}></path>)}
+
+		<!-- the hatch -->
+		<path class="unl-hatch-rim" d={patch(28.5, 46, -6.4, 17.6, 3.4)}></path>
+		<path class="unl-hatch" d={patch(30, 44.5, -5.2, 16.2, 2.6)}></path>
+		<path class="unl-hatch-line" d={patch(31.6, 42.9, -3.6, 14.6, 1.8)}></path>
+
+		<g transform={`translate(${D(40.4, 2.5).map(f).join(' ')}) scale(0.8 1)`}><circle class="unl-wheel" r="10"></circle><path class="unl-wheel" d="M0 -10V10M-8.7 -5L8.7 5M-8.7 5L8.7 -5"></path><circle class="unl-screw-dot" r="2.6"></circle></g>
+
+		<!-- the floor -->
+		<path d={floor} fill={url('floor')}></path>
+		{spokes.map((d) => <path class="unl-floor-line" d={d}></path>)}
+		{[330, 220, 110].map((r) => <path class="unl-floor-line" d={path(ring(r))}></path>)}
+		<path class="unl-skirting" d={path(floorEdge)}></path>
+		<path d={glow} fill={url('glow')} filter={url('soft')}></path>
+
+		<!-- the shelves with plants -->
+		{shelves.map((s) => <><path class="unl-shelf-top" d={s.top}></path><path class="unl-shelf" d={s.front}></path></>)}
+		{plants.map((p) => (
+			<>
+				{p.leaves.map((d, i) => <path class={i % 2 ? 'unl-leaf unl-leaf--2' : 'unl-leaf'} d={d}></path>)}
+				<path class="unl-pot" d={`M${f(p.x - p.w / 2)} ${f(p.y - p.h)}H${f(p.x + p.w / 2)}L${f(p.x + p.w * 0.4)} ${f(p.y)}H${f(p.x - p.w * 0.4)}Z`}></path>
+			</>
+		))}
+
+		<!-- soft shadows on the floor, toward us from the window -->
+		<g class="unl-shadow" filter={url('soft')}>
+			<ellipse cx="258" cy="402" rx="32" ry="6"></ellipse>
+			<ellipse cx="505" cy="402" rx="30" ry="6"></ellipse>
+			<ellipse class="unl-boy" cx="612" cy="368" rx="52" ry="5"></ellipse>
+			<ellipse cx="380" cy="402" rx="52" ry="6"></ellipse>
+		</g>
+
+		<!-- the boy sits on an equipment case 42 см high -->
+		<path class="unl-case-side" d="M603 309L587 300V349L603 363Z"></path>
+		<path class="unl-case-top" d="M603 309H656L636 300H587Z"></path>
+		<path class="unl-case" d="M603 309H656V363H603Z"></path>
+		<path class="unl-case-line" d="M603 318H656M612 316V321M647 316V321M620 334H639"></path>
+		<g class="unl-boy" data-boy></g>
+
+		<!-- the stand: a heavy base, a rod, a clamp with a short rod for the string -->
+		<path class="unl-base-top" d={`M${POST - 66} ${FL}L${POST - 56} ${FL - 13}H${POST + 24}L${POST + 32} ${FL}Z`}></path>
+		<path class="unl-base" d={`M${POST - 66} ${FL}H${POST + 32}V${FL + 5}Q${POST + 32} ${FL + 7} ${POST + 30} ${FL + 7}H${POST - 64}Q${POST - 66} ${FL + 7} ${POST - 66} ${FL + 5}Z`}></path>
+		<ellipse class="unl-base" cx={POST} cy={FL - 7} rx="7" ry="2.6"></ellipse>
+		<rect class="unl-steel" x={POST - 2.6} y="64" width="5.2" height={FL - 71} rx="2" fill={url('steel')}></rect>
+		<rect class="unl-steel" x={PIV[0] - 7} y={PIV[1] - 5} width={POST - PIV[0] + 17} height="4.4" rx="2" fill="hsl(210, 10%, 76%)"></rect>
+		<rect class="unl-clamp" x={POST - 7} y={PIV[1] - 11} width="14" height="16" rx="2.5"></rect>
+		<path class="unl-screw" d={`M${POST + 7} ${PIV[1] - 7}h5M${POST + 12} ${PIV[1] - 10}v6`}></path>
+		<rect class="unl-clamp" x={PIV[0] - 3.2} y={PIV[1] - 7} width="6.4" height="7.5" rx="1.5"></rect>
+
+		<g data-hand-back></g>
+		<g data-bob>
+			<path class="unl-string-line" d={`M${PIV[0]} ${PIV[1]}V${PIV[1] + 143}`}></path>
+			<path class="unl-string" d={`M${PIV[0]} ${PIV[1]}V${PIV[1] + 143}`}></path>
+			<rect class="unl-hook" x={PIV[0] - 1.8} y={PIV[1] + 140.4} width="3.6" height="4" rx="1"></rect>
+			<circle class="unl-ball" cx={PIV[0]} cy={PIV[1] + 150} r="6.75" fill={url('ball')}></circle>
+		</g>
+		<g data-irina></g>
+		<path class="unl-lead unl-lead--wide" data-lead="wide"></path>
+		<path class="unl-lead unl-lead--phone" data-lead="phone"></path>
+		<g data-watch-back></g>
+		<g data-girl></g>
+
+		<!-- the stopwatch in her hand, enlarged -->
+		<g class="unl-dial"><g transform={`translate(${W.x} ${W.y})`}>
+			<g data-crown>
+				<rect class="unl-watch-rim" x="-3.2" y={-W.r - 13} width="6.4" height="12" rx="1"></rect>
+				<rect class="unl-watch-rim" x="-7" y={-W.r - 17} width="14" height="7" rx="2.4"></rect>
+			</g>
+			<circle class="unl-watch-rim" r={W.r + 5}></circle>
+			<circle class="unl-watch-face" r={W.r}></circle>
+			<path class="unl-tick" d={ticks(60, 33.5, 37, 5)}></path>
+			<path class="unl-tick unl-tick--5" d={ticks(12, 30, 37)}></path>
+			<path class="unl-hand" d="M0 9V-32" data-second></path>
+			<circle class="unl-hand-hub" r="3"></circle>
+		</g></g>
+		</g>
+	</svg>
+</figure>
+
+<style is:global>
+	[data-unl] {
+		--unl-wall-a: hsl(220, 17%, 27%);
+		--unl-wall-b: hsl(216, 15%, 38%);
+		--unl-rib: hsl(214, 14%, 48%);
+		--unl-frame: hsl(212, 14%, 62%);
+		--unl-panel: hsl(216, 15%, 42%);
+		--unl-floor-a: hsl(214, 11%, 46%);
+		--unl-floor-b: hsl(218, 14%, 27%);
+		--unl-floor-line: hsl(218, 16%, 24%);
+	}
+	:root[data-theme='light'] [data-unl] {
+		--unl-wall-a: hsl(212, 22%, 74%);
+		--unl-wall-b: hsl(210, 26%, 87%);
+		--unl-rib: hsl(212, 22%, 94%);
+		--unl-frame: hsl(212, 26%, 96%);
+		--unl-panel: hsl(212, 24%, 82%);
+		--unl-floor-a: hsl(212, 16%, 78%);
+		--unl-floor-b: hsl(214, 16%, 64%);
+		--unl-floor-line: hsl(214, 14%, 58%);
+	}
+	.unl__svg { aspect-ratio: 720 / 430; }
+	.unl-lead--phone { display: none; }
+	@media (max-width: 32rem) {
+		.mp-pic.unl { padding: 0.4rem; }
+		.unl__svg { aspect-ratio: 346 / 430; }
+		.unl-scene { transform: translateX(-18px); }
+		.unl-dial { transform: translate(-152px, -3px); }
+		.unl-lead--wide,
+		.unl-boy { display: none; }
+		.unl-lead--phone { display: inline; }
+	}
+	.unl-wall-a { stop-color: var(--unl-wall-a); }
+	.unl-wall-b { stop-color: var(--unl-wall-b); }
+	.unl-floor-a { stop-color: var(--unl-floor-a); }
+	.unl-floor-b { stop-color: var(--unl-floor-b); }
+	.unl-rib { fill: none; stroke: var(--unl-rib); stroke-width: 7; }
+	.unl-seam { fill: none; stroke: var(--unl-rib); stroke-width: 1.4; }
+	.unl-strip { fill: none; stroke: hsl(48, 100%, 92%); stroke-width: 3.4; }
+	.unl-strip-glow { fill: none; stroke: hsl(48, 90%, 80%); stroke-width: 12; opacity: 0.5; }
+	.unl-frame { fill: var(--unl-frame); stroke: hsl(218, 20%, 20%); stroke-width: 0.9; }
+	.unl-pane { fill: none; stroke: hsl(218, 22%, 16%); stroke-width: 1.3; }
+	.unl-space { fill: hsl(230, 30%, 3%); }
+	.unl-hill-dark { fill: hsl(230, 8%, 17%); opacity: 0.62; }
+	.unl-crater { fill: hsl(40, 4%, 67%); }
+	.unl-crater-dark { fill: hsl(230, 6%, 30%); opacity: 0.7; }
+	.unl-stone { fill: hsl(40, 6%, 78%); }
+	.unl-stone-dark { fill: hsl(230, 7%, 30%); }
+	.unl-stone-shade { fill: hsl(230, 12%, 12%); opacity: 0.8; }
+	.unl-far-dome { fill: hsl(40, 10%, 90%); }
+	.unl-far-dark { fill: hsl(230, 10%, 45%); }
+	.unl-mast { stroke: hsl(210, 8%, 86%); stroke-width: 1.2; }
+	.unl-panel { fill: hsl(222, 60%, 34%); stroke: hsl(210, 10%, 86%); stroke-width: 0.6; }
+	.unl-panel-line { fill: none; stroke: hsl(210, 30%, 70%); stroke-width: 0.4; }
+	.unl-glass { fill: hsl(0, 0%, 100%); opacity: 0.05; }
+	.unl-hatch-rim { fill: var(--unl-rib); stroke: hsl(218, 20%, 24%); stroke-width: 0.8; }
+	.unl-hatch { fill: var(--unl-panel); stroke: hsl(218, 20%, 24%); stroke-width: 1; }
+	.unl-hatch-line { fill: none; stroke: hsl(218, 20%, 24%); stroke-width: 0.7; opacity: 0.6; }
+	.unl-wheel { fill: none; stroke: hsl(28, 75%, 56%); stroke-width: 2.2; }
+	.unl-screw-dot { fill: hsl(28, 60%, 40%); }
+	.unl-floor-line { fill: none; stroke: var(--unl-floor-line); stroke-width: 1; opacity: 0.6; }
+	.unl-skirting { fill: none; stroke: var(--unl-frame); stroke-width: 4; }
+	.unl-shelf { fill: hsl(210, 14%, 86%); stroke: hsl(218, 20%, 24%); stroke-width: 0.7; }
+	.unl-shelf-top { fill: hsl(212, 12%, 66%); }
+	.unl-pot { fill: hsl(18, 48%, 56%); stroke: hsl(18, 40%, 24%); stroke-width: 0.7; }
+	.unl-leaf { fill: hsl(128, 38%, 42%); stroke: hsl(140, 40%, 20%); stroke-width: 0.5; }
+	.unl-leaf--2 { fill: hsl(108, 40%, 52%); }
+	.unl-case { fill: hsl(210, 16%, 80%); stroke: hsl(222, 30%, 16%); stroke-width: 0.9; stroke-linejoin: round; }
+	.unl-case-side { fill: hsl(212, 14%, 56%); stroke: hsl(222, 30%, 16%); stroke-width: 0.9; stroke-linejoin: round; }
+	.unl-case-top { fill: hsl(210, 18%, 90%); stroke: hsl(222, 30%, 16%); stroke-width: 0.9; stroke-linejoin: round; }
+	.unl-case-line { fill: none; stroke: hsl(28, 75%, 52%); stroke-width: 2; }
+	.unl-shadow { fill: hsl(222, 30%, 8%); opacity: 0.42; }
+	:root[data-theme='light'] .unl-shadow { opacity: 0.3; }
+	.unl-base { fill: hsl(214, 14%, 36%); stroke: hsl(222, 30%, 14%); stroke-width: 0.8; }
+	.unl-base-top { fill: hsl(214, 13%, 50%); stroke: hsl(222, 30%, 14%); stroke-width: 0.8; stroke-linejoin: round; }
+	.unl-steel { stroke: hsl(222, 30%, 14%); stroke-width: 0.8; }
+	.unl-clamp { fill: hsl(214, 14%, 40%); stroke: hsl(222, 30%, 12%); stroke-width: 0.8; }
+	.unl-screw { fill: none; stroke: hsl(210, 10%, 76%); stroke-width: 2; stroke-linecap: round; }
+	.unl-string-line { stroke: hsl(222, 30%, 12%); stroke-width: 2.6; fill: none; }
+	.unl-string { stroke: hsl(45, 60%, 94%); stroke-width: 1.3; fill: none; }
+	.unl-hook { fill: hsl(210, 10%, 80%); stroke: hsl(222, 30%, 12%); stroke-width: 0.6; }
+	.unl-ball { stroke: hsl(6, 60%, 16%); stroke-width: 0.9; }
+	.unl-lead { fill: none; stroke: hsl(28, 88%, 60%); stroke-width: 1.7; stroke-dasharray: 4 3.5; stroke-linecap: round; }
+	.unl-watch-rim { fill: hsl(210, 12%, 74%); stroke: hsl(222, 30%, 14%); stroke-width: 1; }
+	.unl-watch-face { fill: hsl(45, 30%, 97%); stroke: hsl(222, 30%, 14%); stroke-width: 1; }
+	.unl-tick { fill: none; stroke: hsl(222, 25%, 30%); stroke-width: 0.7; }
+	.unl-tick--5 { stroke-width: 1.8; }
+	.unl-hand { stroke: hsl(355, 80%, 48%); stroke-width: 2; stroke-linecap: round; }
+	.unl-hand-hub { fill: hsl(355, 80%, 48%); }
+	.unl-mini-rim { fill: hsl(210, 12%, 78%); stroke: hsl(222, 30%, 14%); stroke-width: 0.7; }
+	.unl-mini-face { fill: hsl(0, 0%, 100%); stroke: hsl(222, 30%, 14%); stroke-width: 0.4; }
+</style>
+
+<script>
+	import { loop } from '@components/intro/scene';
+	import { ANKLE_CM, blendShape, clamp, ease, figure, handShape, lerp, lerpPt, mk, type HandShape, type HandTarget, type Pt } from '@components/people';
+	import { irina } from '@components/people/irina';
+
+	const S = 1.5; // px per см in the plane of the pendulum
+	const FL = 395;
+	const G = 1.62; // м/с²
+	const LEN = 1; // м
+	const AMP = (10 * Math.PI) / 180;
+	const T = 2 * Math.PI * Math.sqrt(LEN / G); // 4,94 с
+	const PIV: Pt = { x: 330, y: 88 };
+	const [T0, T1] = [1, 1 + 2 * T]; // she lets go, she catches the ball
+	const CYCLE = 13;
+	/** 0 → 1 (eased) between a and b s. */
+	const step = (t: number, a: number, b: number) => ease((t - a) / (b - a));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-unl]')) {
+		const q = <E extends Element = SVGGElement>(s: string) => root.querySelector<E>(s)!;
+		const theta = (t: number) => -AMP * Math.cos((2 * Math.PI * clamp(t - T0, 0, 2 * T)) / T);
+		const ballAt = (th: number): Pt => ({ x: PIV.x + 100 * LEN * S * Math.sin(th), y: PIV.y + 100 * LEN * S * Math.cos(th) });
+
+		// ---- Irina: the near hand holds the ball at the turning point, opens, goes down to her side and comes back
+		const teacher = irina(q('[data-irina]'), { s: S, dir: 1, outfit: 'own', name: 'irina-moon' });
+		const u = teacher.u;
+		const HOLD = ballAt(-AMP);
+		const LH = teacher.bones.hand;
+		const GRIP = handShape('grip', (9 * S) / LH);
+		const OPEN = handShape('open');
+		const RELAX = handShape('relaxed');
+		const hipI: Pt = { x: HOLD.x - 53, y: FL - 0.52 * u };
+		const REST: Pt = { x: hipI.x + 7, y: hipI.y + 14 };
+		const SIDE: Pt = { x: HOLD.x - 34, y: HOLD.y + 2 }; // the hand leaves to the side, never through the ball
+		const poseIrina = (t: number) => {
+			// open: the fingers; away: the arm
+			const open = step(t, T0 - 0.16, T0 + 0.14) * (1 - step(t, T1 - 0.04, T1 + 0.26));
+			const away = step(t, T0 + 0.12, T0 + 1.0) * (1 - step(t, T1 - 1.35, T1 - 0.45));
+			const shape = blendShape(blendShape(GRIP, OPEN, open), RELAX, away);
+			const hand: HandTarget = {
+				at: lerpPt(lerpPt(HOLD, SIDE, away), lerpPt(SIDE, REST, away), away),
+				pose: 'grip',
+				d: 9,
+				shape,
+				dir: lerp(-1.0, 1.25, ease((away - 0.2) / 0.8)),
+				roll: lerp(-0.25, -0.9, away),
+				contact: open < 0.5 && away < 0.01 ? 'ball' : '',
+			};
+			const look = theta(t) / AMP;
+			teacher.pose({
+				hip: hipI,
+				lean: lerp(0.05, 0.02, away),
+				head: 0.2 - 0.05 * look,
+				ankles: [{ x: hipI.x - 5, y: FL - ANKLE_CM.trainer * S }, { x: hipI.x + 7, y: FL - ANKLE_CM.trainer * S }],
+				feet: [0, 0],
+				planted: [true, true],
+				hands: [hand, { arm: [1.5, 0.28], pose: 'relaxed' }],
+			});
+		};
+		teacher.backLayer(0, q('[data-hand-back]'));
+
+		// ---- the girl with the stopwatch
+		const girlG = q('[data-girl]');
+		const girl = figure(girlG, { s: S, H: 160, age: 'teen', shirt: 'hm-gold', hair: 'pony', dir: -1, name: 'moon girl' });
+		girl.backLayer(1, q('[data-watch-back]'));
+		const ug = girl.bones.u;
+		const hipG: Pt = { x: 508, y: FL - 0.503 * ug };
+		const WD = 5.5; // см, the stopwatch in the hand
+		const GW = handShape('grip', (WD * S) / girl.bones.hand);
+		const thumb = (k: number): HandShape => ({ ...GW, th: blendShape(GW, handShape('open'), k).th }); // the thumb on the button
+		// the watch lies between the palm of the far hand and its front fingers, inside the kit's group of that hand
+		const palm = girlG.querySelector('.hm-far > .pk-hand > path')!;
+		const watch = mk(girlG, 'g', {});
+		mk(watch, 'rect', { class: 'unl-mini-rim', x: -1.1, y: -6.4, width: 2.2, height: 2.6 });
+		mk(watch, 'ellipse', { class: 'unl-mini-rim', rx: 3.7, ry: 4.3 });
+		mk(watch, 'ellipse', { class: 'unl-mini-face', rx: 2.7, ry: 3.3 });
+		// she leans forward at the start and at the end, and once looks down at the dial
+		const act = (t: number) => step(t, T0 - 0.35, T0 + 0.15) * (1 - step(t, T0 + 1.1, T0 + 1.9)) + step(t, T1 - 0.4, T1 + 0.1) * (1 - step(t, T1 + 0.8, T1 + 1.5));
+		const glance = (t: number) => step(t, T0 + 4.1, T0 + 4.6) * (1 - step(t, T0 + 5.6, T0 + 6.1)) + step(t, T1 + 0.25, T1 + 0.7) * (1 - step(t, CYCLE - 0.55, CYCLE - 0.05));
+		const leanG = (t: number) => 0.03 + 0.08 * act(t);
+		const headG = (t: number) => 0.1 + 0.22 * glance(t);
+		const PRESS = [T0, T1, T1 + 1.35]; // start, stop, back to zero
+		const press = (t: number) => PRESS.reduce((a, p) => Math.max(a, step(t, p - 0.14, p) * (1 - step(t, p + 0.14, p + 0.36))), 0);
+		const seconds = (t: number) => (t < T0 ? 0 : t < T1 ? t - T0 : (T1 - T0) * (1 - step(t, PRESS[2], PRESS[2] + 0.22)));
+		const WATCH: Pt = { x: hipG.x - 42, y: hipG.y - 0.19 * ug };
+		const poseGirl = (t: number) => {
+			return girl.pose({
+				hip: hipG,
+				lean: leanG(t),
+				head: headG(t),
+				ankles: [{ x: hipG.x + 5, y: FL - ANKLE_CM.trainer * S }, { x: hipG.x - 8, y: FL - ANKLE_CM.trainer * S }],
+				feet: [0, 0],
+				planted: [true, true],
+				hands: [
+					{ arm: [Math.PI - 1.5, 0.35], pose: 'relaxed' },
+					{ at: WATCH, pose: 'grip', d: WD, shape: thumb(0.53 - 0.09 * press(t)), dir: Math.PI + 0.9, roll: 1.15, contact: 'stopwatch' },
+				],
+			});
+		};
+		// the pony tail: a damped pendulum of 13 см on the moving head, in the gravity of the Moon
+		const pony = girlG.querySelector<SVGPathElement>('.hm-hair')!;
+		const rG = 0.071 * ug;
+		const sway: number[] = [];
+		{
+			const dt = 1 / 200;
+			const n = Math.round(CYCLE / dt);
+			const hx = (t: number) => (0.424 * 1.6) * Math.sin(leanG(((t % CYCLE) + CYCLE) % CYCLE)) + 0.1 * headG(((t % CYCLE) + CYCLE) % CYCLE); // м, the back of the head, forward
+			let [a, w] = [0, 0];
+			for (let i = 0; i < 3 * n; i++) {
+				const t = i * dt;
+				const acc = (hx(t + 0.02) - 2 * hx(t) + hx(t - 0.02)) / 0.0004;
+				const om2 = G / 0.13;
+				w += (-om2 * Math.sin(a) + (acc / 0.13) * Math.cos(a) - 2 * 0.13 * Math.sqrt(om2) * w) * dt;
+				a += w * dt;
+				if (i >= 2 * n) sway.push(a);
+			}
+		}
+
+		// ---- the boy, 5,6 м from the eye: he sits on a case, the hands on his thighs, the eyes on the ball
+		const SB = 720 / 560;
+		const FB = 170 + 150 * SB;
+		const boy = figure(q('[data-boy]'), { s: SB, H: 165, age: 'teen', shirt: 'hm-green', dir: -1, name: 'moon boy' });
+		const ub = boy.bones.u;
+		const hipB: Pt = { x: 624, y: 296 };
+		const poseBoy = (t: number) => {
+			const th = theta(t) / AMP;
+			boy.pose({
+				hip: hipB,
+				lean: 0.26,
+				head: -0.08 + 0.025 * th,
+				ankles: [{ x: hipB.x - 0.21 * ub, y: FB - ANKLE_CM.trainer * SB }, { x: hipB.x - 0.255 * ub, y: FB - ANKLE_CM.trainer * SB }],
+				feet: [0, 0],
+				planted: [true, true],
+				hands: [
+					{ at: { x: hipB.x - 0.175 * ub, y: hipB.y - 0.012 * ub }, pose: 'relaxed', dir: Math.PI - 0.35, roll: -0.35, contact: 'thigh' },
+					{ at: { x: hipB.x - 0.2 * ub, y: hipB.y - 0.014 * ub }, pose: 'relaxed', dir: Math.PI - 0.35, roll: -0.35, contact: 'thigh' },
+				],
+			});
+		};
+
+		const bob = q('[data-bob]');
+		const second = q('[data-second]');
+		const crown = q('[data-crown]');
+		let t = 0;
+		const draw = () => {
+			bob.setAttribute('transform', `rotate(${((-theta(t) * 180) / Math.PI).toFixed(3)} ${PIV.x} ${PIV.y})`);
+			poseIrina(t);
+			const st = poseGirl(t);
+			const w = st.grips[1];
+			palm.after(watch);
+			watch.setAttribute('transform', `translate(${(-w.x).toFixed(2)} ${w.y.toFixed(2)}) rotate(-42)`);
+			pony.setAttribute('transform', `rotate(${((sway[Math.min(sway.length - 1, Math.floor(t * 200))] * 180) / Math.PI).toFixed(2)} ${(-0.95 * rG).toFixed(2)} ${(-0.32 * rG).toFixed(2)})`);
+			poseBoy(t);
+			second.setAttribute('transform', `rotate(${(6 * seconds(t)).toFixed(2)})`);
+			crown.setAttribute('transform', `translate(0 ${(4 * press(t)).toFixed(2)})`);
+		};
+		{
+			// from the watch up to the enlarged dial: over her head, on a phone past her face
+			const w = poseGirl(0).grips[1];
+			const from = `M${(w.x - 1).toFixed(1)} ${(w.y - 10).toFixed(1)}`;
+			q<SVGPathElement>('[data-lead="wide"]').setAttribute('d', `${from}Q${(w.x - 12).toFixed(1)} 88 605 76`);
+			q<SVGPathElement>('[data-lead="phone"]').setAttribute('d', `${from}Q${(w.x - 8).toFixed(1)} 150 472 100`);
+		}
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % CYCLE;
+			draw();
+			return true;
+		});
+	}
+</script>
