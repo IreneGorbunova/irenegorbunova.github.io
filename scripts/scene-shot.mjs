@@ -31,6 +31,9 @@ const MOMENT = {
 	'elektromagnitnye-volny': 0.5 + 1.7, // the phone on the table rings
 	radiosvyaz: 0.5 + 1.9, // the door opens before the man with the bags
 };
+// A tall scene (300 × 340) that would lose the balcony and the barrel when cut to 3 : 2: it is shown whole, its edges
+// (sky, wall, ground) continued to the sides.
+const WHOLE = new Set(['davlenie-v-zhidkosti']);
 // A chapter without an opening scene whose first model makes a poor picture: the drawing to take instead.
 const PICK = {
 	'zakon-sohraneniya-energii': '.jl__svg', // Joule's apparatus
@@ -134,7 +137,16 @@ export const sceneShot = async (ctx, base, ch) => {
 			})
 		: '';
 	const rgb = bg ? bg.match(/[\d.]+/g).slice(0, 3).map(Number) : null;
+	const whole = WHOLE.has(ch.slug);
+	if (whole) await page.addStyleTag({ content: '.intro__svg{border-radius:0!important}' });
 	let png = await el.screenshot({ animations: 'disabled' });
+	if (whole) {
+		const { width, height } = await sharp(png).metadata();
+		const cut = 4; // the picture's own edge pixels are half card
+		const side = Math.round((1.5 * height - width) / 2) + cut;
+		const inner = await sharp(png).extract({ left: cut, top: 0, width: width - 2 * cut, height }).toBuffer();
+		png = await sharp(inner).extend({ left: side, right: side, extendWith: 'copy' }).png().toBuffer();
+	}
 	if (rgb) {
 		// a model's drawing often stands in a wide empty frame: the empty margins go, a small one comes back
 		try {

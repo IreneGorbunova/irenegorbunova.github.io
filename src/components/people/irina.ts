@@ -15,6 +15,9 @@
  * Use: `const p = irina(g, { s, dir, outfit })` builds her into the <g> `g`; `p(pose)` (or `p.pose(pose)`) poses her
  * like the kit's figure() and returns the kit's FigureState. The kit's colors (PeopleStyles.astro) must be on the page;
  * her own colors are added to the page by this module once, as a <style data-irina> element.
+ * Weightless: `hair: 'float'` spreads the curls to all sides of the head; the pose's `sway` (rad, growing with time) moves
+ * them slowly. Only her arm in a picture: denimSleeve() puts the rolled cuff and the daisies on a bare sleeve.
+ * In a spacesuit: irina-suit.ts, with the same hair colors and curls.
  */
 import { P1, SKELETON, mk, type Pt } from './core';
 import { figure, type FigurePose, type FigureState } from './body';
@@ -27,8 +30,11 @@ export interface IrinaOpts {
 	s: number; // px per см
 	dir?: 1 | -1; // 1 faces right
 	outfit: IrinaOutfit;
+	hair?: 'hang' | 'float'; // float: on board a space station
 	name?: string; // a name for the debug data
 }
+
+export type IrinaPose = FigurePose & { sway?: number }; // the phase of the floating hair, rad
 
 // her colors; the coat follows the theme as the textbook's white things do, the own clothes are the same in both themes
 const CSS = `
@@ -43,6 +49,7 @@ const CSS = `
 .ir-top { fill: hsl(40, 30%, 96%); }
 .ir-seam { fill: none; stroke: hsl(213, 45%, 34%); stroke-width: 0.6; stroke-linecap: round; stroke-linejoin: round; }
 .ir-own .hm-limb.hm-pants { stroke: hsl(38, 24%, 84%); }
+.ir-cuff-edge { fill: none; stroke: hsl(213, 45%, 26%); stroke-width: 0.8; }
 .ir-daisy { fill: hsl(0, 0%, 99%); }
 .ir-daisy-c { fill: hsl(45, 95%, 55%); }
 .ir-fill { stroke: none; }
@@ -51,7 +58,7 @@ const CSS = `
 .ir-hair-curl { fill: none; stroke: hsl(26, 42%, 32%); stroke-width: 0.35; stroke-linecap: round; }
 .ir-earring { fill: hsl(45, 95%, 58%); stroke: hsl(38, 80%, 32%); stroke-width: 0.25; }
 `;
-const addStyles = () => {
+export const addStyles = () => {
 	if (document.querySelector('style[data-irina]')) return;
 	const st = document.createElement('style');
 	st.dataset.irina = '';
@@ -59,10 +66,10 @@ const addStyles = () => {
 	document.head.append(st);
 };
 
-type Lock = [Pt, number]; // a point of a hair outline (px) and the bulge of the curl to the next point
+export type Lock = [Pt, number]; // a point of a hair outline (px) and the bulge of the curl to the next point
 
 /** A closed outline through the points, each segment bulging away from the middle of the points like a curl. */
-const curly = (pts: Lock[]) => {
+export const curly = (pts: Lock[]) => {
 	const c = pts.reduce((a, [q]) => ({ x: a.x + q.x / pts.length, y: a.y + q.y / pts.length }), { x: 0, y: 0 });
 	let d = `M${pts[0][0].x.toFixed(2)} ${pts[0][0].y.toFixed(2)}`;
 	pts.forEach(([a, k], i) => {
@@ -75,7 +82,7 @@ const curly = (pts: Lock[]) => {
 	return `${d} Z`;
 };
 /** A small curl mark (an open loop) at q, `s` px across, turned by `a` rad. */
-const curl = (q: Pt, s: number, a: number) => {
+export const curl = (q: Pt, s: number, a: number) => {
 	const R = (x: number, y: number) => `${(q.x + s * (x * Math.cos(a) - y * Math.sin(a))).toFixed(2)} ${(q.y + s * (x * Math.sin(a) + y * Math.cos(a))).toFixed(2)}`;
 	return `M${R(-0.5, 0.1)} Q${R(-0.45, -0.5)} ${R(0.05, -0.45)} Q${R(0.5, -0.35)} ${R(0.3, 0.1)} Q${R(0.1, 0.4)} ${R(-0.1, 0.15)}`;
 };
@@ -98,6 +105,29 @@ const DAISY_BODY = [
 	[0.06, 0.12],
 ];
 const DAISY_ARM = [0.45, 1.5];
+
+// floating hair: the locks around the head, front to back over the crown and down to the nape: [direction from the head center
+// (degrees, 0 = where the face looks, −90 = the crown), length in head radii]
+const FLOAT: [number, number][] = [[-60, 2.2], [-79, 2.5], [-97, 2.6], [-116, 2.9], [-134, 2.85], [-152, 3.15], [-170, 3.0], [172, 3.2], [154, 2.95], [137, 3.05], [120, 2.6]];
+
+/** The color of her jacket, for a sleeve drawn by another module. */
+export const DENIM = 'hsl(213, 42%, 50%)';
+/** Her sleeve in a picture that shows only an arm (a sleeve in DENIM, wrist → elbow, `Lh` = the length of the hand, px): the cuff and
+ * two daisies, drawn into `g`. `start` = where the sleeve starts, hand lengths from the wrist. */
+export const denimSleeve = (g: SVGGElement, wrist: Pt, elbow: Pt, Lh: number, start = 0.38) => {
+	addStyles();
+	const l = Math.hypot(elbow.x - wrist.x, elbow.y - wrist.y);
+	const v = { x: (elbow.x - wrist.x) / l, y: (elbow.y - wrist.y) / l };
+	// a point of the sleeve: `a` from its start toward the elbow, `b` across, in hand lengths
+	const at = (a: number, b: number): Pt => ({ x: wrist.x + (v.x * (start + a) - v.y * b) * Lh, y: wrist.y + (v.y * (start + a) + v.x * b) * Lh });
+	mk(g, 'path', { class: 'ir-cuff', 'stroke-width': (0.64 * Lh).toFixed(1), d: `M${P1(at(0, 0))} L${P1(at(0.22, 0))}` });
+	mk(g, 'path', { class: 'ir-cuff-edge', d: `M${P1(at(0.22, -0.31))} L${P1(at(0.22, 0.31))}` });
+	for (const q of [at(0.42, -0.08), at(1.02, 0.12)]) {
+		const R = 0.12 * Lh;
+		for (let i = 0; i < 8; i++) mk(g, 'ellipse', { class: 'ir-daisy', rx: (0.62 * R).toFixed(2), ry: (0.34 * R).toFixed(2), transform: `translate(${P1(q)}) rotate(${i * 45}) translate(${(0.85 * R).toFixed(2)} 0)` });
+		mk(g, 'circle', { class: 'ir-daisy-c', cx: q.x.toFixed(2), cy: q.y.toFixed(2), r: (0.42 * R).toFixed(2) });
+	}
+};
 
 /** Builds Irina into `g` (see the header); returns the pose function. */
 export const irina = (g: SVGGElement, o: IrinaOpts) => {
@@ -192,6 +222,22 @@ export const irina = (g: SVGGElement, o: IrinaOpts) => {
 		hangCurls.setAttribute('d', MARKS.map(([t, k, a, z]) => curl({ x: F.x + (B.x - 0.18 * r * k - F.x) * t, y: B.y + k * r }, z * r, a)).join(' '));
 	};
 
+	/** The floating hair: a cloud of curly locks around the head, each swaying a little by itself. */
+	const hairFloat = (sway: number) => {
+		const m = headG.transform.baseVal.consolidate()!.matrix;
+		const toKit = (x: number, y: number): Pt => ({ x: m.a * x * r + m.c * y * r + m.e, y: m.b * x * r + m.d * y * r + m.f });
+		const pol = (deg: number, k: number) => toKit(k * Math.cos((deg * Math.PI) / 180), k * Math.sin((deg * Math.PI) / 180));
+		const now = FLOAT.map(([d, k], i) => ({ d: (d > 0 ? d - 360 : d) + 5 * Math.sin(sway + 0.8 * i), k: k * (1 + 0.035 * Math.sin(sway + 1.7 * i)) }));
+		const pts: Lock[] = [];
+		now.forEach(({ d, k }, i) => {
+			pts.push([pol(d + 8, 0.9 * k), 0.4], [pol(d + 1, k), 0.42]);
+			const next = now[i + 1];
+			pts.push([pol(d - 6.5, 0.9 * k), 0.15], [pol(next ? (d + next.d) / 2 : d - 9, next ? 0.4 * (k + next.k) : 1.9), 0.15]);
+		});
+		hang.setAttribute('d', curly([...pts, [toKit(-0.42, 0.75), 0], [toKit(-0.2, -0.4), 0], [toKit(0.5, -0.8), 0.1]]));
+		hangCurls.setAttribute('d', now.flatMap(({ d, k }, i) => i % 2 ? [curl(pol(d + 1, 0.8 * k), 0.6 * r, d / 57 + i)] : [curl(pol(d + 1, 0.84 * k), 0.5 * r, d / 57 + i), curl(pol(d - 3, 0.6 * k), 0.6 * r, d / 57 + 2 * i)]).join(' '));
+	};
+
 	/** The clothes at pose q (st: where the kit put the joints). */
 	const dress = (q: FigurePose, st: FigureState) => {
 		const ax = Math.sin(q.lean);
@@ -252,10 +298,11 @@ export const irina = (g: SVGGElement, o: IrinaOpts) => {
 		}
 	};
 
-	const pose = (q: FigurePose): FigureState => {
+	const pose = (q: IrinaPose): FigureState => {
 		const st = p.pose(q);
 		dress(q, st);
-		hairDown();
+		if (o.hair === 'float') hairFloat(q.sway ?? 0);
+		else hairDown();
 		return st;
 	};
 	return Object.assign(pose, { pose, shoulders: p.shoulders, backLayer: p.backLayer, id: p.id, bones: p.bones, u, r, W });
