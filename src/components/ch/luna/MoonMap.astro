@@ -1,0 +1,262 @@
+---
+/**
+ * The real Moon with names, lit from the front (globe.ts). Places: IAU Gazetteer of Planetary Nomenclature. Beside the globe stand the names with thin
+ * leaders to their places; on a narrow page the places carry numbers and the names stand in a list. A name turns the globe to its place and
+ * gives one line; dragging turns the globe freely (on a touch screen only sideways, up and down scroll the page).
+ */
+import MnStyles from './MnStyles.astro';
+import { PLACES } from './places';
+---
+
+<MnStyles />
+<figure class="g7 g7--stack mn lmp fs2 fs2--wide not-content" style="--h: 372px; --hm: 312px; --ar: 1.45; --fs2-pic: 2fr" data-lmp>
+	<div class="g7__grid">
+		<div class="g7__svg mn-pic">
+			<canvas class="mn-globe" aria-hidden="true"></canvas>
+			<svg class="mn-draw" role="group" aria-label="Луна с названиями морей и кратеров"></svg>
+		</div>
+		<div class="g7__side">
+			<ol class="lmp-list" data-list>
+				{PLACES.map((p, i) => <li><button type="button" data-n={i}><b>{p.no}</b> {p.name}</button></li>)}
+			</ol>
+			<div class="g7__row">
+				<div class="g7__seg" role="group" aria-label="Сторона Луны" data-side>
+					<button type="button" class="g7__btn" data-v="near" aria-pressed="true">Видимая сторона</button>
+					<button type="button" class="g7__btn" data-v="far" aria-pressed="false">Обратная сторона</button>
+				</div>
+				<button type="button" class="g7__btn" data-home>Повернуть обратно</button>
+			</div>
+			<p class="mn-read" style="--lines: 1; --lines-m: 3; --lines-f: 4" data-read aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Карта составлена по снимкам аппарата LRO (NASA), рельеф усилен.</figcaption>
+</figure>
+
+<style is:global>
+	.lmp .mn-draw {
+		cursor: grab;
+		touch-action: pan-y;
+	}
+	.lmp .mn-draw:active {
+		cursor: grabbing;
+	}
+	.lmp .lmp-lead {
+		fill: none;
+		stroke: hsl(0 0% 100% / 0.75);
+		stroke-width: 1;
+	}
+	.lmp .lmp-name {
+		cursor: pointer;
+		outline: none;
+	}
+	.lmp .lmp-name:is(:hover, :focus-visible, .is-on) text {
+		fill: var(--mn-sun);
+	}
+	.lmp .lmp-name.is-on .lmp-lead {
+		stroke: var(--mn-sun);
+		stroke-width: 1.6;
+	}
+	.lmp .lmp-spot {
+		fill: hsl(0, 0%, 100%);
+		stroke: hsl(230, 50%, 8%);
+	}
+	.lmp .is-on .lmp-spot {
+		fill: var(--mn-sun);
+	}
+	.lmp .lmp-no {
+		fill: hsl(230 50% 8% / 0.82);
+		stroke: white;
+	}
+	.lmp .lmp-list {
+		display: none;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-auto-rows: 1.9rem;
+		min-height: calc(4 * 1.9rem);
+	}
+	.lmp .lmp-list li {
+		margin: 0;
+	}
+	.lmp .lmp-list button {
+		margin: 0;
+		padding: 0.2rem 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: var(--sl-text-sm);
+		text-align: start;
+		white-space: nowrap;
+		color: var(--sl-color-gray-2);
+		cursor: pointer;
+	}
+	.lmp .lmp-list b {
+		display: inline-block;
+		width: 1.1em;
+		color: var(--sl-color-white);
+	}
+	.lmp .lmp-list .is-on button {
+		color: var(--sl-color-text-accent);
+	}
+	@container (max-width: 34rem) {
+		.lmp .lmp-list {
+			display: grid;
+		}
+	}
+</style>
+
+<script>
+	import { scheme, mk, f1, label, stars, loop, ease, segment, seat, clamp } from './draw';
+	import { globe, pace } from './moondisc';
+	import { facing, onDisc } from './globe';
+	import { wrap } from './moon';
+	import { PLACES } from './places';
+
+	const HINT = 'Нажмите на название: Луна повернётся к этому месту.';
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-lmp]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.mn-draw');
+		const canvas = q<HTMLCanvasElement>('.mn-globe');
+		const view = globe(canvas);
+		const items = [...fig.querySelectorAll<HTMLElement>('[data-list] li')];
+		let at = { lon: 0, lat: 0 };
+		let from = at;
+		let to = at;
+		let u = 1; // the share of the turn that is done
+		let T = 1.6;
+		let pick = -1;
+		let R = 1;
+		let dragging = false;
+		let moved = false; // the click at the end of a drag chooses nothing
+		let paint = () => {};
+		const far = () => Math.abs(wrap(at.lon)) > 90;
+
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			R = Math.min(H / 2 - 14, narrow ? W / 2 - 14 : W / 2 - 126);
+			const [x, y] = [W / 2, H / 2];
+			stars(svg, W, H, 71, (a, b) => Math.hypot(a - x, b - y) > R + 4 && (narrow || Math.abs(a - x) < R));
+			seat(canvas, W, H, x, y, R);
+			const marks = PLACES.map((p, i) => {
+				const g = mk(svg, 'g', { class: 'lmp-name', tabindex: 0, role: 'button', 'aria-label': p.name });
+				const lead = mk(g, 'path', { class: 'lmp-lead' });
+				const spot = mk(g, 'circle', narrow ? { class: 'lmp-no', r: 9.5 } : { class: 'lmp-spot', r: 3 });
+				const [side, dy] = p.label;
+				const lx = x + side * (W / 2 - 8);
+				const ly = y + dy * R;
+				const texts = narrow ? [label(g, String(p.no), 0, 0, 't-strong')] : (p.lines ?? [p.name]).map((s, n) => label(g, s, lx, ly + 4 + 15 * n, 't-halo', side < 0 ? 'start' : 'end'));
+				g.addEventListener('click', () => choose(i));
+				g.addEventListener('keydown', (e) => {
+					if (e.key !== 'Enter' && e.key !== ' ') return;
+					e.preventDefault();
+					choose(i);
+				});
+				const wide = narrow ? 0 : Math.max(...texts.map((t) => t.getComputedTextLength()));
+				// the whole name is a button, not only its letters
+				if (!narrow) mk(g, 'rect', { fill: 'transparent', x: f1(side < 0 ? lx - 4 : lx - wide - 4), y: f1(ly - 13), width: f1(wide + 8), height: 11 + 15 * texts.length });
+				return { g, lead, spot, texts, lx: lx - side * (wide + 6), ly, side };
+			});
+			paint = () => {
+				view(facing(at.lon, at.lat), u < 1 || dragging);
+				PLACES.forEach((p, i) => {
+					const m = marks[i];
+					const c = onDisc(facing(at.lon, at.lat), p.lon, p.lat);
+					const own = p.far === far(); // the names of the side that faces the viewer
+					const k = own ? clamp((c.z - 0.05) / 0.2) : 0;
+					const [px, py] = [x + c.x * R, y + c.y * R];
+					m.spot.setAttribute('cx', f1(px));
+					m.spot.setAttribute('cy', f1(py));
+					m.spot.setAttribute('opacity', k.toFixed(2));
+					if (narrow) {
+						m.texts[0].setAttribute('x', f1(px));
+						m.texts[0].setAttribute('y', f1(py + 4.5));
+						m.texts[0].setAttribute('opacity', k.toFixed(2));
+						m.g.setAttribute('visibility', k > 0 ? 'visible' : 'hidden');
+					} else {
+						// the leader starts level with the name and bends towards the place
+						const bend = m.lx - m.side * 12;
+						m.lead.setAttribute('d', `M${f1(m.lx)} ${f1(m.ly)}H${f1(bend)}L${f1(px)} ${f1(py)}`);
+						m.lead.setAttribute('opacity', (pick >= 0 && pick !== i ? 0 : k).toFixed(2));
+						m.g.setAttribute('visibility', own ? 'visible' : 'hidden');
+					}
+					m.g.classList.toggle('is-on', pick === i);
+				});
+				items.forEach((li, i) => {
+					li.hidden = PLACES[i].far !== far();
+					li.classList.toggle('is-on', pick === i);
+				});
+			};
+			paint();
+		});
+
+		const say = () => {
+			q('[data-read]').innerHTML = pick < 0 ? HINT : `<b>${PLACES[pick].name}:</b> ${PLACES[pick].about}.`;
+		};
+		const due = pace(30);
+		const wake = loop(fig, (dt) => {
+			if (u >= 1) return false;
+			u = Math.min(1, u + dt / T);
+			const e = ease(u);
+			at = { lon: from.lon + wrap2(to.lon - from.lon) * e, lat: from.lat + (to.lat - from.lat) * e };
+			if (due(dt) || u >= 1) paint();
+			return u < 1;
+		});
+		/** The shorter way round; from the near to the far side it goes over the east. */
+		const wrap2 = (d: number) => (Math.abs(wrap(d)) === 180 ? 180 : wrap(d));
+		const turn = (lon: number, lat: number, time: number) => {
+			from = at;
+			to = { lon, lat };
+			T = time;
+			u = 0;
+			wake();
+		};
+		const press = (side: string) => {
+			for (const b of fig.querySelectorAll<HTMLElement>('[data-side] button')) b.setAttribute('aria-pressed', String(b.dataset.v === side));
+		};
+		const choose = (i: number) => {
+			if (moved) return;
+			pick = i;
+			say();
+			turn(PLACES[i].lon, PLACES[i].lat, 1);
+		};
+		for (const b of fig.querySelectorAll<HTMLElement>('[data-n]')) b.addEventListener('click', () => choose(+b.dataset.n!));
+		const home = (side: string) => {
+			pick = -1;
+			say();
+			press(side);
+			turn(side === 'far' ? 180 : 0, 0, 1.6);
+		};
+		segment(q('[data-side]'), (b) => home(b.dataset.v!));
+		q('[data-home]').addEventListener('click', () => home(far() ? 'far' : 'near'));
+
+		let grip = { x: 0, y: 0, lon: 0, lat: 0 };
+		svg.addEventListener('pointerdown', (e) => {
+			grip = { x: e.clientX, y: e.clientY, ...at };
+			dragging = true;
+			moved = false;
+		});
+		window.addEventListener('pointermove', (e) => {
+			if (!dragging) return;
+			const [dx, dy] = [e.clientX - grip.x, e.clientY - grip.y];
+			if (!moved && Math.hypot(dx, dy) < 5) return;
+			moved = true;
+			u = 1;
+			pick = -1;
+			const k = 57.3 / (canvas.getBoundingClientRect().width / 2); // the surface follows the finger
+			at = { lon: grip.lon - dx * k, lat: clamp(grip.lat + (e.pointerType === 'touch' ? 0 : dy * k), -80, 80) };
+			press(far() ? 'far' : 'near');
+			say();
+			paint();
+		});
+		const drop = () => {
+			if (!dragging) return;
+			dragging = false;
+			paint();
+			setTimeout(() => (moved = false)); // after the click event of this drag
+		};
+		window.addEventListener('pointerup', drop);
+		window.addEventListener('pointercancel', drop);
+		say();
+	}
+</script>

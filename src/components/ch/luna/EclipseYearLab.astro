@@ -1,0 +1,322 @@
+---
+/**
+ * Why eclipses do not come every month. Upper drawing: the plane of the Earth's orbit seen from 25° above it, the Sun, the Earth at the date, the orbit of the
+ * Moon around it, always parallel to itself but for the turn of the nodes, 19° a year clockwise (moon.ts, place). The tilt of 5,1° is drawn as 15°, sizes
+ * are not to scale. Lower drawing: the height of the Moon over that plane in 2026 and 2027, the new and full moons and the eclipses (eclipses.ts): an eclipse
+ * happens when the height is below 10,2 тыс. км, that is when the line of the nodes points at the Sun within 19°. «Пуск»: a year in 16 с.
+ */
+import MnStyles from './MnStyles.astro';
+---
+
+<MnStyles />
+<figure class="g7 g7--stack mn lel fs2 fs2--wide not-content" data-lel>
+	<div class="g7__grid">
+		<div class="g7__svg lel-two">
+			<div class="mn-pic" style="--h: 256px; --hm: 240px; --ar: 2.05"><svg class="mn-draw" data-space role="img" aria-label="Земля на орбите вокруг Солнца и наклонённая орбита Луны вокруг Земли"></svg></div>
+			<label class="g7__slider"><span>Дата</span><output data-o></output><input type="range" min="0" max="729" step="1" data-in="d" /></label>
+			<div class="mn-pic" style="--h: 166px; --hm: 190px; --ar: 3.5"><svg class="mn-draw" data-graph role="img" aria-label="График высоты Луны над плоскостью орбиты Земли в 2026 и 2027 годах, отмечены новолуния, полнолуния и затмения"></svg></div>
+		</div>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-step="-1">← фаза</button>
+				<button type="button" class="g7__btn" data-step="1">фаза →</button>
+			</div>
+			<p class="mn-read" style="--lines: 2; --lines-m: 4" data-read aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Наклон лунной орбиты увеличен втрое, размеры тел и орбиты не в масштабе. Даты и высоты настоящие. Даты по всемирному времени.</figcaption>
+</figure>
+
+<style is:global>
+	.g7 .lel-two {
+		background: none;
+		border-radius: 0;
+		display: grid;
+		gap: 0.45rem;
+	}
+	.lel-two .mn-pic {
+		border-radius: 0.6rem;
+	}
+	/* the thumb of the slider stands over the date on the graph */
+	.lel-two .g7__slider input {
+		margin-inline-start: 24px;
+		width: calc(100% - 24px);
+	}
+	.lel .lel-plane {
+		fill: hsl(228 30% 60% / 0.09);
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1.2;
+	}
+	.lel .lel-foot {
+		fill: hsl(228 30% 60% / 0.12);
+	}
+	.lel .lel-up {
+		fill: hsl(0 0% 100% / 0.1);
+		stroke: hsl(0 0% 100% / 0.95);
+		stroke-width: 1.6;
+	}
+	.lel .lel-low {
+		fill: hsl(228 20% 60% / 0.07);
+		stroke: hsl(228 14% 58% / 0.8);
+		stroke-width: 1.3;
+	}
+	.lel .lel-nodes {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+		stroke-dasharray: 5 4;
+	}
+	.lel .is-season .lel-nodes,
+	.lel .is-season .lel-up,
+	.lel .is-season .lel-low {
+		stroke: var(--mn-sun);
+	}
+	.lel .is-season .lel-nodes {
+		stroke-width: 2.4;
+	}
+	.lel .lel-word {
+		opacity: 0;
+	}
+	.lel .is-season .lel-word {
+		opacity: 1;
+	}
+	.lel .lel-band {
+		fill: color-mix(in srgb, var(--mn-sun) 17%, transparent);
+	}
+	.lel .lel-wave {
+		fill: none;
+		stroke: hsl(228 30% 76% / 0.42);
+		stroke-width: 1;
+	}
+	.lel .lel-new {
+		fill: hsl(228, 20%, 16%);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+	.lel .lel-full {
+		fill: hsl(44, 30%, 92%);
+	}
+	.lel .lel-e {
+		fill: none;
+		stroke-width: 2;
+		stroke: var(--mn-sun);
+	}
+	.lel .lel-e.is-moon {
+		stroke: var(--ig-vy);
+	}
+	.lel .lel-now {
+		stroke: var(--sl-color-white);
+		stroke-width: 1.2;
+	}
+	.lel [data-graph] {
+		cursor: pointer;
+		touch-action: pan-y;
+	}
+</style>
+
+<script>
+	import { scheme, mk, f1, label, moveTo, poly, stars, sun, halves, discBox, freeLabel, type Box, loop, fmt, slider, svgPoint } from './draw';
+	import { SYZYGIES, START, DAY, DAYS, LIMIT, SEASON, nodeAngle, syzygyOf, neighbor, type Syzygy } from './eclipses';
+	import { place } from './moon';
+
+	const RAD = Math.PI / 180;
+	const [UP, ACROSS] = [Math.cos(25 * RAD), Math.sin(25 * RAD)]; // the view from 25° above the plane
+	const TILT = Math.tan(15 * RAD);
+	const RATE = 365 / 16; // сут per second
+	const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+	const WAVE = Array.from({ length: DAYS * 2 + 1 }, (_, i) => place(START + (i * DAY) / 2).z);
+	const dayOf = (ms: number) => Math.floor((ms - START) / DAY);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-lel]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const [space, graph] = [q<SVGSVGElement>('[data-space]'), q<SVGSVGElement>('[data-graph]')];
+		const play = q<HTMLButtonElement>('[data-play]');
+		let day = dayOf(Date.UTC(2026, 1, 17));
+		let part = 0; // the part of the day while the time runs
+		let on = false;
+		let paintSpace = () => {};
+		let paintGraph = () => {};
+		let tap = (_x: number, _y: number) => day; // the day of the graph at a point: a new or full moon near it, or the date
+		const phase = () => (on ? undefined : syzygyOf(START + day * DAY));
+		/** At a new or full moon its own moment, otherwise the noon of the day. */
+		const now = () => phase()?.ms ?? START + (day + (on ? part : 0.5)) * DAY;
+
+		scheme(space, (W, H, narrow) => {
+			space.replaceChildren();
+			const [cx, cy] = [W / 2, H / 2 + 4];
+			const Rm = narrow ? 42 : 68;
+			const Ro = Math.min(W / 2 - Rm - (narrow ? 18 : 52), (H / 2 - Rm * ACROSS - Rm * TILT * UP - 6) / ACROSS + (narrow ? 0 : 20));
+			const P = (x: number, y: number, z = 0) => [cx + x, cy - y * ACROSS - z * UP] as [number, number];
+			stars(space, W, H, 31);
+			mk(space, 'ellipse', { class: 'lel-plane', cx: f1(cx), cy: f1(cy), rx: f1(Ro), ry: f1(Ro * ACROSS) });
+			const ray = mk(space, 'path', { class: 'mn-line is-dash is-sun' });
+			sun(space, cx, cy, narrow ? 11 : 15);
+			const sName = label(space, 'Солнце', cx, 0, 't-sun');
+			const g = mk(space, 'g');
+			const foot = mk(g, 'ellipse', { class: 'lel-foot', rx: Rm, ry: f1(Rm * ACROSS) });
+			const low = mk(g, 'path', { class: 'lel-low' });
+			const up = mk(g, 'path', { class: 'lel-up' });
+			const nodes = mk(g, 'path', { class: 'lel-nodes' });
+			const dots = [mk(g, 'circle', { class: 'mn-dot', r: 3 }), mk(g, 'circle', { class: 'mn-dot', r: 3 })];
+			const name = label(g, 'Земля', 0, 0, 't-earth t-halo');
+			const back = mk(g, 'g');
+			const earth = halves(g, narrow ? 7 : 9, 'earth');
+			const front = mk(g, 'g');
+			const stick = mk(back, 'path', { class: 'mn-line' });
+			const moon = halves(back, narrow ? 5 : 6.5, 'moon');
+			label(g, 'Сезон затмений', 12, 22, 't-sun t-strong lel-word', 'start');
+			const knots = [label(g, 'узел', 0, 0, 't-small t-halo'), label(g, 'узел', 0, 0, 't-small t-halo')];
+			const [putA, putB, putEarth, putMoon] = [...knots, name, label(g, 'Луна', 0, 0, 't-halo')].map((t) => freeLabel(t, W, H));
+			paintSpace = () => {
+				const ms = now();
+				const p = place(ms);
+				const [ex, ey] = [Math.cos((p.sun + 180) * RAD) * Ro, Math.sin((p.sun + 180) * RAD) * Ro];
+				const E = P(ex, ey);
+				// a point of the Moon's orbit at the longitude l
+				const M = (l: number, z = 1) => P(ex + Rm * Math.cos(l * RAD), ey + Rm * Math.sin(l * RAD), z * Rm * TILT * Math.sin((l - p.node) * RAD));
+				const half = (from: number) => poly(Array.from({ length: 37 }, (_, i) => M(p.node + from + 5 * i)));
+				up.setAttribute('d', half(0));
+				low.setAttribute('d', half(180));
+				foot.setAttribute('cx', f1(E[0]));
+				foot.setAttribute('cy', f1(E[1]));
+				earth.at(...E);
+				earth.turn(Math.atan2(cy - E[1], cx - E[0]) / RAD);
+				const [n1, n2] = [M(p.node), M(p.node + 180)];
+				const ext = (n: [number, number], k: number) => [E[0] + (n[0] - E[0]) * k, E[1] + (n[1] - E[1]) * k] as [number, number];
+				nodes.setAttribute('d', `M${ext(n1, 1.25).map(f1).join(' ')}L${ext(n2, 1.25).map(f1).join(' ')}`);
+				[n1, n2].forEach((n, i) => {
+					dots[i].setAttribute('cx', f1(n[0]));
+					dots[i].setAttribute('cy', f1(n[1]));
+				});
+				const m = M(p.moon);
+				const f = M(p.moon, 0);
+				stick.setAttribute('d', `M${f.map(f1).join(' ')}L${m.map(f1).join(' ')}`);
+				moon.at(...m);
+				moon.turn(Math.atan2(cy - m[1], cx - m[0]) / RAD);
+				const wants = Math.sin(p.moon * RAD) > 0 ? back : front; // behind the Earth or before it
+				if (moon.g.parentNode !== wants) wants.append(stick, moon.g);
+				ray.setAttribute('d', `M${cx} ${f1(cy)}L${E.map(f1).join(' ')}`);
+				const ys = E[1] > cy ? cy - (narrow ? 24 : 32) : cy + (narrow ? 32 : 40);
+				moveTo(sName, cx, ys);
+				const season = Math.abs(nodeAngle(ms)) < SEASON;
+				g.classList.toggle('is-season', season);
+				// the names: the nodes outside the orbit of the Moon at the ends of their line, then the Earth, then the Moon
+				const ring = Array.from({ length: 72 }, (_, i) => M(5 * i));
+				const taken = [discBox(...m, narrow ? 6 : 8), discBox(...E, narrow ? 8 : 10), discBox(cx, cy, narrow ? 15 : 20), [cx - 28, ys - 12, cx + 28, ys + 4] as Box];
+				if (season) taken.push([0, 0, 124, 28]);
+				[n1, n2].forEach((n, i) => {
+					const end = ext(n, 1.3);
+					const L = Math.hypot(n[0] - E[0], n[1] - E[1]);
+					const [ux, uy] = [(n[0] - E[0]) / L, (n[1] - E[1]) / L];
+					const far = (k: number): [number, number] => [end[0] + k * (17 * ux), end[1] + k * 10 * uy + 4];
+					const box = (i ? putB : putA)([far(1), far(1.8), [end[0], end[1] - 9], [end[0], end[1] + 18], [end[0] - 18 * ux, end[1] - 14], [end[0] - 18 * ux, end[1] + 23]], taken, ring);
+					taken.push(box);
+				});
+				const beside = (x: number, y: number, r: number, w: number): [number, number][] => [[x, y + r + 13], [x, y - r - 5], [x + w, y + 4], [x - w, y + 4], [x + w, y + r + 9], [x - w, y + r + 9], [x + w, y - r - 2], [x - w, y - r - 2]];
+				taken.push(putEarth(beside(...E, narrow ? 7 : 9, narrow ? 31 : 34), taken));
+				putMoon(beside(...m, narrow ? 5 : 6.5, narrow ? 26 : 28), taken, ring);
+			};
+			paintSpace();
+		});
+
+		scheme(graph, (W, H, narrow) => {
+			graph.replaceChildren();
+			const [x0, x1, y0, y1] = [34, W - 10, narrow ? 44 : 30, H - 36];
+			const X = (ms: number) => x0 + ((x1 - x0) * (ms - START)) / DAY / DAYS;
+			const Y = (z: number) => (y0 + y1) / 2 - (z / 80) * (y1 - y0);
+			if (narrow) {
+				label(graph, 'Высота Луны над плоскостью', 8, 16, 't-small', 'start');
+				label(graph, 'орбиты Земли, тыс.\u00a0км', 8, 31, 't-small', 'start');
+			} else label(graph, 'Высота Луны над плоскостью орбиты Земли, тыс.\u00a0км', 8, 18, 't-small', 'start');
+			mk(graph, 'rect', { class: 'lel-band', x: x0, y: f1(Y(LIMIT)), width: f1(x1 - x0), height: f1(Y(-LIMIT) - Y(LIMIT)) });
+			let d = '';
+			for (const z of [40, 0, -40]) {
+				d += `M${x0} ${f1(Y(z))}H${f1(x1)}`;
+				label(graph, fmt(z, 0), x0 - 6, Y(z) + 4, 't-small', 'end');
+			}
+			for (let m = 0; m <= 24; m++) {
+				const x = Math.min(x1, X(Date.UTC(2026, m, 1)));
+				d += `M${f1(x)} ${f1(y1)}v${m % 12 ? 4 : 8}`;
+				if (m < 24 && m % (narrow ? 6 : 3) === 0) label(graph, ['янв', 'апр', 'июл', 'окт'][(m % 12) / 3], x + 2, y1 + 17, 't-small', 'start');
+			}
+			mk(graph, 'path', { class: 'mn-thin', d });
+			for (const [year, m] of [[2026, 6], [2027, 18]]) label(graph, String(year), X(Date.UTC(2026, m, 1)), y1 + 31, 't-strong');
+			mk(graph, 'path', { class: 'lel-wave', d: poly(WAVE.map((z, i) => [X(START + (i * DAY) / 2), Y(z)])) });
+			const line = mk(graph, 'path', { class: 'lel-now' });
+			const r = narrow ? 3.2 : 4.2;
+			for (const s of SYZYGIES) {
+				const [cx, cy] = [f1(X(s.ms)), f1(Y(s.z))];
+				mk(graph, 'circle', { class: s.full ? 'lel-full' : 'lel-new', cx, cy, r });
+				if (s.eclipse) mk(graph, 'circle', { class: `lel-e ${s.full ? 'is-moon' : ''}`, cx, cy, r: r + 3 });
+			}
+			paintGraph = () => {
+				line.setAttribute('d', `M${f1(X(now()))} ${y0 - 6}V${f1(y1)}`);
+			};
+			paintGraph();
+			tap = (x, y) => {
+				let best: Syzygy | undefined;
+				let min = 18;
+				for (const s of SYZYGIES) {
+					const away = Math.hypot(X(s.ms) - x, Y(s.z) - y);
+					if (away < min) [best, min] = [s, away];
+				}
+				return best ? dayOf(best.ms) : Math.round(((x - x0) / (x1 - x0)) * DAYS);
+			};
+		});
+		const it = slider(fig, 'd', () => go(+it.value));
+		const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+		const show = () => {
+			const ms = now();
+			const s = phase();
+			const date = new Date(ms);
+			const text = `${date.getUTCDate()}\u00a0${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+			const z = s?.z ?? place(ms).z;
+			it.value = String(day);
+			q('[data-o]').textContent = text;
+			const where = `Луна на <b>${fmt(Math.abs(z), 1)}\u00a0тыс.\u00a0км</b> ${z < 0 ? 'ниже' : 'выше'} плоскости`;
+			q('[data-read]').innerHTML = s
+				? `<b>${text}:</b> ${s.full ? 'полнолуние' : 'новолуние'}, ${where}<br />${s.eclipse ? `<b>${cap(s.eclipse)} затмение</b>` : `Затмения нет: ${s.full ? 'Луна проходит мимо тени Земли' : 'тень Луны проходит мимо Земли'}`}`
+				: `<b>${text}:</b> ${where}`;
+			paintSpace();
+			paintGraph();
+		};
+		const run = (v: boolean) => {
+			on = v;
+			play.textContent = v ? 'Пауза' : 'Пуск';
+		};
+		const go = (d: number) => {
+			run(false);
+			day = Math.min(DAYS, Math.max(0, d));
+			part = 0;
+			show();
+		};
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			const t = day + part + dt * RATE;
+			if (t >= DAYS) {
+				go(DAYS);
+				return false;
+			}
+			day = Math.floor(t);
+			part = t - day;
+			show();
+			return true;
+		});
+		play.addEventListener('click', () => {
+			if (!on && day >= DAYS) day = 0;
+			run(!on);
+			show();
+			wake();
+		});
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-step]'))
+			b.addEventListener('click', () => {
+				const n = neighbor(START + day * DAY, b.dataset.step === '1' ? 1 : -1);
+				if (n) go(dayOf(n.ms));
+			});
+		graph.addEventListener('click', (e) => {
+			const p = svgPoint(graph, e);
+			go(tap(p.x, p.y));
+		});
+		show();
+	}
+</script>

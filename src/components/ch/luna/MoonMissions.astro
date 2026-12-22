@@ -1,0 +1,205 @@
+---
+/**
+ * The exploration of the Moon: a card for each flight (missions.ts) and the real Moon that turns to its landing place, a flag marks it; a flight
+ * round the Moon shows its path instead (not to scale): «Аполлон-8» from east to west over the near side, «Артемида-2» over the far side from the longitude 265° to 94°
+ * (JPL Horizons, body −1024), «Луна-3» from the south pole to the north. The globe is lit from the front.
+ */
+import MnStyles from './MnStyles.astro';
+import { MISSIONS } from './missions';
+const rows = [
+	['1959–1972', MISSIONS.filter((m) => m.year < 2000)],
+	['2019–2026', MISSIONS.filter((m) => m.year > 2000)],
+] as const;
+---
+
+<MnStyles />
+<figure class="g7 mn lms fs2 fs2--wide not-content" style="--h: 336px; --hm: 282px; --ar: 1.15; --fs2-pic: 1.3fr" data-lms>
+	<div class="g7__grid">
+		<div class="g7__svg mn-pic">
+			<canvas class="mn-globe" aria-hidden="true"></canvas>
+			<svg class="mn-draw" role="img" aria-label="Луна, повёрнутая к месту посадки"></svg>
+		</div>
+		<div class="g7__side">
+			<div class="lms-card" aria-live="polite">
+				<p class="lms-year" data-year></p>
+				<p class="lms-name"><b data-name></b> <span data-when></span></p>
+				<p class="lms-text" data-text></p>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-go="-1" aria-label="Предыдущий полёт">←</button>
+				<button type="button" class="g7__btn g7__btn--go" data-go="1" aria-label="Следующий полёт">→</button>
+				<span class="g7__label" data-count></span>
+			</div>
+			{rows.map(([name, list]) => (
+				<div class="lms-chips" role="group" aria-label={name}>
+					{list.map((m) => <button type="button" class="g7__btn" data-m={MISSIONS.indexOf(m)} aria-label={`${m.name}, ${m.year}`} aria-pressed="false">{m.year}</button>)}
+				</div>
+			))}
+		</div>
+	</div>
+	<figcaption class="g7__caption">Флажок отмечает место посадки, жёлтая линия — путь облёта, не в масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.lms .lms-card {
+		min-height: 15rem;
+	}
+	.lms .lms-card p {
+		margin: 0;
+	}
+	.lms .lms-year {
+		font-family: var(--ig-font-display);
+		font-size: 2.2rem;
+		line-height: 1.15;
+		color: var(--sl-color-text-accent);
+	}
+	.lms .lms-name {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.lms .lms-name b {
+		display: block;
+		font-size: var(--sl-text-lg);
+		color: var(--sl-color-white);
+	}
+	.lms .lms-text {
+		padding-top: 0.45rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+		color: var(--sl-color-gray-1);
+	}
+	.lms .lms-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.lms .lms-chips .g7__btn {
+		padding: 0.22rem 0.5rem;
+		font-size: var(--sl-text-xs);
+		font-variant-numeric: tabular-nums;
+	}
+	.lms .lms-way {
+		fill: none;
+		stroke: var(--mn-sun);
+		stroke-width: 1.8;
+	}
+	.lms .lms-ship {
+		fill: white;
+		stroke: var(--mn-sun);
+		stroke-width: 2;
+	}
+	@container (max-width: 36rem) {
+		.lms .lms-card {
+			min-height: 12rem;
+		}
+	}
+	@container (max-width: 19rem) {
+		.lms .lms-card {
+			min-height: 13.4rem;
+		}
+	}
+</style>
+
+<script>
+	import { scheme, mk, f1, stars, loop, ease, seat, clamp } from './draw';
+	import { globe, pace } from './moondisc';
+	import { facing, onDisc } from './globe';
+	import { wrap } from './moon';
+	import { MISSIONS } from './missions';
+
+	const T = 1.2;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-lms]')) {
+		const q = <E extends Element>(s: string) => fig.querySelector<E>(s)!;
+		const svg = q<SVGSVGElement>('.mn-draw');
+		const canvas = q<HTMLCanvasElement>('.mn-globe');
+		const view = globe(canvas);
+		let k = 0;
+		let at = { lon: MISSIONS[0].lon, lat: MISSIONS[0].lat };
+		let from = at;
+		let u = 1;
+		let ship = 0; // с, the ship on its path
+		let paint = () => {};
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const R = Math.min(H / 2 - 30, W / 2 - 34, 170);
+			const [x, y] = [W / 2, H / 2 + 6];
+			stars(svg, W, H, 111, (a, b) => Math.hypot(a - x, b - y) > R + 4);
+			seat(canvas, W, H, x, y, R);
+			const flag = mk(svg, 'g');
+			mk(flag, 'ellipse', { class: 'mn-flag', rx: 4.5, ry: 2.4 });
+			mk(flag, 'path', { class: 'mn-pole', 'stroke-width': 2, d: 'M0 0V-32' });
+			mk(flag, 'path', { class: 'mn-flag', d: 'M1 -32L22 -26L1 -20Z' });
+			const way = mk(svg, 'path', { class: 'lms-way' });
+			const dot = mk(svg, 'circle', { class: 'lms-ship', r: 4 });
+			paint = () => {
+				const m = MISSIONS[k];
+				view(facing(at.lon, at.lat), u < 1);
+				const p = onDisc(facing(at.lon, at.lat), m.lon, m.lat);
+				flag.setAttribute('transform', `translate(${f1(x + p.x * R)} ${f1(y + p.y * R)})`);
+				flag.setAttribute('opacity', m.flag ? clamp((p.z - 0.1) / 0.3).toFixed(2) : '0');
+				const show = m.orbit ? clamp((u - 0.6) / 0.4).toFixed(2) : '0';
+				way.setAttribute('opacity', show);
+				let hidden = false;
+				if (m.orbit === 'round') {
+					// a ring close to the surface, its far half behind the Moon
+					const [a, b] = [R * 1.08, R * 0.3];
+					way.setAttribute('d', `M${f1(x - a)} ${f1(y)}A${f1(a)} ${f1(b)} 0 0 0 ${f1(x + a)} ${f1(y)}`);
+					const w = ship * 1.3;
+					dot.setAttribute('cx', f1(x + a * Math.cos(w)));
+					dot.setAttribute('cy', f1(y + b * Math.sin(w)));
+					hidden = Math.sin(w) < 0;
+				} else if (m.orbit) {
+					// past the Moon and away again: from right to left or from below
+					const s = ((ship * 0.16) % 1) * 2 - 1;
+					const P = (v: number): [number, number] => (m.orbit === 'past' ? [x - v * (W / 2 + 14), y - R * 0.42 + R * 0.62 * v * v] : [x + R * 0.36 - R * 0.5 * v * v, y - v * (H / 2 + 14)]);
+					way.setAttribute('d', `M${Array.from({ length: 31 }, (_, i) => P(-1 + i / 15).map(f1).join(' ')).join('L')}`);
+					const [px, py] = P(s);
+					dot.setAttribute('cx', f1(px));
+					dot.setAttribute('cy', f1(py));
+				}
+				dot.setAttribute('opacity', hidden ? '0' : show);
+			};
+			paint();
+		});
+		const due = pace(30);
+		const wake = loop(fig, (dt) => {
+			const m = MISSIONS[k];
+			if (u >= 1 && !m.orbit) return false;
+			if (u < 1) {
+				u = Math.min(1, u + dt / T);
+				const e = ease(u);
+				at = { lon: from.lon + wrap(m.lon - from.lon) * e, lat: from.lat + (m.lat - from.lat) * e };
+			} else ship += dt;
+			if (due(dt) || u >= 1) paint();
+			return true;
+		});
+		const show = (turn = true) => {
+			const m = MISSIONS[k];
+			q('[data-year]').textContent = String(m.year);
+			q('[data-name]').textContent = m.name;
+			q('[data-when]').textContent = m.when;
+			q('[data-text]').textContent = m.text;
+			q('[data-count]').textContent = `${k + 1} из ${MISSIONS.length}`;
+			for (const b of fig.querySelectorAll<HTMLElement>('[data-m]')) b.setAttribute('aria-pressed', String(+b.dataset.m! === k));
+			q<HTMLButtonElement>('[data-go="-1"]').disabled = k === 0;
+			q<HTMLButtonElement>('[data-go="1"]').disabled = k === MISSIONS.length - 1;
+			if (!turn) return;
+			from = at;
+			u = 0;
+			ship = 0;
+			paint();
+			wake();
+		};
+		for (const b of fig.querySelectorAll<HTMLElement>('[data-go]'))
+			b.addEventListener('click', () => {
+				k = clamp(k + +b.dataset.go!, 0, MISSIONS.length - 1);
+				show();
+			});
+		for (const b of fig.querySelectorAll<HTMLElement>('[data-m]'))
+			b.addEventListener('click', () => {
+				k = +b.dataset.m!;
+				show();
+			});
+		show(false);
+	}
+</script>

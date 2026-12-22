@@ -1,0 +1,201 @@
+---
+/**
+ * The interactive task «Который час?»: the pupil reads the age of the Moon off its phase, computes when it stands in the south,
+ * t = 12 ч + 24 ч·τ/S (moon.ts, transit), and adds or takes away the 6 hours to its setting or rising. The Moon is on the celestial equator, the time
+ * is solar; the ages of the strip are eighths of the synodic month. Until the answer the sky is of one neutral color, so it does not give the hour
+ * away; a right answer brings the true sky of that hour with the Sun on the same arc.
+ */
+import MnStyles from './MnStyles.astro';
+---
+
+<MnStyles />
+<figure class="g7 g7--stack mn lmt fs2 fs2--wide not-content" style="--h: 290px; --hm: 300px; --ar: 1.42; --fs2-pic: 1.5fr" data-lmt>
+	<div class="g7__grid">
+		<div class="g7__svg mn-pic"><svg class="mn-draw" role="img" aria-label="Луна над горизонтом и полоска с восемью фазами Луны и её возрастом"></svg></div>
+		<div class="g7__side">
+			<p class="mn-read" style="--lines: 2; --lines-m: 3; --lines-f: 4" data-ask></p>
+			<label class="g7__slider"><span>Время суток</span><output data-o></output><input type="range" min="0" max="23" step="1" value="12" data-in="t" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другая Луна</button>
+				<button type="button" class="g7__btn is-off" data-show>Показать решение</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Для простоты Луна в задаче всегда восходит точно на востоке и бывает над горизонтом 12 часов, как Солнце в дни равноденствия. Время солнечное.</figcaption>
+</figure>
+
+<style is:global>
+	.lmt [data-show].is-off {
+		visibility: hidden;
+	}
+	.lmt .g7__msg {
+		min-height: calc(2lh + 0.9rem);
+	}
+	.lmt .lmt-strip {
+		fill: hsl(230, 45%, 7%);
+	}
+	.lmt .lmt-pick {
+		fill: none;
+		stroke: var(--sl-color-accent);
+		stroke-width: 2;
+	}
+	.lmt .lmt-rim {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 0.8;
+	}
+	@container (max-width: 34rem) {
+		.lmt .g7__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+	@container (max-width: 19.5rem) {
+		.lmt .g7__msg {
+			min-height: calc(5lh + 0.9rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .lmt .g7__msg {
+			min-height: calc(5lh + 0.9rem);
+		}
+	}
+</style>
+
+<script>
+	import { scheme, mk, f1, label, fmt, slider, loop, ease } from './draw';
+	import { horizon, type Horizon } from './horizon';
+	import { moonImage } from './moondisc';
+	import { phaseView } from './globe';
+	import { mod } from './moon';
+
+	type Where = 'rise' | 'south' | 'set';
+	const AGES = [0, 3.7, 7.4, 11.1, 14.8, 18.5, 22.1, 25.8];
+	const CASES: { i: number; where: Where }[] = [
+		{ i: 2, where: 'south' },
+		{ i: 1, where: 'set' },
+		{ i: 4, where: 'set' },
+		{ i: 6, where: 'rise' },
+		{ i: 3, where: 'rise' },
+	];
+	const HOUR = { rise: -90, south: 0, set: 90 };
+	const PLACE = { rise: 'Она только что взошла.', south: 'Она стоит на юге, выше всего.', set: 'Она заходит.' };
+	const inSouth = (i: number) => 12 + 3 * i; // the hour in the south before 24 is taken away: the ages are eighths of the month
+	const clock = (h: number) => `${mod(h, 24)}:00`;
+	const shift = { rise: -6, south: 0, set: 6 };
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-lmt]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.mn-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		const showBtn = q<HTMLButtonElement>('[data-show]');
+		let k = 0;
+		let solved = false;
+		let u = 0; // how far the true sky has come, 0…1
+		let sky: Horizon | null = null;
+		let pick: SVGCircleElement | null = null;
+		const answer = () => mod(inSouth(CASES[k].i) + shift[CASES[k].where], 24);
+		const paint = () => {
+			sky?.hour(answer(), ease(u));
+			pick?.setAttribute('visibility', solved ? 'visible' : 'hidden');
+		};
+		let build = () => {};
+		scheme(svg, (W, H, narrow) => {
+			build = () => {
+				svg.replaceChildren();
+				const strip = 80;
+				const c = CASES[k];
+				sky = horizon(svg, W, H - strip, { ground: 34 });
+				const R = narrow ? 27 : 34;
+				const p = sky.at(HOUR[c.where]);
+				const e = 45 * c.i;
+				const y = c.where === 'south' ? Math.max(p.y, R + 10) : sky.y0 - R - 7;
+				const x = Math.min(W - R - 6, Math.max(R + 6, p.x));
+				moonImage(sky.bodies, R, { sunLon: phaseView(e).sunLon, sky: true }, { turn: p.turn }).at(x, y);
+				sky.cover(x, y, R);
+				mk(svg, 'rect', { class: 'lmt-strip', y: f1(H - strip), width: f1(W), height: strip });
+				label(svg, 'Возраст Луны, сут', 10, H - strip + 18, 't-small', 'start');
+				const r = narrow ? 13 : 16;
+				AGES.forEach((age, i) => {
+					const x = ((i + 0.5) * W) / 8;
+					const m = moonImage(svg, r, phaseView(45 * i));
+					m.at(x, H - 42);
+					mk(svg, 'circle', { class: 'lmt-rim', cx: f1(x), cy: f1(H - 42), r });
+					label(svg, fmt(age, age ? 1 : 0), x, H - 9);
+				});
+				pick = mk(svg, 'circle', { class: 'lmt-pick', cx: f1(((c.i + 0.5) * W) / 8), cy: f1(H - 42), r: r + 4 });
+				paint();
+			};
+			build();
+		});
+
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const it = slider(fig, 't', () => {
+			q('[data-o]').textContent = clock(+it.value);
+			if (!solved) say('Нажмите «Проверить».');
+		});
+		const south = () => {
+			const s = inSouth(CASES[k].i);
+			return `12\u00a0ч\u00a0+\u00a024\u00a0ч\u00a0·\u00a0${fmt(AGES[CASES[k].i], 1)}/29,5\u00a0= ${s}\u00a0ч${s >= 24 ? `, то есть в ${s - 24}\u00a0ч` : ''}`;
+		};
+		const next = () => {
+			solved = false;
+			u = 0;
+			showBtn.classList.add('is-off');
+			q('[data-ask]').innerHTML = `<b>Луна ${k + 1} из ${CASES.length}.</b> Найдите на полоске возраст этой Луны. ${PLACE[CASES[k].where]} Который час?`;
+			it.value = '12';
+			q('[data-o]').textContent = clock(12);
+			say('Выберите время и нажмите «Проверить».');
+			build();
+		};
+		const wake = loop(fig, (dt) => {
+			if (!solved || u >= 1) return false;
+			u = Math.min(1, u + dt / 0.8);
+			paint();
+			return u < 1;
+		});
+		const done = () => {
+			solved = true;
+			paint();
+			wake();
+		};
+		q('[data-check]').addEventListener('click', () => {
+			const { i, where } = CASES[k];
+			const h = +it.value;
+			if (h === answer()) {
+				const end = { rise: 'а взошла на 6\u00a0ч раньше', south: 'там она сейчас и стоит', set: 'а заходит на 6\u00a0ч позже' }[where];
+				say(`Верно, ${clock(h)}. Возраст Луны ${fmt(AGES[i], 1)}\u00a0сут: на юге она в ${south()}, ${end}.`, 'is-right');
+				showBtn.classList.add('is-off');
+				done();
+				return;
+			}
+			if (solved) return void say('Это другое время. Сравните со временем на рисунке.', 'is-wrong');
+			showBtn.classList.remove('is-off');
+			const mirror = mod(12 - 3 * i + shift[where], 24);
+			if (where !== 'south' && h === mod(inSouth(i), 24)) say('Это время, когда Луна стоит на юге. От восхода до юга проходит 6\u00a0часов, от юга до захода — ещё\u00a06.', 'is-wrong');
+			else if (where !== 'south' && h === mod(inSouth(i) - shift[where], 24)) say('Проверьте знак: восходит Луна за 6\u00a0часов до того, как встанет на юге, а заходит через 6\u00a0часов после.', 'is-wrong');
+			else if (h === mirror) say('Проверьте, растёт Луна или убывает: у растущей освещена правая сторона.', 'is-wrong');
+			else say('Пока не сходится. Найдите по полоске возраст Луны, потом время, когда она стоит на юге.', 'is-wrong');
+		});
+		showBtn.addEventListener('click', () => {
+			const { i, where } = CASES[k];
+			const a = answer();
+			const s = mod(inSouth(i), 24);
+			it.value = String(a);
+			q('[data-o]').textContent = clock(a);
+			const last = { rise: `Луна только взошла: ${s}\u00a0ч\u00a0− 6\u00a0ч = <b>${clock(a)}</b>.`, south: `Там она и стоит: <b>${clock(a)}</b>.`, set: `Луна заходит: ${s}\u00a0ч\u00a0+ 6\u00a0ч = <b>${clock(a)}</b>.` }[where];
+			say(`Возраст Луны ${fmt(AGES[i], 1)}\u00a0сут. На юге она в ${south()}. ${last}`);
+			showBtn.classList.add('is-off');
+			done();
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			next();
+		});
+		next();
+	}
+</script>
