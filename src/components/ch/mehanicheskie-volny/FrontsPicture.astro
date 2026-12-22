@@ -1,0 +1,221 @@
+---
+/**
+ * «Волновая поверхность и луч» (grade 11), animations: wave surfaces one wavelength apart (`surfaces` of wave.ts), the
+ * outermost of them is the front; rays at right angles to them. Orthographic view of 3D points (`view` of
+ * ch/elektromagnitnye-volny-svet/evs.ts): x to the right, y up, z toward the viewer.
+ *   kind="sphere": a small pulsing ball; the spheres are drawn with a quarter (x > 0, z > 0) cut out, so the concentric
+ *     surfaces are seen on the two faces of the cut; the strokes get fainter outward as the amplitude, 1/r
+ *     (`sphericalAmplitude`), down to a visible minimum.
+ *   kind="plane": a large plate swinging along x; parallel planes that do not get fainter; parallel rays.
+ * One run: the source starts, the front runs out (4,5 λ), everything stands still for 2,5 с, then again.
+ * Schematic: no scale, the motion is slowed (the caption says so).
+ */
+import MvStyles from './MvStyles.astro';
+interface Props {
+	kind: 'sphere' | 'plane';
+}
+const { kind } = Astro.props;
+const sphere = kind === 'sphere';
+---
+
+<MvStyles />
+<figure class="g7 g7--pic mk11 mv frp not-content" data-mv-fronts={kind}>
+	<svg class="g7__svg" viewBox="0 0 420 262" role="img" aria-label={sphere ? 'Пульсирующий шарик создаёт сферическую волну: волновые поверхности — сферы, самая большая из них — фронт волны, лучи идут по радиусам' : 'Большая колеблющаяся пластина создаёт плоскую волну: волновые поверхности — параллельные плоскости, самая дальняя — фронт волны, лучи параллельны'} data-svg>
+		<g data-body></g>
+		<path class="frp__lead" data-lead></path>
+		<g data-ends></g>
+		<text class="mv-b" x="300" y="34">фронт волны</text>
+		<text x="300" y={sphere ? 96 : 92}><tspan x="300">волновая</tspan><tspan x="300" dy="17">поверхность</tspan></text>
+		<text class="mv-tw mv-b" x={sphere ? 312 : 300} y={sphere ? 182 : 176}>луч</text>
+		<text x={sphere ? 300 : 8} y={sphere ? 244 : 24}>{sphere ? 'источник' : 'пластина'}</text>
+	</svg>
+	<figcaption class="g7__caption">
+		{sphere ? 'Маленький шарик быстро сжимается и расширяется. Четверть сфер вырезана, чтобы было видно, что внутри. Чем дальше от источника, тем бледнее линии: амплитуда убывает.' : 'Большая пластина колеблется вперёд и назад. Амплитуда плоской волны с расстоянием не меняется.'} Соседние поверхности стоят через одну длину волны. Схема без масштаба, движение замедлено.
+	</figcaption>
+</figure>
+
+<style is:global>
+	.frp .g7__svg .frp__lead {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+	.frp .g7__svg .frp__end {
+		fill: var(--sl-color-gray-2);
+	}
+	.frp .g7__svg .frp__shell {
+		fill: color-mix(in oklab, var(--mv-w) 24%, var(--g7-paper));
+		stroke: var(--mv-w);
+		stroke-width: 1.2;
+	}
+	.frp .g7__svg .frp__face {
+		fill: color-mix(in oklab, var(--mv-w) 7%, var(--g7-paper));
+		stroke: none;
+	}
+	.frp .g7__svg .frp__face--side {
+		fill: color-mix(in oklab, var(--mv-w) 13%, var(--g7-paper));
+	}
+	.frp .g7__svg .frp__s {
+		fill: none;
+		stroke: var(--mv-w);
+		stroke-width: 1.7;
+	}
+	.frp .g7__svg .frp__front {
+		stroke-width: 3.4;
+	}
+	.frp .g7__svg .frp__plane {
+		fill: color-mix(in oklab, var(--mv-w) 16%, transparent);
+		stroke: var(--mv-w);
+		stroke-width: 1.7;
+		stroke-linejoin: round;
+	}
+	.frp .g7__svg .frp__plane.frp__front {
+		stroke-width: 3.4;
+	}
+	.frp .g7__svg .frp__ray {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.6;
+	}
+	.frp .g7__svg .frp__rayh {
+		fill: var(--sl-color-white);
+	}
+	.frp .g7__svg text.mv-tw.mv-b {
+		fill: var(--sl-color-white);
+	}
+	.frp .g7__svg .frp__src {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { f1, finder, head, loop } from './mv';
+	import { TAU, sphericalAmplitude, surfaces } from './wave';
+	import { view } from '../elektromagnitnye-volny-svet/evs';
+
+	type P3 = [number, number, number];
+	const T = 1.15; // s of the animation in one period
+	const HOLD = 2.5;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mv-fronts]')) {
+		const q = finder(root);
+		const sphere = root.dataset.mvFronts === 'sphere';
+		const body = q('[data-body]');
+		const LAM = sphere ? 27 : 52; // px
+		const RUN = 4.5 * T;
+		const v = LAM / T;
+		const cam = sphere ? view(0.5, 0.3, 146, 132) : view(0.66, 0.3, 62, 128);
+		const pt = (p: P3) => cam.p(...p);
+		const path = (ps: P3[], close = false) => ps.map((p, i) => `${i ? 'L' : 'M'}${f1(pt(p).x)} ${f1(pt(p).y)}`).join('') + (close ? 'Z' : '');
+		const ray = (a: P3, b: P3) => {
+			const [p, e] = [pt(a), pt(b)];
+			const L = Math.hypot(e.x - p.x, e.y - p.y);
+			if (L < 10) return '';
+			const [ux, uy] = [(e.x - p.x) / L, (e.y - p.y) / L];
+			return `<path class="frp__ray" d="M${f1(p.x)} ${f1(p.y)}L${f1(e.x - 7 * ux)} ${f1(e.y - 7 * uy)}"/><path class="frp__rayh" d="${head(e.x, e.y, ux, uy, 9, 4)}"/>`;
+		};
+		/** A right-angle mark of 7 px at the point c between the directions a and b (unit vectors in space). */
+		const square = (c: P3, a: P3, b: P3) => {
+			const k = 7;
+			const m = (p: P3, d: P3): P3 => [p[0] + k * d[0], p[1] + k * d[1], p[2] + k * d[2]];
+			return `<path class="frp__ray" style="stroke-width: 1.2" d="${path([m(c, a), m(m(c, a), b), m(c, b)])}"/>`;
+		};
+		const leads = (from: [number, number][], to: { x: number; y: number }[]) => {
+			q('[data-lead]').setAttribute('d', to.map((e, i) => (from[i] ? `M${from[i][0]} ${from[i][1]}L${f1(e.x)} ${f1(e.y)}` : '')).join(''));
+			q('[data-ends]').innerHTML = to.map((e) => `<circle class="frp__end" r="2.4" cx="${f1(e.x)}" cy="${f1(e.y)}"/>`).join('');
+		};
+
+		// ---- the sphere with a quarter cut out
+		const onX = (r: number, e: number): P3 => [r * Math.cos(e), r * Math.sin(e), 0]; // the face z = 0, x > 0
+		const onZ = (r: number, e: number): P3 => [0, r * Math.sin(e), r * Math.cos(e)]; // the face x = 0, z > 0
+		const half = (r: number, f: typeof onX) => Array.from({ length: 41 }, (_, i) => f(r, Math.PI / 2 - (Math.PI * i) / 40));
+		const [ca, sa, cb, sb] = [Math.cos(0.5), Math.sin(0.5), Math.cos(0.3), Math.sin(0.3)];
+		/** The outline of the sphere seen by the camera, without the points of the cut-out quarter. */
+		const outline = (r: number) =>
+			Array.from({ length: 121 }, (_, i) => {
+				const u = (TAU * i) / 120;
+				const [X, Y] = [r * Math.cos(u), r * Math.sin(u)];
+				return [X * ca - Y * sa * sb, Y * cb, -X * sa - Y * ca * sb] as P3;
+			}).filter((p) => !(p[0] > 1e-6 && p[2] > 1e-6));
+		const drawSphere = (t: number) => {
+			const rs = surfaces(v, T, t).filter((r) => r > 7);
+			const R = rs[0] ?? 0;
+			let s = '';
+			if (R) {
+				s += `<path class="frp__shell" d="${path(outline(R), true)}"/>`;
+				s += `<path class="frp__face frp__face--side" d="${path(half(R, onZ), true)}"/><path class="frp__face" d="${path(half(R, onX), true)}"/>`;
+				// the edge between the two faces
+				s += `<path class="mk-grid" d="${path([[0, R, 0], [0, -R, 0]])}"/>`;
+				for (const [i, r] of rs.entries()) {
+					const o = i === 0 ? 1 : Math.max(0.4, Math.min(1, sphericalAmplitude(1, 30, r)));
+					for (const f of [onZ, onX]) s += `<path class="frp__s${i === 0 ? ' frp__front' : ''}" opacity="${o.toFixed(2)}" d="${path(half(r, f))}"/>`;
+				}
+			}
+			const out = R + 22;
+			if (R > 12) {
+				for (const e of [1.0, 0.2, -0.52]) s += ray(onX(9, e), onX(out, e));
+				for (const e of [0.62, -0.45]) s += ray(onZ(9, e), onZ(out, e));
+				// two rays leave the uncut side of the sphere
+				for (const [yaw, e] of [[2.5, 0.45], [2.75, -0.35]] as const) {
+					const d = (r: number): P3 => [r * Math.cos(e) * Math.cos(yaw), r * Math.sin(e), r * Math.cos(e) * Math.sin(yaw)];
+					s += ray(d(R), d(R + 20));
+				}
+			}
+			const inner = rs[Math.min(2, rs.length - 1)];
+			if (rs.length > 2) {
+				const e = 0.2;
+				s += square(onX(inner, e), [Math.cos(e), Math.sin(e), 0], [Math.sin(e), -Math.cos(e), 0]);
+			}
+			const rb = 6 + 1.6 * Math.sin((TAU * t) / T) * (t < RUN ? 1 : 0);
+			const c = pt([0, 0, 0]);
+			s += `<circle class="frp__src" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(rb)}"/>`;
+			body.innerHTML = s;
+			const to = [pt(onX(R, 0.72))];
+			if (rs.length > 1) to.push(pt(onX(rs[1], 0.42)));
+			if (R > 12) to[2] = pt(onX(R + 4, -0.52));
+			if (R > 12) leads([[296, 30], [296, 98], [308, 178], [296, 240]], [to[0], to[1] ?? pt(onX(R, 0.42)), to[2], pt([0, -5, 0])]);
+			else leads([[296, 240]], [pt([0, -5, 0])]);
+		};
+
+		// ---- the plate and the planes
+		const [HY, HZ] = [66, 62];
+		const quad = (x: number, hy = HY, hz = HZ): P3[] => [[x, hy, -hz], [x, hy, hz], [x, -hy, hz], [x, -hy, -hz]];
+		const RAYS: [number, number][] = [[34, -34], [34, 30], [-34, -34], [-34, 30]];
+		const drawPlane = (t: number) => {
+			const xs = surfaces(v, T, t);
+			const R = xs[0];
+			const sw = t < RUN ? 4 * Math.sin((TAU * t) / T) : 0;
+			// the plate: a slab 8 px thick, its front face, top and right edge
+			const [a, b] = [quad(sw - 8), quad(sw)];
+			let s = `<path class="frp__src" d="${path([a[0], b[0], b[1], a[1]], true)}${path([a[1], b[1], b[2], a[2]], true)}${path(b, true)}"/>`;
+			// from the plate to the front: a piece of every ray, then the plane that covers it
+			const order = [...xs].reverse();
+			let from = 0;
+			for (const [i, x] of order.entries()) {
+				for (const [y, z] of RAYS) s += `<path class="frp__ray" d="${path([[from, y, z], [x, y, z]])}"/>`;
+				if (x > 3) s += `<path class="frp__plane${i === order.length - 1 ? ' frp__front' : ''}" d="${path(quad(x), true)}"/>`;
+				from = x;
+			}
+			if (R > 8) for (const [y, z] of RAYS) s += ray([R, y, z], [R + 26, y, z]);
+			if (xs.length > 1) s += square([R, RAYS[1][0], RAYS[1][1]], [1, 0, 0], [0, 1, 0]);
+			body.innerHTML = s;
+			if (R < 8) {
+				leads([[40, 30]], [pt([sw - 4, HY, -20])]);
+				return;
+			}
+			const second = xs[Math.min(1, xs.length - 1)];
+			leads([[40, 30], [296, 30], [296, 94], [296, 172]], [pt([sw - 4, HY, -20]), pt([R, HY, -HZ + 24]), pt([second, HY * 0.55, -HZ]), pt([R + 14, RAYS[2][0], RAYS[2][1]])]);
+		};
+
+		const draw = sphere ? drawSphere : drawPlane;
+		let t = 0;
+		draw(RUN);
+		loop(root, (dt) => {
+			t = (t + dt) % (RUN + HOLD);
+			draw(Math.min(t, RUN));
+			return true;
+		});
+	}
+</script>

@@ -1,0 +1,101 @@
+---
+/**
+ * «Разность фаз» (grade 11), an animation: two points of one running wave (wave.ts; λ = 2 м, T = 2 с, 47 px per м).
+ *   kind="in":   Δx = λ, Δφ = 2π: the points swing in phase, their velocities are equal at every moment;
+ *   kind="anti": Δx = λ/2, Δφ = π: in antiphase, the velocities are opposite.
+ * On the right a circle for each point, as in PhaseLab of «Механические колебания»: a radius turns through the phase φ of
+ * the point, counted from the upright direction counterclockwise, so the end of the radius is always as high as the point
+ * (one center line, the radius of the circle is the amplitude). Velocity arrows: 24 px = ωA. Slowed 2 times.
+ */
+import MvStyles from './MvStyles.astro';
+interface Props {
+	kind: 'in' | 'anti';
+}
+const { kind } = Astro.props;
+const anti = kind === 'anti';
+---
+
+<MvStyles />
+<figure class="g7 g7--pic mk11 mv not-content" data-mv-phase={kind}>
+	<svg class="g7__svg" viewBox="0 0 420 158" role="img" aria-label={anti ? 'Две точки волны на расстоянии половины длины волны: когда одна движется вверх, другая движется вниз' : 'Две точки волны на расстоянии одной длины волны: в любой момент они движутся одинаково'}>
+		<path class="mk-dash" style="stroke: var(--sl-color-gray-4)" d="M6 76H288"></path>
+		<path class="mk-arrow mv-w" d="M34 16H70"></path><path class="mv-hw" d="M80 16L70 11V21Z"></path>
+		<text class="mv-tw" x="26" y="21" text-anchor="end" data-vec-v></text>
+		<g data-static></g>
+		<path class="mv-cord" data-cord></path>
+		<g data-moving></g>
+		<path class="mv-br mv-l" data-br></path>
+		<text class="mv-tl mv-b" y="150" text-anchor="middle" data-br-t></text>
+		<text class="mv-td mv-b" x="352" y="150" text-anchor="middle">Δ<tspan class="t-i">φ</tspan> = {anti ? '' : '2'}π</text>
+	</svg>
+	<figcaption class="g7__caption">
+		{anti ? 'Между точками 1 и 2 половина длины волны: их скорости (красные стрелки) в любой момент противоположны.' : 'Между точками 1 и 2 одна длина волны: их скорости (красные стрелки) в любой момент одинаковы. Радиусы на окружностях поворачиваются на угол, равный фазе колебаний точки.'} Движение замедлено в 2&nbsp;раза.
+	</figcaption>
+</figure>
+
+<script>
+	import { bracketPath, el, f1, finder, graph, lab, loop, setArrow, vecAuto } from './mv';
+	import { TAU, displacement, particleVelocity, phaseAt, type Wave } from './wave';
+
+	const W: Wave = { A: 1, T: 2, v: 1 };
+	const K = 47;
+	const X0 = 6;
+	const XW = 6; // м
+	const MID = 76;
+	const R = 26; // px of A
+	const VMAX = 24; // px of ωA
+	const SLOW = 2;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-mv-phase]')) {
+		const q = finder(root);
+		const anti = root.dataset.mvPhase === 'anti';
+		const xs = anti ? [2, 3] : [1.5, 3.5]; // м
+		const cx = [322, 386]; // the circles
+		const X = (x: number) => X0 + K * x;
+		const st = q('[data-static]');
+		const mv = q('[data-moving]');
+		const pts = xs.map((x, i) => {
+			st.append(
+				el('path', { class: 'mk-grid', d: `M${f1(X(x))} ${MID - R}V${MID + R}` }),
+				el('circle', { class: 'mk-circ', cx: cx[i], cy: MID, r: R }),
+				el('path', { class: 'mk-grid', d: `M${cx[i]} ${MID - R}V${MID + R}M${cx[i] - R} ${MID}H${cx[i] + R}` }),
+				el('text', { class: 'mv-tm mv-b', x: f1(X(x)), y: 36, 'text-anchor': 'middle' }, String(i + 1)),
+				el('text', { class: 'mv-tm mv-b', x: cx[i], y: 36, 'text-anchor': 'middle' }, String(i + 1)),
+			);
+			const shaft = el('path', { class: 'mk-arrow mv-m' });
+			const hd = el('path', { class: 'mv-hm' });
+			const radius = el('path', { class: 'mk-thin mv-m', 'stroke-width': 2 });
+			const dot = el('circle', { class: 'mv-hm mv-dot', cx: f1(X(x)), r: 6 });
+			const end = el('circle', { class: 'mv-hm mv-dot', r: 5 });
+			mv.append(shaft, hd, radius, dot, end);
+			return { x, shaft, hd, radius, dot, end, cx: cx[i] };
+		});
+		q('[data-br]').setAttribute('d', bracketPath(X(xs[0]), X(xs[1]), 124, 5));
+		q('[data-br-t]').setAttribute('x', f1(X((xs[0] + xs[1]) / 2)));
+		q('[data-br-t]').innerHTML = `Δ${lab([['x']])} = ${lab([['λ']])}${anti ? '/2' : ''}`;
+		q('[data-vec-v]').innerHTML = lab([['υ', '', true]]);
+		vecAuto(root);
+		let t = 0.3;
+		const draw = () => {
+			q('[data-cord]').setAttribute('d', graph((x) => displacement(W, x, t), 0, XW, 150, X, (y) => MID - R * y));
+			for (const p of pts) {
+				const y = MID - R * displacement(W, p.x, t);
+				p.dot.setAttribute('cy', f1(y));
+				const v = particleVelocity(W, p.x, t) / ((TAU / W.T) * W.A);
+				setArrow(p.shaft, p.hd, X(p.x) + 13, y, X(p.x) + 13, y - VMAX * v, 8, 4.5, 4);
+				// the phase from the upright direction, counterclockwise: the end is as high as the point
+				const ph = phaseAt(W, p.x, t);
+				const [ex, ey] = [p.cx - R * Math.sin(ph), MID - R * Math.cos(ph)];
+				p.radius.setAttribute('d', `M${p.cx} ${MID}L${f1(ex)} ${f1(ey)}`);
+				p.end.setAttribute('cx', f1(ex));
+				p.end.setAttribute('cy', f1(ey));
+			}
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt / SLOW) % W.T;
+			draw();
+			return true;
+		});
+	}
+</script>
