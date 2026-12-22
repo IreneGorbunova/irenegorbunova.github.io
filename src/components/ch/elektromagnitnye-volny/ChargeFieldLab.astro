@@ -19,6 +19,9 @@
  *     bends of one line, moments when the charge passed the middle with the same peak velocity.
  * «Показать фронт»: a gold dashed circle r = c(t − t₀) from the start of the last push, or (case 4) from a moment when the
  * charge was at the top; it leaves at 1 м and starts again.
+ * «Магнитное поле»: B⃗ of the same retarded field (magneticField in emw.ts) is perpendicular to the plane of the lines: ⊙ to us,
+ * ⊗ from us, at the points of a net fixed in space, 0,15 м apart, mirrored about the line of motion. The size of a sign grows as
+ * √|B| up to its largest value (|B| ≥ B_FULL), signs below a sixth of it are left out.
  */
 import EmwStyles from './EmwStyles.astro';
 ---
@@ -30,6 +33,8 @@ import EmwStyles from './EmwStyles.astro';
 			<svg x="0" y="0" width="390" height="300" viewBox="0 0 390 300" overflow="hidden">
 				<g data-field>
 					<path class="emw-e" data-lines></path>
+					<path class="cfl-ring" data-rings></path>
+					<path class="cfl-mark" data-marks></path>
 					<path class="emw-eh" data-heads></path>
 				</g>
 				<circle class="cfl-front" cx="195" cy="150" r="0" data-front></circle>
@@ -57,6 +62,7 @@ import EmwStyles from './EmwStyles.astro';
 				<button type="button" class="g7__btn" data-play></button>
 				<button type="button" class="g7__btn g7__btn--go" data-push disabled>Толкнуть</button>
 				<label class="evs-check"><input type="checkbox" data-showfront disabled />Показать фронт</label>
+				<label class="evs-check"><input type="checkbox" data-showb /><span>Магнитное поле <span class="mpv emw-c-b"><i>B</i></span>: <span class="cfl-key">⊙</span> к нам, <span class="cfl-key">⊗</span> от нас</span></label>
 			</div>
 			<label class="g7__slider"><span>Частота <i>ν</i></span><output data-o></output><input type="range" min="400" max="750" step="50" value="500" data-nu disabled /></label>
 		</div>
@@ -68,7 +74,7 @@ import EmwStyles from './EmwStyles.astro';
 				<li><span>Время после толчка</span><b data-r="t"></b></li>
 				<li><span>Длина волны <i>λ</i> = <i>c</i>/<i>ν</i></span><b data-r="lam"></b></li>
 	</ul>
-	<figcaption class="g7__caption">Скорость заряда сильно преувеличена, до 0,6 скорости света, а время замедлено почти в миллиард раз. Электроны в антенне сдвигаются примерно на размер атома и меньше, и изломы линий там незаметны.</figcaption>
+	<figcaption class="g7__caption">Скорость заряда сильно преувеличена, до 0,6 скорости света, а время замедлено почти в миллиард раз. Электроны в антенне сдвигаются примерно на размер атома и меньше, и изломы линий там незаметны. Чем больше знак ⊙ или ⊗, тем сильнее магнитное поле в этой точке.</figcaption>
 </figure>
 
 <style is:global>
@@ -78,6 +84,10 @@ import EmwStyles from './EmwStyles.astro';
 		.cfl .cfl-grid { grid-template-columns: minmax(0, 1fr); }
 	}
 	.cfl .emw-e { stroke-width: 1.5; }
+	.cfl.is-b .emw-e, .cfl.is-b .emw-eh { opacity: 0.6; }
+	.cfl .cfl-ring { fill: var(--g7-paper); stroke: var(--evs-b); stroke-width: 1.5; }
+	.cfl .cfl-mark { fill: none; stroke: var(--evs-b); stroke-width: 2; stroke-linecap: round; }
+	.cfl .cfl-key { color: var(--evs-b); font-weight: 700; }
 	.cfl .cfl-front { fill: none; stroke: var(--evs-c); stroke-width: 2; stroke-dasharray: 7 5; }
 	.cfl .cfl-guide { fill: none; stroke: var(--evs-l); stroke-width: 1.2; stroke-dasharray: 3 3; }
 	.cfl .cfl-vs { fill: none; stroke: var(--evs-c); stroke-width: 3; stroke-linecap: round; }
@@ -91,7 +101,7 @@ import EmwStyles from './EmwStyles.astro';
 
 <script>
 	import { el, loop, segment, fmt, newCharge, headAt, playButton, bracket, f1 } from './emwdraw';
-	import { C, linePoint, oscillating, shifted, uniform, waveLength, type Motion, type Shift } from './emw';
+	import { C, linePoint, magneticField, oscillating, shifted, uniform, waveLength, type Motion, type Shift } from './emw';
 
 	const PX = 150; // px per м
 	const CX = 195;
@@ -105,6 +115,9 @@ import EmwStyles from './EmwStyles.astro';
 	const A = 0.03; // amplitude, м
 	const BETA = 0.3;
 	const YB = 1.12; // the uniform charge runs from −YB to YB
+	const NET = 0.15; // step of the net of the signs of B, м
+	const R_SIGN = 7.5; // px, the largest sign
+	const B_FULL = 9; // the field that gets the largest sign, units of magneticField()
 	type Case = 'rest' | 'uni' | 'jerk' | 'osc';
 
 	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-charge]')) {
@@ -119,6 +132,7 @@ import EmwStyles from './EmwStyles.astro';
 		const front = q('[data-front]');
 		const push = q<HTMLButtonElement>('[data-push]');
 		const cb = q<HTMLInputElement>('[data-showfront]');
+		const showB = q<HTMLInputElement>('[data-showb]');
 		const nuIn = q<HTMLInputElement>('[data-nu]');
 		const out = (k: string) => q<HTMLElement>(`[data-r="${k}"]`);
 
@@ -162,6 +176,26 @@ import EmwStyles from './EmwStyles.astro';
 			}
 			lines.setAttribute('d', d);
 			heads.setAttribute('d', h);
+			// the magnetic field: signs on the net, the left half mirrors the right one with the opposite sign
+			let rings = '';
+			let marks = '';
+			if (showB.checked && mode !== 'rest')
+				for (let i = 0; i < 8; i++)
+					for (let j = -7; j < 7; j++) {
+						const [x, yy] = [(i + 0.8) * NET, (j + 0.5) * NET];
+						const b = magneticField(m, s, x, yy);
+						const r = R_SIGN * Math.min(1, Math.sqrt(Math.abs(b) / B_FULL));
+						if (r < R_SIGN / 6) continue;
+						for (const side of [1, -1]) {
+							const [px, py] = [CX + side * x * PX, CY - yy * PX];
+							rings += `M${f1(px - r)} ${f1(py)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
+							const c = r * 0.55;
+							marks += b * side > 0 ? `M${f1(px)} ${f1(py)}h0.01` : `M${f1(px - c)} ${f1(py - c)}l${f1(2 * c)} ${f1(2 * c)}m0 ${f1(-2 * c)}l${f1(-2 * c)} ${f1(2 * c)}`;
+						}
+					}
+			root.classList.toggle('is-b', showB.checked);
+			q('[data-rings]').setAttribute('d', rings);
+			q('[data-marks]').setAttribute('d', marks);
 			const edge = mode === 'uni' ? Math.max(0, Math.min(1, (YB - Math.abs(y)) / 0.08)) : 1;
 			field.setAttribute('opacity', edge.toFixed(2));
 			charge(CX, CY - y * PX, edge);
@@ -267,7 +301,7 @@ import EmwStyles from './EmwStyles.astro';
 			front0 = -10;
 			draw();
 		});
-		cb.addEventListener('change', draw);
+		for (const c of [cb, showB]) c.addEventListener('change', draw);
 		draw();
 	}
 </script>

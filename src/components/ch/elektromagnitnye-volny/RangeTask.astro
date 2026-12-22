@@ -1,0 +1,134 @@
+---
+/**
+ * «К какому диапазону относится волна?» (interactive task): a device with its frequency is named (DEVICES of emscale.ts), the pupil
+ * computes λ = c/ν and picks the range. A wrong pick gets a hint that depends on the mistake; the right one shows the calculation,
+ * and the wave takes its place on the scale. The ranges carry their limits, so nothing has to be remembered.
+ */
+import EmwStyles from './EmwStyles.astro';
+import EmScaleAxis from './EmScaleAxis.astro';
+import { DEVICES, RANGES } from './emscale';
+import { ICONS } from './emicons';
+---
+
+<EmwStyles />
+<figure class="g7 evs emw fs2 fs2--wide rgt not-content" style="--fs2-pic: 1.5fr" data-emw-range>
+	<div class="g7__grid">
+		<div class="emw-pics">
+			<div class="rgt-q">
+				<div class="rgt-icons">{DEVICES.map((d, k) => <svg class:list={['emic', { 'is-on': !k }]} viewBox="0 0 32 32" aria-hidden="true" data-icon={d.id} set:html={ICONS[d.id]} />)}</div>
+				<div class="rgt-texts">
+					{DEVICES.map((d, k) => (
+						<p class:list={{ 'is-on': !k }} data-ask={d.id}>
+							<b>Случай {k + 1} из {DEVICES.length}.</b> {d.text}
+						</p>
+					))}
+				</div>
+			</div>
+			<div><EmScaleAxis label="Шкала электромагнитных волн с границами диапазонов" /></div>
+		</div>
+		<div class="g7__side">
+			<div class="rgt-opts" role="group" aria-label="Диапазон">
+				{RANGES.map((r) => (
+					<button type="button" class="g7__btn" style={`--c:var(--emr-${r.id})`} data-opt={r.id} aria-pressed="false">
+						{r.btn}
+						<span>{r.limits}</span>
+					</button>
+				))}
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+				<button type="button" class="g7__btn" data-next>Следующий случай</button>
+			</div>
+		</div>
+		<p class="g7__msg" data-msg aria-live="polite"></p>
+	</div>
+</figure>
+
+<style is:global>
+	.rgt .g7__grid { grid-template-columns: minmax(0, 1fr); }
+	.rgt .rgt-q { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.9rem; align-items: center; }
+	.rgt .rgt-icons, .rgt .rgt-texts { display: grid; }
+	.rgt .rgt-icons > *, .rgt .rgt-texts > * { grid-area: 1 / 1; }
+	.rgt .rgt-q :not(.is-on):is(svg, p) { visibility: hidden; }
+	.rgt .rgt-icons { padding: 0.5rem; border-radius: 0.8rem; background: var(--sl-color-gray-6); color: var(--sl-color-white); }
+	.rgt .rgt-icons .emic { width: 3.5rem; height: 3.5rem; stroke-width: 1.4; }
+	.rgt .rgt-texts p { margin: 0; align-self: center; line-height: 1.45; color: var(--sl-color-gray-1); }
+	.rgt .rgt-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.2rem, 1fr)); gap: 0.35rem; }
+	.rgt .rgt-opts .g7__btn { padding: 0.35rem 0.4rem; border-color: color-mix(in oklab, var(--c) 70%, var(--sl-color-gray-5)); }
+	.rgt .rgt-opts span { display: block; font-size: var(--sl-text-xs); font-weight: 400; color: var(--sl-color-gray-2); }
+	.rgt .rgt-opts .is-right { background: color-mix(in oklab, var(--g7-green) 35%, transparent); border-color: var(--g7-green); }
+	.rgt .rgt-opts .is-wrong { background: color-mix(in oklab, var(--g7-red) 30%, transparent); border-color: var(--g7-red); }
+	.rgt .g7__msg { min-height: 6.2em; line-height: 1.5; }
+	.rgt .g7__msg.is-wrong { background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6)); }
+	.rgt .g7__msg .nw { white-space: nowrap; }
+	.rgt .emr-hit { pointer-events: none; }
+	/* «Полный экран»: the answer stands under the scale */
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.emw.rgt > .g7__grid > .emw-pics { grid-column: 1; grid-row: 1; }
+		.igf-view__holder > .g7.emw.rgt > .g7__grid > .g7__msg { grid-column: 1; grid-row: 2; }
+		.igf-view__holder > .g7.emw.rgt > .g7__grid > .g7__side { grid-column: 2; grid-row: 1 / span 2; }
+	}
+	@container (max-width: 34rem) {
+		.rgt .rgt-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.rgt .g7__msg { min-height: 9em; }
+	}
+</style>
+
+<script>
+	import { C } from './emw';
+	import { axisOf, DEVICES, lamText, nuText, RANGES, rangeOf } from './emscale';
+
+	const CLEAR = 'Найдите длину волны и выберите диапазон.';
+	for (const root of document.querySelectorAll<HTMLElement>('[data-emw-range]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const all = (s: string) => [...root.querySelectorAll<HTMLElement>(s)];
+		const msg = q<HTMLElement>('[data-msg]');
+		let k = 0;
+		let solved = false;
+		const lam = () => C / DEVICES[k].nu;
+		const say = (cls: string, html: string) => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const paint = () => {
+			for (const o of all('[data-icon],[data-ask]')) o.classList.toggle('is-on', (o.dataset.icon ?? o.dataset.ask) === DEVICES[k].id);
+			for (const o of all('[data-axis]')) {
+				const g = axisOf(+o.dataset.axis!);
+				const [m, s] = [o.querySelector('[data-mark]')!, o.querySelector('[data-smark]')!];
+				m.setAttribute('transform', `translate(${g.x(lam()).toFixed(1)} 0)`);
+				m.setAttribute('visibility', solved ? 'visible' : 'hidden');
+				s.setAttribute('transform', `translate(${g.strip(lam() * 1e9).toFixed(1)} 0)`);
+				s.setAttribute('visibility', solved && rangeOf(lam()).id === 'vis' ? 'visible' : 'hidden');
+			}
+			for (const b of all('[data-opt]')) b.classList.toggle('is-right', solved && b.dataset.opt === rangeOf(lam()).id);
+			q<HTMLButtonElement>('[data-show]').disabled = solved;
+		};
+		const solve = (cls: string, lead: string) => {
+			const r = rangeOf(lam());
+			solved = true;
+			for (const b of all('[data-opt]')) b.classList.remove('is-wrong');
+			say(cls, `${lead}: ${r.name.toLowerCase()}, ${r.limits}. <span class="nw"><i>λ</i> = <i>c</i>/<i>ν</i> =</span> <span class="nw">3·10⁸ м/с : ${nuText(DEVICES[k].nu).replace(/,?0+·/, '·').replace(/^1·/, '')}</span> <span class="nw">≈ ${lamText(lam())}</span>.`);
+			paint();
+		};
+		for (const b of all('[data-opt]'))
+			b.addEventListener('click', () => {
+				if (solved) return;
+				const r = rangeOf(lam());
+				if (b.dataset.opt === r.id) return solve('is-right', 'Верно');
+				for (const o of all('[data-opt]')) o.classList.toggle('is-wrong', o === b);
+				const pick = RANGES.find((x) => x.id === b.dataset.opt)!;
+				if (r.id === 'micro' && pick.id === 'radio') say('is-wrong', 'Это действительно радиоволна, но короче 1 м. Выберите диапазон точнее.');
+				else say('is-wrong', `Подумайте ещё: волна ${lam() < pick.lo ? 'короче' : 'длиннее'}. Разделите скорость света 3·10⁸ м/с на частоту <span class="nw">${nuText(DEVICES[k].nu)}</span> и сравните длину волны с границами на кнопках.`);
+			});
+		q('[data-show]').addEventListener('click', () => solve('', 'Ответ'));
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % DEVICES.length;
+			solved = false;
+			for (const b of all('[data-opt]')) b.classList.remove('is-wrong');
+			say('', CLEAR);
+			paint();
+		});
+		say('', CLEAR);
+		paint();
+	}
+</script>

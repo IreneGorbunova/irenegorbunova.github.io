@@ -78,6 +78,30 @@ export const linePoint = (m: Motion, s: number, R: number, theta0: number) => {
 	return { x: R * n.sin, y: m.y(s - R) + R * n.cos };
 };
 
+/**
+ * B_z (toward the viewer > 0) of a positive charge moving along the axis y, at the point (x, y) of the plane of the picture, in units
+ * of q/(4πε₀c·м²): the Liénard–Wiechert field, B = n × E/c with all quantities at the retarded moment s′ = s − R,
+ *   E = (n − β)(1 − β²)/(κ³R²) + n × ((n − β) × β̇)/(κ³R), κ = 1 − n·β, β̇ = dβ/ds.
+ * For β and β̇ along y both parts of n × E lie along z: B_z = −n_x[β(1 − β²)/(κ³R²) + β̇/(κ³R)].
+ * The field of the plane is odd in x: opposite signs on the two sides of the line of motion.
+ */
+export const magneticField = (m: Motion, s: number, x: number, y: number) => {
+	// R by Newton's method: g(R) = R − |r − r_q(s − R)| grows, because |β| < 1
+	let R = Math.hypot(x, y - m.y(s));
+	for (let i = 0; i < 12; i++) {
+		const dy = y - m.y(s - R);
+		const L = Math.hypot(x, dy);
+		const step = (R - L) / (1 - (dy / L) * m.beta(s - R));
+		R = Math.max(1e-6, R - step);
+		if (Math.abs(step) < 1e-7) break;
+	}
+	const t = s - R;
+	const b = m.beta(t);
+	const db = (m.beta(t + 1e-5) - m.beta(t - 1e-5)) / 2e-5;
+	const k3 = (1 - ((y - m.y(t)) / R) * b) ** 3;
+	return (-(x / R) * ((b * (1 - b * b)) / R + db)) / (k3 * R);
+};
+
 // ---------------------------------------------------------------- the pair «changing field → closed lines»
 
 export type Trend = 1 | 0 | -1;

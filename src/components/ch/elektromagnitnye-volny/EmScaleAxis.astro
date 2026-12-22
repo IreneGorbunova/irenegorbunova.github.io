@@ -1,0 +1,144 @@
+---
+/**
+ * The drawn scale of electromagnetic waves: seven ranges on a logarithmic axis of λ from 10 км to 10⁻¹³ м, the frequency
+ * above (`nu`), the visible light widened to a linear strip below. Every scale is drawn twice, for a wide and for a narrow place
+ * (600 and 360 px of the viewBox); the figure's style shows the one that fits. Its geometry is axisOf() and ROWS of emscale.ts;
+ * the client moves `[data-mark]` and `[data-smark]`. `dots` marks the things of the model.
+ */
+import { axisOf, RANGES, ROWS, sup, THINGS } from './emscale';
+import { C } from './emw';
+import { spectrumStops } from '../interferenciya-sveta/light';
+interface Props {
+	nu?: boolean;
+	dots?: boolean;
+	label: string;
+}
+const { nu = false, dots = false, label } = Astro.props;
+const NAMES: Record<string, [string[], string[]]> = {
+	radio: [['радиоволны'], ['радио-', 'волны']],
+	micro: [['микроволны'], ['микро-', 'волны']],
+	ir: [['инфракрасное'], ['инфра-', 'красное']],
+	uv: [['ультра-', 'фиолет'], ['УФ']],
+	x: [['рентгеновское'], ['рентген']],
+	g: [['гамма'], ['гамма']],
+};
+const LAMS: [number, string][] = [
+	[1e3, '1 км'],
+	[1, '1 м'],
+	[1e-3, '1 мм'],
+	[1e-6, '1 мкм'],
+	[1e-9, '1 нм'],
+	[1e-12, '1 пм'],
+];
+const f = (v: number) => v.toFixed(1);
+const { band, bandH, axis, strip, stripH, all } = ROWS;
+const top = nu ? 0 : 20;
+const uid = Math.random().toString(36).slice(2, 8);
+const stops = spectrumStops(380, 760, 32);
+---
+
+{
+	[600, 360].map((W, i) => {
+		const g = axisOf(W);
+		const [v1, v2] = [g.x(760e-9), g.x(380e-9)];
+		const mid = band + bandH / 2;
+		return (
+			<svg class:list={['g7__svg', 'emr', i ? 'emr--s' : 'emr--w']} viewBox={`0 ${top} ${W} ${all - top}`} role="img" aria-label={label} data-axis={W}>
+				<linearGradient id={`emr-${uid}-${W}`}>
+					{stops.map((s) => <stop offset={((760 - s.nm) / 380).toFixed(4)} stop-color={s.color} />).reverse()}
+				</linearGradient>
+				{nu && (
+					<g>
+						<text class="t-small" x="2" y="12">
+							<tspan class="t-i">ν</tspan>, Гц
+						</text>
+						{Array.from({ length: 17 }, (_, k) => 5 + k).map((n) => {
+							const x = g.x(C / 10 ** n);
+							return x < W - 12 && (
+								<g>
+									<path class="evs-tick" d={`M${f(x)} ${n % 3 ? band - 4 : band - 7}V${band}`} />
+									{n % 3 === 0 && n < 21 && (
+										<text class="t-small" x={f(x)} y="14" text-anchor="middle">
+											10{sup(n)}
+										</text>
+									)}
+								</g>
+							);
+						})}
+					</g>
+				)}
+				<path class="emr-zoom" d={`M${f(v1)} ${band + bandH}L14 ${strip}H${W - 14}L${f(v2)} ${band + bandH}Z`} />
+				{RANGES.map((r) => {
+					const [a, b] = [g.x(r.hi), g.x(r.lo)];
+					const t = NAMES[r.id]?.[i];
+					return (
+						<g data-band={r.id} style={`--c:var(--emr-${r.id})`}>
+							<rect class="emr-band" x={f(a)} y={band} width={f(b - a)} height={bandH} fill={r.id === 'vis' ? `url(#emr-${uid}-${W})` : undefined} />
+							{t?.map((s, k) => (
+								<text class="emr-name" x={f((a + b) / 2)} y={f(mid + 3.5 + (k - (t.length - 1) / 2) * 12)} text-anchor="middle">
+									{s}
+								</text>
+							))}
+						</g>
+					);
+				})}
+				<path class="evs-axis" d={`M14 ${axis}H${W - 14}`} />
+				{Array.from({ length: 18 }, (_, k) => 10 ** (4 - k)).map((l) => (
+					<path class="evs-tick" d={`M${f(g.x(l))} ${axis}v${LAMS.some(([q]) => Math.abs(q / l - 1) < 1e-6) ? 6 : 3}`} />
+				))}
+				{LAMS.map(([l, t]) => (
+					<text class="t-small t-halo" x={f(g.x(l))} y={axis + 18} text-anchor="middle">
+						{t}
+					</text>
+				))}
+				<text class="t-small" x="2" y={axis + 18}>
+					<tspan class="t-i">λ</tspan>
+				</text>
+				{dots && THINGS.map((t) => <circle class="emr-dot" cx={f(g.x(t.lam))} cy={axis} r="3" data-dot={t.id} />)}
+				<rect class="emr-strip" x="14" y={strip} width={W - 28} height={stripH} fill={`url(#emr-${uid}-${W})`} />
+				{[700, 600, 500, 400].map((nm) => (
+					<g>
+						<path class="evs-tick" d={`M${f(g.strip(nm))} ${strip + stripH}v4`} />
+						<text class="t-small" x={f(g.strip(nm))} y={strip + stripH + 16} text-anchor="middle">
+							{nm} нм
+						</text>
+					</g>
+				))}
+				<rect class="emr-mark" x="-5" y={band - 5} width="10" height={bandH + 16} rx="5" data-mark visibility="hidden" />
+				<rect class="emr-mark" x="-5" y={strip - 4} width="10" height={stripH + 8} rx="5" data-smark visibility="hidden" />
+				<slot />
+				<rect class="emr-hit" x="0" y={band - 6} width={W} height={bandH + 18} data-hit="band" />
+				<rect class="emr-hit" x="0" y={strip - 6} width={W} height={stripH + 14} data-hit="strip" />
+			</svg>
+		);
+	})
+}
+
+<style is:global>
+	.emw {
+		--emr-radio: #4a9be8;
+		--emr-micro: #2fb8ae;
+		--emr-ir: #e0564a;
+		--emr-vis: #f2f4fa;
+		--emr-uv: #a877ff;
+		--emr-x: #b9c4dc;
+		--emr-g: #4fc47f;
+	}
+	.emr--s { display: none; }
+	@container (max-width: 34rem) {
+		.emr--w { display: none; }
+		.emr--s { display: block; }
+	}
+	.emr .emr-band { fill: color-mix(in oklab, var(--c) 42%, var(--g7-paper)); stroke: var(--g7-paper); stroke-width: 1; }
+	.emr [data-band='vis'] .emr-band { fill: revert-layer; stroke: none; }
+	.emr .is-on .emr-band { fill: color-mix(in oklab, var(--c) 72%, var(--g7-paper)); }
+	.emr [data-band='vis'].is-on .emr-band { fill: revert-layer; }
+	.g7__svg.emr .emr-name { font-size: 11.5px; font-weight: 600; fill: var(--sl-color-white); }
+	.g7__svg.emr .t-small { font-size: 11.5px; fill: var(--sl-color-gray-2); }
+	.g7__svg.emr .t-i { font-size: 15px; }
+	.g7__svg.emr--s .emr-name, .g7__svg.emr--s .t-small { font-size: 12.5px; }
+	.emr .emr-zoom { fill: color-mix(in oklab, var(--sl-color-gray-4) 28%, transparent); }
+	.emr .emr-dot { fill: var(--sl-color-white); stroke: var(--g7-paper); stroke-width: 1; }
+	.emr .emr-mark { fill: color-mix(in oklab, var(--sl-color-white) 12%, transparent); stroke: var(--sl-color-white); stroke-width: 2.4; pointer-events: none; }
+	.emr .emr-hit { fill: transparent; }
+</style>
