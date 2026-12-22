@@ -1,0 +1,82 @@
+---
+/**
+ * Newton's telescope in section, light from the left. Units of the drawing: a parabolic mirror of the focal length 10 and the
+ * diameter 3 (a shallow arc x = −y²/40), a flat mirror at 45° (from the upper left to the lower right) on the axis 8 units before it, so the focus moves to 2 units above the
+ * axis, outside the tube; the eyepiece F₂ = 1,3 stands 1,3 above the focus. Rays computed (op.ts, paraboloid, diagonal): height y at
+ * the big mirror → the flat mirror → the focus → a parallel beam. Four rays: the light along the axis falls on the back of the
+ * flat mirror and is lost. The same scale on both axes; the eye and the thickness of the mirrors are not to scale.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 mk11 g7--pic op not-content" style="--op-h: 270px; --op-hm: 224px" data-op-newton>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Телескоп Ньютона в разрезе. Лучи входят в открытую трубу, отражаются от вогнутого зеркала на её дне, сходятся, отражаются от маленького плоского зеркала вбок, через отверстие в трубе идут к окуляру и выходят из него параллельным пучком в глаз"></svg>
+	</div>
+	<figcaption class="g7__caption">Телескоп Ньютона. Свет собирает вогнутое зеркало, а маленькое плоское выводит лучи вбок, к окуляру.</figcaption>
+</figure>
+
+<style is:global>
+	.op .g7__svg .ntn-mirror {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.4;
+		stroke-linejoin: round;
+	}
+	.op .g7__svg .ntn-wall {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { diagonal, paraboloid } from './op';
+	import { eye, f1, path, plot, ray, stage, txt, type P } from './ui';
+
+	const [F, A, F2, R, TUBE] = [10, 8, 1.3, 1.5, 1.72];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-newton]')) {
+		const svg = root.querySelector<SVGSVGElement>('.op-draw')!;
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			const right = small ? 0.6 : 1.3;
+			const S = Math.min(W / (12.4 + right), (H - (small ? 58 : 76)) / 6.1); // px per unit: the whole height must fit
+			const w = S * (12.4 + right);
+			const p = plot(-12.4, right, (W - w) / 2, (W + w) / 2, H - 28 - TUBE * S);
+			const up = F - A; // the focus above the axis
+			const hole = 0.75;
+			let s = `<rect class="op-tube" style="stroke:none" x="${f1(p.X(-11.6))}" y="${f1(p.Y(TUBE))}" width="${f1(11.9 * p.sx)}" height="${f1(2 * TUBE * p.sy)}"/>`;
+			s += path(p, [[-11.6, TUBE], [-A - hole, TUBE]], 'ntn-wall') + path(p, [[-A + hole, TUBE], [0.35, TUBE], [0.35, -TUBE], [-11.6, -TUBE]], 'ntn-wall');
+			// the eyepiece in its short tube
+			const ye = up + F2;
+			s += path(p, [[-A - 0.62, TUBE], [-A - 0.62, ye + 0.25]], 'ntn-wall') + path(p, [[-A + 0.62, TUBE], [-A + 0.62, ye + 0.25]], 'ntn-wall');
+			// mirrors
+			const arc: P[] = Array.from({ length: 25 }, (_, i) => paraboloid(F, -1.6 + (3.2 * i) / 24));
+			s += path(p, [...arc, [0.2, 1.6], [0.2, -1.6]], 'ntn-mirror', ' style="stroke-linejoin:round"');
+			const m = 0.44;
+			s += path(p, [[-A - m, m], [-A + m, -m], [-A + m - 0.1, -m - 0.1], [-A - m - 0.1, m - 0.1]] as P[], 'ntn-mirror');
+			for (const y of [1.35, 0.8, -0.8, -1.35]) {
+				const q = paraboloid(F, y);
+				const d = diagonal(F, A, q);
+				// the flat mirror turns the slope of a ray (dx; dy) into (−dy; −dx): the ray goes through (−A, up)
+				const k = (-A - d[0]) / (up - d[1]);
+				const e: P = [-A + k * F2, ye];
+				const top: P = [e[0], ye + (small ? 1.15 : 1.0)];
+				s += ray(p, [[-12.4, y], q, d, e, top], [0.18, 0.45, 0, 0]);
+			}
+			s += path(p, [[-A - 0.56, ye], [-A + 0.56, ye]], 'op-lens op-2', ' style="stroke-width:5"');
+			const er = small ? 14 : 20;
+			s += `<g transform="rotate(-90 ${f1(p.X(-A))} ${f1(p.Y(ye + (small ? 1.25 : 1.1)))})">${eye(p.X(-A), p.Y(ye + (small ? 1.25 : 1.1)), er)}</g>`;
+			const xl = p.X(-A + 0.62) + 10;
+			s += txt(xl, p.Y(ye) + 5, 'окуляр', 'op-2', 'start');
+			const yb = p.Y(-TUBE) + 20;
+			s += path(p, [[-0.1, -1.3], [-0.6, -TUBE - 0.25]], 'op-thin') + txt(Math.min(W - 6, p.X(0.9)), yb, W < 330 ? 'вогнутое зеркало' : 'вогнутое зеркало — объектив', '', 'end');
+			s += small
+				? path(p, [[-A + 0.22, -0.42], [-A - 0.9, -TUBE - 0.25]], 'op-thin') + txt(p.X(-12.2), yb, 'плоское зеркало', '', 'start')
+				: path(p, [[-A + 0.22, -0.42], [-A - 0.2, -TUBE - 0.25]], 'op-thin') + txt(p.X(-A - 0.2), yb, 'плоское зеркало');
+			svg.innerHTML = s;
+		});
+	}
+</script>

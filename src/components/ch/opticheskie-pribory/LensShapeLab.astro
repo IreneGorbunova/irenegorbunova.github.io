@@ -1,0 +1,194 @@
+---
+/**
+ * The shape of a lens and its optical power: a parallel beam through a lens with two spherical surfaces. The path is Snell's law at
+ * both surfaces (op.ts, traceGlass); the numbers are D = (nл/nс − 1)(1/R₁ + 1/R₂), F = 1/D. 1 : 1 on both axes, lens half-height
+ * 4 см, at least 0,3 см thick on the axis and at the rim, rays at 0, ±1, ±2 см.
+ * Checks (python): glass in air 20/20 5 дптр, 20 см; 10/10 10, 10; 20/flat 2,5, 40; −20/−20 −5, −20; 25/−10 −3, −33;
+ * 20/−20 0; glass in water 20/20 1,28, 78; a bubble in water 20/20 −2,48, −40; −20/−20 2,48, 40.
+ */
+import OpStyles from './OpStyles.astro';
+const sides = [
+	{ k: '1', name: 'Левая поверхность', shape: 'convex' },
+	{ k: '2', name: 'Правая поверхность', shape: 'convex' },
+];
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op lsl fs2 fs2--wide not-content" style="--op-h: 196px; --op-hm: 190px; --op-ar: 1.35; --fs2-pic: 1.75fr" data-op-lsl>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Параллельный пучок лучей проходит через линзу выбранной формы и собирается или расходится"></svg>
+		<div class="g7__side">
+			<div class="g7__seg op-full lsl__med" role="group" aria-label="Из чего линза и что вокруг неё" data-pick="med">
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="air">стекло в воздухе</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="water">стекло в воде</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="bubble">воздух в воде</button>
+			</div>
+			{
+				sides.map((s) => (
+					<div class="lsl__side">
+						<span class="g7__label">{s.name}</span>
+						<div class="g7__seg" role="group" aria-label={s.name} data-pick={`s${s.k}`}>
+							<button type="button" class="g7__btn" aria-pressed="true" data-v="1">выпуклая</button>
+							<button type="button" class="g7__btn" aria-pressed="false" data-v="0">плоская</button>
+							<button type="button" class="g7__btn" aria-pressed="false" data-v="-1">вогнутая</button>
+						</div>
+						<label class="g7__slider">
+							<span>
+								Радиус <i>R</i><sub>{s.k}</sub>
+							</span>
+							<output data-o={`r${s.k}`} />
+							<input type="range" min="10" max="50" step="5" value="20" data-in={`r${s.k}`} aria-label={`${s.name}: радиус, сантиметры`} />
+						</label>
+					</div>
+				))
+			}
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off">
+		<li class="op-full lsl__f" data-o="calc"></li>
+		<li><span><i>F</i> = 1/<i>D</i></span><b data-o="f"></b></li>
+		<li><span>Линза</span><b data-o="word"></b></li>
+	</ul>
+	<figcaption class="g7__caption">Луч по линзе рассчитан по закону преломления на обеих поверхностях, масштаб одинаков по обеим осям. Показатели преломления: стекло 1,5, вода 1,33, воздух 1.</figcaption>
+</figure>
+
+<style is:global>
+	.lsl .lsl__med {
+		justify-self: center;
+	}
+	.lsl .lsl__side {
+		display: grid;
+		gap: 0.35rem;
+	}
+	.lsl .lsl__side .g7__seg {
+		justify-self: start;
+	}
+	.lsl .g7__slider.is-dead {
+		opacity: 0.4;
+	}
+	.lsl .mk-calc {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.lsl .mk-calc li b {
+		white-space: nowrap;
+	}
+	.lsl .lsl__f {
+		min-height: 3.2rem;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem;
+	}
+	.op .g7__svg .lsl-water {
+		fill: color-mix(in oklab, var(--ig-vx) 24%, var(--g7-paper));
+	}
+	.op .g7__svg .lsl-bubble {
+		fill: var(--g7-paper);
+	}
+	.op.lsl.is-water .g7__svg .t-halo {
+		stroke: color-mix(in oklab, var(--ig-vx) 24%, var(--g7-paper));
+	}
+	@container (max-width: 34rem) {
+		.lsl .mk-calc {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.lsl .lsl__f {
+			min-height: 5.8rem;
+		}
+	}
+	@container (max-width: 19rem) {
+		.lsl .lsl__f {
+			min-height: 7.7rem;
+		}
+		.lsl .mk-calc li:last-child {
+			min-height: 3.9rem;
+		}
+	}
+</style>
+
+<script>
+	import { N, glassOutline, lensPower, lensThickness, traceGlass, type Glass } from './op';
+	import { axis, choice, dot, ext, f1, head, it, k, num, numT, path, plot, ray, slider, stage, tex, txt } from './ui';
+
+	const MEDIA = { air: [N.glass, N.air], water: [N.glass, N.water], bubble: [N.air, N.water] } as const;
+	const HALF = 4;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-lsl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.op-draw');
+		let med: keyof typeof MEDIA = 'air';
+		const sign = [1, 1];
+		const inputs = ['r1', 'r2'].map((n) => slider(root, n, () => update()));
+		let size: [number, number] = [0, 0];
+		const radius = (i: 0 | 1) => (sign[i] ? sign[i] * Number(inputs[i].value) : Infinity);
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			// a tall drawing («Полный экран») shows less of the axis and a larger lens
+			const p = small ? plot(-11.5, 22.5, 0, W, H / 2) : H > W / 2 ? plot(-11, 31, 0, W, H / 2) : plot(-13, 45, 0, W, H / 2);
+			const [nl, ns] = MEDIA[med];
+			const [R1, R2] = [radius(0), radius(1)];
+			const g: Glass = { nl, ns, R1, R2, half: HALF, t: lensThickness(R1, R2, HALF) };
+			const D = lensPower(nl, ns, R1, R2);
+			const F = Math.abs(D) < 1e-9 ? Infinity : 100 / D;
+			let s = med === 'air' ? '' : `<rect class="lsl-water" width="${f1(W)}" height="${f1(H)}"/>`;
+			s += axis(p) + path(p, glassOutline(g), med === 'bubble' ? 'op-body lsl-bubble' : 'op-body');
+			const x1 = p.x1;
+			for (const y of [2, 1, 0, -1, -2]) {
+				const { a, b, slope } = traceGlass(g, y);
+				if (F < 0 && y) {
+					const back = Math.max(p.x0, F);
+					s += ext(p, b, [back, b[1] + slope * (back - b[0])]);
+				}
+				s += ray(p, [[p.x0, y], a, b, [x1, b[1] + slope * (x1 - b[0])]], [0.45, 0, F > 0 && F < x1 ? Math.min(0.5, (0.55 * F) / x1) : 0.4]);
+			}
+			// the focus, or an arrow at the edge toward it
+			if (Number.isFinite(F)) {
+				if (F > p.x0 + 1 && F < x1 - 1) s += dot(p, [F, 0], '', 4.4) + txt(p.X(F), p.Y(0) + 24, it('F'));
+				else {
+					const u = Math.sign(F);
+					const x = u > 0 ? W - 8 : 8;
+					s += `<path class="op-dim" d="M${f1(x - u * 34)} 20H${f1(x - u * 5)}"/><path class="op-head" d="${head(x, 20, u, 0, 9, 4.5)}"/>` + txt(x - u * 40, 25, `${it('F')} = ${num(F, 0)} см`, 't-b', u > 0 ? 'end' : 'start');
+				}
+			}
+			svg.innerHTML = s;
+		};
+		const update = () => {
+			const [nl, ns] = MEDIA[med];
+			const D = lensPower(nl, ns, radius(0), radius(1));
+			const zero = Math.abs(D) < 1e-9;
+			const inv = (i: 0 | 1) => {
+				const R = radius(i);
+				if (!Number.isFinite(R)) return '0';
+				const r = tex(num(Math.abs(R) / 100, 2));
+				return R > 0 ? `\\frac{1}{${r}}` : `\\frac{1}{-${r}}`;
+			};
+			const plus = `\\left(${inv(0)}+${inv(1)}\\right)`;
+			q('[data-o="calc"]').innerHTML =
+				`<span>${k(`D=\\left(\\frac{n_{\\text{л}}}{n_{\\text{с}}}-1\\right)\\left(\\frac{1}{R_1}+\\frac{1}{R_2}\\right)`)}</span><span>${k(`=\\left(\\frac{${tex(numT(nl, 2))}}{${tex(numT(ns, 2))}}-1\\right)${plus}`)}</span><b>${k(`=${zero ? '0' : tex(numT(D, 2))}~\\text{дптр}`)}</b>`;
+			q('[data-o="f"]').textContent = zero ? '—' : `${num(100 / D, 0)} см`;
+			q('[data-o="word"]').textContent = zero ? 'не меняет направления' : D > 0 ? 'собирающая' : 'рассеивающая';
+			inputs.forEach((e, i) => {
+				q(`[data-o="r${i + 1}"]`).textContent = sign[i] ? `${sign[i] < 0 ? '−' : ''}${e.value} см` : '—';
+				e.disabled = !sign[i];
+				e.closest('label')!.classList.toggle('is-dead', !sign[i]);
+			});
+			root.classList.toggle('is-water', med !== 'air');
+			draw();
+		};
+		choice(root, 'med', (v) => {
+			med = v as keyof typeof MEDIA;
+			update();
+		});
+		([0, 1] as const).forEach((i) =>
+			choice(root, `s${i + 1}`, (v) => {
+				sign[i] = Number(v);
+				update();
+			}),
+		);
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 700);
+		update();
+	}
+</script>

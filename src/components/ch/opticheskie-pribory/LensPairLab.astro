@@ -1,0 +1,150 @@
+---
+/**
+ * Two thin lenses on one axis and a beam parallel to it (op.ts, lensPair): slope behind the first lens −yD₁, height at the second
+ * y₂ = y + s₁l, slope behind it s₁ − y₂D₂. Along the axis cm to scale; across it the drawing is enlarged (the caption says it).
+ * The lenses are drawn 4,6 high from the axis; a ray that comes higher passes by the second lens. The pale dashed lines are the
+ * rays of the first lens alone. F₂ is the focus of the second lens on the side of the first one, at l − F₂ (for D₂ < 0 behind the
+ * lens): when it falls on F₁, the beam leaves parallel.
+ * Checks (python): 5, 5, 0 → D = 10, 10 см; 5, −2, 0 → 3, 33 см; 5, −5, 0 → 0; 5, 10, 30 → parallel, half as wide, turned over;
+ * 5, −10, 10 → parallel, half as wide; 5, 10, 40 → 20 см behind the second lens.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op lpl fs2 fs2--wide not-content" style="--op-h: 256px; --op-hm: 236px; --op-ar: 1.5; --fs2-pic: 2.1fr" data-op-lpl>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Параллельный пучок проходит через две линзы на одной оси"></svg>
+		<div class="g7__side">
+			<label class="g7__slider op-c1"><span>Первая линза <i>D</i><sub>1</sub></span><output data-o="d1"></output><input type="range" min="1" max="10" step="1" value="5" data-in="d1" aria-label="Оптическая сила первой линзы, диоптрии" /></label>
+			<label class="g7__slider op-c2"><span>Вторая линза <i>D</i><sub>2</sub></span><output data-o="d2"></output><input type="range" min="-10" max="10" step="1" value="5" data-in="d2" aria-label="Оптическая сила второй линзы, диоптрии" /></label>
+			<label class="g7__slider"><span>Между линзами <i>l</i></span><output data-o="l"></output><input type="range" min="0" max="40" step="1" value="0" data-in="l" aria-label="Расстояние между линзами, сантиметры" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off">
+		<li><span>Первая линза: <i class="op-c1">F</i><sub>1</sub> = 1/<i>D</i><sub>1</sub></span><b class="op-c1" data-o="f1"></b></li>
+		<li><span>Вторая линза: <i class="op-c2">F</i><sub>2</sub> = 1/<i>D</i><sub>2</sub></span><b class="op-c2" data-o="f2"></b></li>
+		<li class="op-full is-warm lpl__key" data-o="key"></li>
+	</ul>
+	<figcaption class="g7__caption">Вдоль оси масштаб верный, поперёк оси рисунок растянут. Бледный пунктир — лучи после одной первой линзы, бледные сплошные лучи проходят мимо второй.</figcaption>
+</figure>
+
+<style is:global>
+	.lpl .lpl__key {
+		min-height: 2.25rem;
+		align-items: center;
+	}
+	.igf-view__holder .lpl .lpl__key {
+		min-height: calc(3lh + 1rem);
+	}
+	.lpl .mk-calc li {
+		column-gap: 0.3rem;
+	}
+	.lpl .mk-calc li.lpl__key b {
+		text-align: left;
+	}
+	@container (max-width: 34rem) {
+		.lpl .lpl__key {
+			min-height: 3.8rem;
+		}
+	}
+	@container (max-width: 19rem) {
+		.lpl .lpl__key {
+			min-height: 5.25rem;
+		}
+	}
+</style>
+
+<script>
+	import { lensPair } from './op';
+	import { axis, dim, dot, ext, f1, it, lens, num, path, plot, ray, slider, stage, txt } from './ui';
+
+	const HALF = 4.6;
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-lpl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.op-draw');
+		const [i1, i2, il] = ['d1', 'd2', 'l'].map((n) => slider(root, n, () => update()));
+		const id = `lpl-${uid++}`;
+		let size: [number, number] = [0, 0];
+		const signed = (v: number) => (v > 0 ? `+${v}` : num(v, 0));
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			const [D1, D2, l] = [i1, i2, il].map((i) => Number(i.value));
+			const x0 = small ? -7 : -10;
+			const x1 = small ? 63 : 75;
+			const base = (H - 26) / 2 + 6;
+			const p = plot(x0, x1, 0, W, base, (base - 20) / 5 / (W / (x1 - x0)));
+			const o = lensPair(D1, D2, l);
+			// the ruler from the first lens on; the light stays above it
+			const yr = H - 20;
+			let s = `<clipPath id="${id}"><rect width="${f1(W)}" height="${f1(yr - 3)}"/></clipPath>${axis(p)}`;
+			s += `<path class="op-thin" d="M${f1(p.X(0))} ${yr}H${f1(p.X(x1))}${Array.from({ length: Math.floor(x1 / 5) + 1 }, (_, i) => `M${f1(p.X(i * 5))} ${yr}v${i % 2 ? 3 : 6}`).join('')}"/>`;
+			for (let x = 0; x < x1 - 2; x += small ? 20 : 10) s += txt(p.X(x), H - 3, x ? String(x) : '0', 't-small');
+			s += txt(p.X(x1) - 4, H - 3, 'см', 't-small', 'end');
+			const alone = 100 / D1;
+			s += `<g clip-path="url(#${id})">`;
+			for (const y of [2, 1, 0, -1, -2]) {
+				const y2 = y * o.y2;
+				const pass = D2 === 0 || Math.abs(y2) > HALF;
+				const s1 = y * o.s1;
+				const s2 = pass ? s1 : y * o.s2;
+				if (D2 !== 0 && !pass && y) s += path(p, [[l, y2], [x1, y2 + s1 * (x1 - l)]], 'op-ext is-pale');
+				if (D2 !== 0 && !pass && o.at < 0 && Number.isFinite(o.at) && y) {
+					const back = Math.max(x0, l + o.at);
+					s += ext(p, [l, y2], [back, y2 + s2 * (back - l)]);
+				}
+				const to = !pass && o.at > 0 && Number.isFinite(o.at) ? Math.min(0.5, (0.55 * o.at) / (x1 - l)) : 0.45;
+				s += ray(p, [[x0, y], [0, y], [l, y2], [x1, y2 + s2 * (x1 - l)]], [0.55, l > 12 ? 0.45 : 0, to], pass && D2 !== 0 ? 'is-pale' : '');
+			}
+			s += '</g>';
+			const gap = l === 0 && D2 !== 0 ? 3.5 / p.sx : 0; // put together: drawn side by side
+			s += lens(p, -gap, HALF, true, 'op-1');
+			if (D2) s += lens(p, l + gap, HALF, D2 > 0, 'op-2');
+			// both foci; where they meet, the first one stands on the second, and the names step aside
+			const two = l - 100 / D2;
+			const on1 = alone < x1 - 1;
+			const on2 = D2 !== 0 && two > x0 + 1 && two < x1 - 1;
+			const near = on1 && on2 ? p.X(two) - p.X(alone) : 99;
+			const step = Math.abs(near) < 28 ? ((28 - Math.abs(near)) / 2) * (near < 0 ? -1 : 1) : 0;
+			if (on2) s += dot(p, [two, 0], 'op-2', Math.abs(near) < 3 ? 7 : 4) + txt(p.X(two) + step, p.Y(0) + 24, it('F', '2'), 'op-2');
+			if (on1) s += dot(p, [alone, 0], 'op-1', 4) + txt(p.X(alone) - step, p.Y(0) + 24, it('F', '1'), 'op-1');
+			if (D2 && Number.isFinite(o.at) && l + o.at < x1 - 1 && l + o.at > x0 && Math.abs(l + o.at - alone) > 0.01 && Math.abs(o.at) > 0.01) s += dot(p, [l + o.at, 0], 'op-lt', 5);
+			if (D2 && l * p.sx > 30) s += dim(p.X(0), p.X(l), yr - 10, it('l'), '', -5);
+			svg.innerHTML = s;
+		};
+		const update = () => {
+			const [D1, D2, l] = [i1, i2, il].map((i) => Number(i.value));
+			const o = lensPair(D1, D2, l);
+			q('[data-o="d1"]').textContent = `${signed(D1)} дптр`;
+			q('[data-o="d2"]').textContent = D2 ? `${signed(D2)} дптр` : 'линзы нет';
+			q('[data-o="l"]').textContent = l ? `${l} см` : 'вплотную';
+			q('[data-o="f1"]').textContent = `${num(100 / D1, 0)} см`;
+			q('[data-o="f2"]').textContent = D2 ? `${num(100 / D2, 0)} см` : '—';
+			const D = D1 + D2;
+			const cm = (v: number) => `${num(v, v < 10 && Math.abs(v - Math.round(v)) > 0.04 ? 1 : 0)} см`;
+			let t: string;
+			if (!D2) t = `<span>Пучок собирается в <b>${cm(100 / D1)}</b> за первой линзой</span>`;
+			else if (l === 0)
+				t = `<span><i>D</i> = <i>D</i><sub>1</sub> + <i>D</i><sub>2</sub> = ${D1} ${D2 < 0 ? '−' : '+'} ${Math.abs(D2)} = <b>${num(D, 0)} дптр</b>, ` + (D ? `<i>F</i> = 1/<i>D</i> = <b>${cm(100 / D)}</b></span>` : 'пучок остаётся <b>параллельным</b></span>');
+			else if (!Number.isFinite(o.at)) {
+				const k = Math.abs(o.y2) < 1 ? 1 / Math.abs(o.y2) : Math.abs(o.y2);
+				const n = num(k, Math.abs(k - Math.round(k)) > 0.04 ? 1 : 0);
+				const width = Math.abs(k - 1) < 0.01 ? 'прежняя' : `в ${n} ${n.includes(',') || k < 4.5 ? 'раза' : 'раз'} ${Math.abs(o.y2) < 1 ? 'меньше' : 'больше'}`;
+				t = `<span>За второй линзой пучок <b>параллельный</b>, его ширина ${width}</span>`;
+			}
+			else if (Math.abs(o.at) < 0.01) t = '<span>Все лучи сходятся в центре второй линзы</span>';
+			else if (o.at > 0) t = `<span>Пучок собирается в <b>${cm(o.at)}</b> за второй линзой</span>`;
+			else t = `<span>Пучок <b>расходится</b>, продолжения лучей сходятся в ${cm(-o.at)} перед второй линзой</span>`;
+			q('[data-o="key"]').innerHTML = t;
+			draw();
+		};
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 720);
+		update();
+	}
+</script>

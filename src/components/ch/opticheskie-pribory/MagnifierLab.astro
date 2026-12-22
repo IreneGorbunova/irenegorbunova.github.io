@@ -1,0 +1,123 @@
+---
+/**
+ * A magnifier: an ant 4 мм long sits in the focal plane. tg φ₀ = h/25 см without the lens, tg φ = h/F through it (op.ts). The scheme:
+ * along the axis to scale, across it enlarged, the eye enlarged; the two rays that reach the pupil come out parallel, the line
+ * through O makes the angle φ. The round views are 20° across in one scale (the plane of the picture, so lengths go as tg).
+ * Checks (python): F = 2,5 → tg φ = 0,16, 9,1°, 10; 4 → 0,1, 5,7°, 6,25; 5 → 0,08, 4,6°, 5; 10 → 0,04, 2,3°, 2,5; 12,5 → 0,032, 1,8°, 2.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op mgl fs2 fs2--wide not-content" style="--op-h: 356px; --op-hm: 336px; --op-ar: 1.4; --fs2-pic: 2fr" data-op-mgl>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Муравей в фокальной плоскости лупы, лучи от него выходят из лупы параллельно и попадают в глаз. Ниже два круглых окна: муравей без лупы и в лупу"></svg>
+		<div class="g7__side">
+			<label class="g7__slider op-full"><span>Фокусное расстояние лупы <i>F</i></span><output data-o="F"></output><input type="range" min="2.5" max="12.5" step="0.5" value="5" data-in="F" aria-label="Фокусное расстояние лупы, сантиметры" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off">
+		<li><span>Без лупы: tg <i>φ</i><sub>0</sub> = 0,4 см / 25 см</span><b>0,016</b></li>
+		<li><span>В лупу: tg <i>φ</i> = <span data-o="t1"></span></span><b data-o="t"></b></li>
+		<li class="op-full is-warm"><span><i>Γ</i><sub>у</sub> = tg <i>φ</i> / tg <i>φ</i><sub>0</sub> = <span data-o="g1"></span> = <b data-o="g"></b></span></li>
+	</ul>
+	<figcaption class="g7__caption">Муравей длиной 4&nbsp;мм. Размеры муравья и глаза на схеме увеличены, а углы в круглых окнах показаны в одном масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.op .g7__svg .op-ant ellipse {
+		fill: hsl(18, 45%, 30%);
+		stroke: none;
+	}
+	.op .g7__svg .op-ant path {
+		fill: none;
+		stroke: hsl(18, 45%, 30%);
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	:root:not([data-theme='light']) .op .g7__svg .mgl-side .op-ant ellipse {
+		fill: hsl(22, 60%, 58%);
+	}
+	:root:not([data-theme='light']) .op .g7__svg .mgl-side .op-ant path {
+		stroke: hsl(22, 60%, 58%);
+	}
+	/* the numbers get longer and wrap there: two lines are kept, so the drawing stays as large as it is */
+	.igf-view__holder .mgl .mk-calc li:not(:first-child) {
+		min-height: calc(2lh + 1rem);
+		align-items: center;
+	}
+	.op .g7__svg .op-view {
+		fill: hsl(44, 40%, 90%);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+	}
+</style>
+
+<script>
+	import { D0, DEG, deg, tanBare, tanMagnifier } from './op';
+	import { antSide, antTop } from './ant';
+	import { angle, axis, dim, dot, eye, f1, it, lens, num, numT, path, plot, ray, slider, stage, txt, type P } from './ui';
+
+	const ANT = 0.4; // см
+	const VIEW = Math.tan(10 * DEG); // the round views show 10° to every side
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-mgl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.op-draw');
+		const input = slider(root, 'F', () => update());
+		let size: [number, number] = [0, 0];
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			const F = Number(input.value);
+			const y0 = small ? 70 : 78;
+			const S = W / (small ? 18 : 20);
+			const p = plot(-13.6, small ? 4.4 : 6.4, 0, W, y0, (small ? 44 : 52) / ANT / S);
+			const xe = small ? 2.4 : 2.2; // см, the pupil behind the lens
+			const er = small ? 21 : 27;
+			const pupil = (er * 0.22) / p.sy;
+			const t = tanMagnifier(ANT, F);
+			const tip: P = [-F, ANT];
+			const half = (y0 - 18) / p.sy;
+			let s = axis(p) + path(p, [[-F, half], [-F, -half * 0.75]], 'op-plane');
+			s += angle(p.X(0), p.Y(0), Math.min(F * p.sx * 0.62, 78), Math.PI, Math.PI + Math.atan(t * (p.sy / p.sx)), 'op-phi');
+			s += path(p, [tip, [0, 0], [xe * 0.55, -t * xe * 0.55]], 'op-ray is-pale');
+			for (const y of [pupil, -pupil]) s += ray(p, [tip, [0, y + t * xe], [xe, y]], [0.5, 0.5]);
+			s += lens(p, 0, half, true) + `<g class="mgl-side">${antSide(p.X(-F), p.Y(0), ANT * p.sy, 15)}</g>`;
+			s += eye(p.X(xe), p.Y(0), er, Math.atan(t * (p.sy / p.sx)) * 0.5);
+			s += dot(p, [0, 0], '', 3) + (p.X(-F) > 42 ? txt(p.X(-F) - 12, p.Y(0) + 17, it('F'), '', 'end') : txt(p.X(-F) + 7, p.Y(0) + 17, it('F'), '', 'start')) + txt(p.X(0) + 9, p.Y(0) + 17, it('O'));
+			s += txt(p.X(0) - Math.min(F * p.sx * 0.5, 62), p.Y(0) + 17, it('φ'), 'op-phi');
+			s += txt(p.X(0), 13, 'лупа', 't-small') + txt(p.X(xe) + er * 0.6, y0 - er - 8, 'глаз', 't-small');
+			s += dim(p.X(-F), p.X(0), y0 + (small ? 40 : 46), `${numT(F, 1)} см`, '', 16);
+			// the round views
+			const top = y0 + (small ? 92 : 100);
+			const R = Math.min((H - top - 28) / 2, small ? (W - 14) / 4 : W / 4 - 20);
+			const cy = top + R;
+			const cx = small ? [R + 1, W - R - 1] : [W / 2 - R - 46, W / 2 + R + 46];
+			const views = [
+				{ t: tanBare(ANT), name: 'Без лупы, с 25 см', a: `${it('φ', '0')}<tspan dy="-3"> = ${num(deg(tanBare(ANT)), 1)}°</tspan>`, c: 'op-phi0' },
+				{ t, name: 'В лупу', a: `${it('φ')} = ${num(deg(t), 1)}°`, c: 'op-phi' },
+			];
+			views.forEach((v, i) => {
+				s += `<circle class="op-view" cx="${f1(cx[i])}" cy="${f1(cy)}" r="${f1(R - 2)}"/>` + antTop(cx[i], cy, (v.t / VIEW) * R);
+				s += txt(cx[i], top - 9, v.name, 't-b') + txt(cx[i], cy + R + 18, v.a, v.c);
+			});
+			svg.innerHTML = s;
+		};
+		const update = () => {
+			const F = Number(input.value);
+			const t = tanMagnifier(ANT, F);
+			q('[data-o="F"]').textContent = `${num(F, 1)} см`;
+			q('[data-o="t1"]').textContent = `0,4 см / ${numT(F, 1)} см`;
+			q('[data-o="t"]').textContent = numT(t, 3);
+			q('[data-o="g1"]').textContent = `${numT(t, 3)} / 0,016`;
+			q('[data-o="g"]').textContent = numT(D0 / F, 2);
+			draw();
+		};
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 700);
+		update();
+	}
+</script>

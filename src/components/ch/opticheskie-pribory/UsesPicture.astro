@@ -1,0 +1,320 @@
+---
+/**
+ * Pictures of «Где это встречается».
+ * phone: the same view with the frames of three cameras. Half the width of the frame goes as tg(φ/2) = 18/F for the frame
+ *   36 × 24 мм: F = 13, 24, 77 мм → 108°, 74°, 26°, widths 1,385 : 0,75 : 0,234.
+ * fresnel: a flat-convex lens and the same lens cut into rings, both with the focus in the lamp. The surface is computed so that
+ *   every ray leaves parallel to the axis (op.ts, collimator, n = 1,5, focal length 5 units, half-height 2,2).
+ * binoculars: one half of prism binoculars, an oblique projection of the space path: → prism → back ← prism → eyepiece, four total
+ *   reflections at 45°; the second prism is turned by 90° about the axis.
+ */
+import OpStyles from './OpStyles.astro';
+import { collimator } from './op';
+import { axis, eye, f1, path, plot, ray, txt, type P } from './ui';
+interface Props {
+	item: 'phone' | 'fresnel' | 'binoculars';
+}
+const { item } = Astro.props;
+
+// ---- phone
+const CAMS = [
+	{ F: 13, a: '108°', c: 'op-1' },
+	{ F: 24, a: '74°', c: 'op-lt' },
+	{ F: 77, a: '26°', c: 'op-img' },
+].map((c) => ({ ...c, w: (18 / c.F / (18 / 13)) * 324 }));
+const frames = CAMS.map((c) => {
+	const h = (c.w * 2) / 3;
+	const [x, y] = [165 - c.w / 2, 113 - h / 2];
+	const lab = c.F === 77 ? txt(165, y - 6, `${c.a}`, `${c.c} t-b`) : txt(x + 7, y + 17, c.a, `${c.c} t-b`, 'start');
+	return `<rect class="usp-frame ${c.c}" x="${f1(x)}" y="${f1(y)}" width="${f1(c.w)}" height="${f1(h)}" rx="2"/>${lab}`;
+}).join('');
+const cams = CAMS.map((c, i) => {
+	const y = 44 + i * 43;
+	return `<circle class="usp-cam" cx="38" cy="${y}" r="17"/><circle class="usp-ring ${c.c}" cx="38" cy="${y}" r="17"/><circle class="usp-glass" cx="38" cy="${y}" r="${[10, 8.5, 6.5][i]}"/><circle class="usp-shine" cx="35" cy="${y - 3}" r="2"/>${txt(94, y - 2, `F = ${c.F} мм`.replace('F', '<tspan class="t-i">F</tspan>'), 't-b', 'start')}${txt(94, y + 14, `угол ${c.a}`, 't-small', 'start')}`;
+}).join('');
+
+// ---- Fresnel
+const [LF, HF, BASE] = [5, 2.2, 0.16];
+const CUTS = [0.62, 1.02, 1.36, 1.66, 1.94];
+const lensPic = (cuts: number[], base: number, y0: number, name: string) => {
+	const p = plot(-5.9, 4.3, 0, 330, y0);
+	const pts = collimator(LF, HF, cuts, base);
+	const up = pts.map((q): P => [q.x, q.y]);
+	const outline: P[] = [[0, HF], [0, -HF], ...up.slice().reverse().map(([x, y]): P => [x, -y]), ...up];
+	let s = axis(p) + path(p, outline, 'op-body', '');
+	for (const y of [0.4, 0.85, 1.5, 2.05])
+		for (const k of [1, -1]) {
+			const q = pts.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a));
+			s += ray(p, [[-LF, 0], [0, k * q.y0], [q.x, k * q.y], [4.3, k * q.y]], [0.5, 0, 0.6]);
+		}
+	const [lx, ly] = [p.X(-LF), p.Y(0)];
+	s += `<circle class="usp-glow" cx="${f1(lx)}" cy="${f1(ly)}" r="13"/><circle class="usp-lamp" cx="${f1(lx)}" cy="${f1(ly)}" r="5"/>`;
+	return s + txt(p.X(0.3), y0 - HF * p.sy - 9, name, 't-b');
+};
+const fresnel = lensPic([], BASE, 96, 'обычная линза') + lensPic(CUTS, BASE, 270, 'линза Френеля');
+
+// ---- binoculars: z along the axis, y up, x toward the viewer; drawn obliquely, what is farther goes right and up
+const pr = plot(-1.5, 12.3, 0, 620, 96);
+const pj = ([z, y, x]: number[]): P => [z - 0.5 * x, y - 0.42 * x];
+const poly3 = (pts: number[][], cls: string) => path(pr, [...pts, pts[0]].map(pj), cls);
+const [ZA, ZB, A] = [6.6, 3.2, 1.2];
+/** The prism before the objective: the long face z = ZA from y = 0,6 to −1,8, thick from x = −0,6 to 0,6. */
+const near = (() => {
+	const t = (x: number) => [[ZA, 0.6, x], [ZA + A, -0.6, x], [ZA, -1.8, x]];
+	const [b, f] = [t(-0.6), t(0.6)];
+	return poly3(b, 'usp-prism') + poly3([b[0], b[1], f[1], f[0]], 'usp-prism') + poly3([b[1], b[2], f[2], f[1]], 'usp-prism') + poly3(f, 'usp-prism');
+})();
+/** The second prism, turned by 90°: the long face z = ZB from x = 0,6 to −1,8, high from y = −1,8 to −0,6. */
+const far = (() => {
+	const t = (y: number) => [[ZB, y, 0.6], [ZB - A, y, -0.6], [ZB, y, -1.8]];
+	const [b, f] = [t(-1.8), t(-0.6)];
+	return poly3(b, 'usp-prism') + poly3([b[0], b[1], f[1], f[0]], 'usp-prism') + poly3([b[1], b[2], f[2], f[1]], 'usp-prism') + poly3(f, 'usp-prism');
+})();
+const line = (pts: number[][], marks: number[]) => ray(pr, pts.map(pj), marks);
+const disk = (z: number, y: number, x: number, r: number, cls: string) => {
+	const [cx, cy] = pj([z, y, x]);
+	return `<ellipse class="usp-disk ${cls}" cx="${f1(pr.X(cx))}" cy="${f1(pr.Y(cy))}" rx="${f1(r * 0.32 * pr.sx)}" ry="${f1(r * pr.sy)}"/>`;
+};
+const [ax, ay] = pj([9.4, -1.2, -1.2]);
+const bino =
+	line([[ZA + 0.6, -1.2, 0], [ZB, -1.2, 0]], [0.4]) +
+	line([[ZB - 0.6, -1.2, -1.2], [9.4, -1.2, -1.2], [10.5, -1.2, -1.2]], [0.32, 0]) +
+	near + far +
+	line([[-1.5, 0, 0], [0, 0, 0], [ZA + 0.6, 0, 0], [ZA + 0.6, -1.2, 0], [ZA, -1.2, 0]], [0, 0.5, 0.5, 0]) +
+	line([[ZB, -1.2, 0], [ZB - 0.6, -1.2, 0], [ZB - 0.6, -1.2, -1.2], [ZB, -1.2, -1.2]], [0, 0.5, 0]) +
+	disk(0, 0, 0, 1.15, 'op-1') + disk(9.4, -1.2, -1.2, 0.62, 'op-2') +
+	eye(pr.X(ax) + 62, pr.Y(ay), 19) +
+	txt(pr.X(0), pr.Y(1.15) - 10, 'объектив', 'op-1') + txt(pr.X(ax), pr.Y(ay) - 40, 'окуляр', 'op-2') + txt(pr.X(ZA + 0.7), pr.Y(1.15) - 10, 'призма') + txt(pr.X(ZB - 0.6), pr.Y(-1.95) + 22, 'призма');
+---
+
+<OpStyles />
+{
+	item === 'phone' && (
+		<figure class="g7 mk11 g7--pic op usp not-content">
+			<div class="g7__grid usp__phone">
+				<svg class="g7__svg" viewBox="0 0 190 164" role="img" aria-label="Угол корпуса телефона с тремя камерами: фокусные расстояния 13, 24 и 77 миллиметров" set:html={`<rect class="usp-body" x="6" y="8" width="172" height="260" rx="22"/><rect class="usp-block" x="14" y="17" width="48" height="140" rx="22"/>${cams}`} />
+				<svg class="g7__svg" viewBox="0 0 330 226" role="img" aria-label="Вид на залив с замком на дальнем холме и три рамки: самая большая 108 градусов, средняя 74 градуса, маленькая вокруг замка 26 градусов">
+					<rect class="usp-sky" width="330" height="226" />
+					<circle class="usp-sun" cx="262" cy="42" r="11" />
+					<path class="usp-m2" d="M0 104L38 74L70 94L112 62L150 92L190 80L236 98L280 66L330 98V132H0Z" />
+					<path class="usp-m1" d="M0 122Q60 104 120 116Q165 98 208 116Q268 106 330 120V140H0Z" />
+					<path class="usp-castle" d="M150 113V101H153V104H156V101H159V93H157V88H160V90H163V88H166V90H169V88H172V93H170V101H174V104H177V101H180V113Z" />
+					<path class="usp-flag" d="M164.5 88V79L172 81.5L164.5 84" />
+					<rect class="usp-sea" y="126" width="330" height="60" />
+					<path class="usp-wave" d="M24 140h22M80 152h30M214 144h26M270 158h34M130 166h28M40 170h20" />
+					<path class="usp-boat" d="M92 142H124L118 151H98ZM107 139V118L122 138Z" />
+					<path class="usp-shore" d="M0 186Q80 172 160 182T330 176V226H0Z" />
+					<path class="usp-tree" d="M36 214V176M36 176Q14 178 18 158Q14 136 36 134Q58 136 54 158Q58 178 36 176ZM300 210V184M300 184Q284 186 287 170Q284 154 300 152Q316 154 313 170Q316 186 300 184Z" />
+					<g set:html={frames} />
+				</svg>
+			</div>
+			<figcaption class="g7__caption">Один и тот же вид: рамки показывают, что попадёт в кадр каждой из трёх камер. Фокусные расстояния даны в пересчёте на кадр 36&nbsp;×&nbsp;24&nbsp;мм, углы&nbsp;— по ширине кадра.</figcaption>
+		</figure>
+	)
+}
+{
+	item === 'fresnel' && (
+		<figure class="g7 mk11 g7--pic op usp not-content">
+			<div class="g7__grid is-two">
+				<svg class="g7__svg" viewBox="0 0 330 354" role="img" aria-label="Вверху толстая плосковыпуклая линза, внизу линза Френеля из тонких колец. Лампа стоит в фокусе, и обе линзы превращают её свет в параллельный пучок" set:html={fresnel} />
+				<svg class="g7__svg" viewBox="0 0 330 354" role="img" aria-label="Маяк на скале в сумерках, от его фонаря над морем тянется узкий луч света">
+					<rect class="usp-dusk" width="330" height="354" />
+					<path class="usp-beam" d="M112 96L330 70V122Z" />
+					<path class="usp-beam" d="M92 96L0 86V106Z" />
+					<rect class="usp-night" y="258" width="330" height="96" />
+					<path class="usp-wave" d="M190 276h34M250 296h44M176 316h30M280 332h30M214 338h22" />
+					<path class="usp-rock" d="M0 354V282L26 262L58 254L148 252L170 268L196 300L208 354Z" />
+					<path class="usp-tower" d="M78 256L86 118H118L126 256Z" />
+					<path class="usp-stripe" d="M84.4 146H119.6L121.2 174H82.8ZM81.1 204H122.9L124.5 232H79.5Z" />
+					<path class="usp-gal" d="M78 112H126V119H78Z" />
+					<rect class="usp-lantern" x="88" y="80" width="28" height="32" />
+					<path class="usp-lensrow" d="M102 82Q108 88 102 91Q110 96 102 101Q108 105 102 110M102 82Q96 88 102 91Q94 96 102 101Q96 105 102 110" />
+					<path class="usp-gal" d="M84 80L102 64L120 80ZM100.5 56H103.5V66H100.5Z" />
+					<path class="usp-door" d="M96 256V238Q102 230 108 238V256Z" />
+				</svg>
+			</div>
+			<figcaption class="g7__caption">Обычная линза и линза Френеля с тем же фокусным расстоянием. Каждое кольцо изогнуто так же, как обычная линза в этом месте, а лишнего стекла нет.</figcaption>
+		</figure>
+	)
+}
+{
+	item === 'binoculars' && (
+		<figure class="g7 mk11 g7--pic op usp usp--bino not-content">
+			<div class="g7__grid">
+				<svg class="g7__svg" viewBox="0 0 620 226" role="img" aria-label="Одна половина бинокля: луч проходит объектив, в первой призме дважды отражается и идёт назад, во второй призме снова дважды отражается и идёт вперёд, к окуляру" set:html={bino} />
+			</div>
+			<figcaption class="g7__caption">Половина бинокля, объёмная схема. Две призмы складывают ход лучей и переворачивают изображение.</figcaption>
+		</figure>
+	)
+}
+
+<style is:global>
+	.op.usp .usp__phone {
+		grid-template-columns: minmax(0, 19fr) minmax(0, 33fr);
+		gap: 0.6rem;
+	}
+	.op.usp .g7__svg .usp-body {
+		fill: hsl(222, 16%, 27%);
+		stroke: hsl(222, 14%, 62%);
+		stroke-width: 2;
+	}
+	.op.usp .g7__svg .usp-block {
+		fill: hsl(222, 20%, 18%);
+		stroke: hsl(222, 14%, 46%);
+		stroke-width: 1;
+	}
+	.op.usp .g7__svg .usp-cam {
+		fill: hsl(222, 25%, 14%);
+	}
+	.op.usp .g7__svg .usp-ring {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 3;
+	}
+	.op.usp .g7__svg .usp-glass {
+		fill: hsl(222, 60%, 28%);
+		stroke: hsl(222, 30%, 45%);
+	}
+	.op.usp .g7__svg .usp-shine {
+		fill: hsl(210, 80%, 88%);
+	}
+	.op.usp .usp__phone > :first-child text {
+		fill: hsl(220, 20%, 94%);
+		stroke: none;
+	}
+	.op.usp .g7__svg .usp-frame {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 2.6;
+	}
+	.op.usp .g7__svg .usp-frame + .t-halo {
+		stroke: var(--g7-paper);
+		stroke-width: 4px;
+	}
+	.op.usp .g7__svg .usp-sky {
+		fill: hsl(206, 52%, 74%);
+	}
+	:root:not([data-theme='light']) .op.usp .g7__svg .usp-sky {
+		fill: hsl(210, 34%, 44%);
+	}
+	.op.usp .g7__svg .usp-sun {
+		fill: hsl(46, 100%, 76%);
+	}
+	.op.usp .g7__svg .usp-m2 {
+		fill: hsl(216, 24%, 56%);
+	}
+	.op.usp .g7__svg .usp-m1 {
+		fill: hsl(140, 20%, 40%);
+	}
+	.op.usp .g7__svg .usp-castle {
+		fill: hsl(36, 34%, 80%);
+		stroke: hsl(30, 25%, 30%);
+		stroke-width: 0.8;
+	}
+	.op.usp .g7__svg .usp-flag {
+		fill: hsl(354, 75%, 55%);
+		stroke: hsl(354, 40%, 28%);
+		stroke-width: 0.8;
+	}
+	.op.usp .g7__svg .usp-sea {
+		fill: hsl(206, 46%, 42%);
+	}
+	.op.usp .g7__svg .usp-wave {
+		fill: none;
+		stroke: hsl(204, 50%, 66%);
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		opacity: 0.7;
+	}
+	.op.usp .g7__svg .usp-boat {
+		fill: hsl(0, 0%, 96%);
+		stroke: hsl(222, 30%, 26%);
+		stroke-width: 1;
+		stroke-linejoin: round;
+	}
+	.op.usp .g7__svg .usp-shore {
+		fill: hsl(100, 26%, 32%);
+	}
+	.op.usp .g7__svg .usp-tree {
+		fill: hsl(130, 34%, 24%);
+		stroke: hsl(26, 36%, 24%);
+		stroke-width: 3;
+	}
+	.op.usp .g7__svg .usp-glow {
+		fill: color-mix(in srgb, var(--op-ray) 34%, transparent);
+	}
+	.op.usp .g7__svg .usp-lamp {
+		fill: hsl(48, 100%, 78%);
+		stroke: var(--op-ray);
+		stroke-width: 1.6;
+	}
+	.op.usp .g7__svg .usp-dusk {
+		fill: hsl(228, 38%, 24%);
+	}
+	.op.usp .g7__svg .usp-night {
+		fill: hsl(222, 42%, 17%);
+	}
+	.op.usp .g7__svg .usp-beam {
+		fill: hsl(48, 100%, 78%);
+		opacity: 0.5;
+	}
+	.op.usp .g7__svg .usp-rock {
+		fill: hsl(226, 16%, 15%);
+	}
+	.op.usp .g7__svg .usp-tower {
+		fill: hsl(0, 0%, 88%);
+	}
+	.op.usp .g7__svg .usp-stripe {
+		fill: hsl(354, 62%, 48%);
+	}
+	.op.usp .g7__svg .usp-gal,
+	.op.usp .g7__svg .usp-door {
+		fill: hsl(226, 18%, 34%);
+	}
+	.op.usp .g7__svg .usp-lantern {
+		fill: hsl(48, 100%, 70%);
+	}
+	.op.usp .g7__svg .usp-lensrow {
+		fill: hsl(48, 100%, 94%);
+		stroke: hsl(32, 80%, 42%);
+		stroke-width: 1;
+	}
+	.op.usp .g7__svg .usp-prism {
+		fill: var(--op-glass);
+		stroke: var(--op-lens);
+		stroke-width: 1.4;
+		stroke-linejoin: round;
+	}
+	.op.usp .g7__svg .usp-disk {
+		fill: color-mix(in srgb, var(--c) 34%, transparent);
+		stroke: var(--c);
+		stroke-width: 2.4;
+	}
+	/* the corner of the phone fills the height of the view beside it */
+	@container (min-width: 33.01rem) {
+		.op.usp .usp__phone > :first-child {
+			height: 100%;
+			object-fit: cover;
+		}
+	}
+	@container (max-width: 33rem) {
+		.op.usp .usp__phone {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.op.usp .usp__phone > :first-child {
+			width: 15rem;
+			justify-self: center;
+		}
+	}
+	@container (max-width: 26rem) {
+		.op.usp .is-two > :last-child {
+			width: 13.5rem;
+			justify-self: center;
+		}
+	}
+	@media (max-width: 40rem) {
+		.op.usp--bino .g7__svg text {
+			font-size: 22px;
+		}
+	}
+</style>

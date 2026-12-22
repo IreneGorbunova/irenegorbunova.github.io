@@ -1,0 +1,141 @@
+---
+/**
+ * Kepler's and Galileo's tubes aimed at the Moon (op.ts, telescope): Γ = F₁/|F₂|, tg φ = Γ·0,00904, length F₁ ± |F₂|. The scheme is
+ * to scale along the axis on a ruler 0–1100 мм, the heights are enlarged; the eyepiece stands behind the focus of the
+ * objective (Kepler) or before it (Galileo). Both windows are ±25° wide in one scale (lengths go as tg): the Moon is the picture public/telescope/moon.webp, its disc 31′ in a square of 2120″,
+ * turned by 180° in Kepler's tube. The field of a real Galileo tube is far narrower (the caption says it).
+ * Checks (python): 800/20 → 40, 19,9°, 820 and 780; 400/20 → 20, 10,2°, 420 and 380; 800/10 → 80, 35,9°; 800/40 → 20, 840 and 760;
+ * 1000/10 → 100, 42,1°; 1000/20 → 50, 24,3°.
+ */
+import OpStyles from './OpStyles.astro';
+const moon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}telescope/moon.webp`;
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op tsl fs2 fs2--wide not-content" style="--op-h: 380px; --op-hm: 330px; --op-ar: 1.55; --fs2-pic: 2.2fr" data-op-tsl data-moon={moon}>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Труба телескопа на линейке и два круглых окна: Луна без трубы и в трубу"></svg>
+		<div class="g7__side">
+			<div class="g7__seg op-full tsl__kind" role="group" aria-label="Какая труба" data-pick="kind">
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="1">Труба Кеплера</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="-1">Труба Галилея</button>
+			</div>
+			<label class="g7__slider op-c1"><span>Объектив <i>F</i><sub>1</sub></span><output data-o="F1"></output><input type="range" min="400" max="1000" step="100" value="800" data-in="F1" aria-label="Фокусное расстояние объектива, миллиметры" /></label>
+			<label class="g7__slider op-c2"><span>Окуляр <i>F</i><sub>2</sub></span><output data-o="F2"></output><input type="range" min="10" max="40" step="10" value="20" data-in="F2" aria-label="Фокусное расстояние окуляра, миллиметры" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc tsl__read" aria-live="off">
+		<li><span>Луна без трубы: <i>φ</i><sub>0</sub> = 0,52°</span><b>tg <i>φ</i><sub>0</sub> = 0,00904</b></li>
+		<li><span>Луна в трубу: <i>φ</i> = <span data-o="phi"></span></span><b>tg <i>φ</i> = <span data-o="t"></span></b></li>
+		<li class="is-warm"><span><i>Γ</i><sub>у</sub> = tg <i>φ</i> / tg <i>φ</i><sub>0</sub></span><b data-o="g"></b></li>
+		<li><span>Длина трубы</span><b data-o="L"></b></li>
+	</ul>
+	<figcaption class="g7__caption">Углы в обоих окнах в одном масштабе. Поперёк оси труба увеличена. У настоящей трубы Галилея поле зрения намного уже.</figcaption>
+</figure>
+
+<style is:global>
+	.tsl .tsl__kind {
+		justify-self: center;
+	}
+	.tsl .tsl__read {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	@container (max-width: 34rem) {
+		.tsl .tsl__read {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.op .g7__svg .tsl-sky {
+		fill: hsl(228, 45%, 7%);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+	}
+	.op .g7__svg text.tsl-onsky {
+		fill: hsl(220, 30%, 88%);
+		stroke: hsl(228, 45%, 7%);
+	}
+</style>
+
+<script>
+	import { TAN_MOON, telescope } from './op';
+	import { axis, choice, eye, f1, it, lens, mk, num, plot, ray, slider, stage, txt } from './ui';
+
+	const FIELD = Math.tan((25 * Math.PI) / 180); // the windows show 25° to every side
+	const DISC = (31 * 60) / 2120; // the Moon's disc in the picture's square
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-tsl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const id = `tsl-${uid++}`;
+		const svg = q<SVGSVGElement>('.op-draw');
+		svg.innerHTML = `<defs><clipPath id="${id}-m" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="${(DISC / 2).toFixed(4)}"/></clipPath></defs>`;
+		const back = mk(svg, 'g');
+		const moons = [0, 1].map(() => mk(svg, 'image', { href: root.dataset.moon!, 'clip-path': `url(#${id}-m)`, preserveAspectRatio: 'none' }));
+		for (const m of moons) m.style.filter = 'brightness(1.45)';
+		const top = mk(svg, 'g');
+		let kind: 1 | -1 = 1;
+		const [i1, i2] = ['F1', 'F2'].map((n) => slider(root, n, () => update()));
+		let size: [number, number] = [0, 0];
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			const [F1, F2] = [Number(i1.value), Number(i2.value)];
+			const T = telescope(F1, F2, kind);
+			const L = T.length;
+			// the tube on its ruler
+			const y0 = 48;
+			const p = plot(small ? -70 : -60, small ? 1220 : 1150, 0, W, y0);
+			const hy = 24 / p.sy; // the beam's half-height at the objective
+			let s = `<rect class="op-tube" x="${f1(p.X(0))}" y="${y0 - 30}" width="${f1(L * p.sx)}" height="60" rx="3"/>` + axis(p);
+			const ye = (hy * F2 * kind) / F1; // height at the eyepiece, on the other side for Kepler
+			for (const k of [1, -1]) s += ray(p, [[p.x0, k * hy], [0, k * hy], [L, -k * ye], [L + 26 / p.sx, -k * ye]], [0, 0.5, 0]);
+			s += lens(p, 0, 32 / p.sy, true, 'op-1') + lens(p, L, 17 / p.sy, kind > 0, 'op-2') + eye(p.X(L) + 28, y0, 13);
+			const yr = y0 + 42;
+			s += `<path class="op-thin" d="M${f1(p.X(0))} ${yr}H${f1(p.X(1100))}${Array.from({ length: 12 }, (_, i) => `M${f1(p.X(i * 100))} ${yr}v${i % 2 ? 4 : 7}`).join('')}"/>`;
+			for (let x = 0; x <= 1000; x += small ? 400 : 200) s += txt(p.X(x), yr + 19, String(x), 't-small');
+			s += txt(p.X(1100) + 6, yr + 19, 'мм', 't-small', 'end');
+
+			// the two windows
+			const y1 = yr + 48;
+			const R = Math.min((H - y1 - 24) / 2, small ? (W - 14) / 4 : W / 4 - 20);
+			const cy = y1 + R;
+			const cw = small ? [R + 1, W - R - 1] : [W / 2 - R - 46, W / 2 + R + 46];
+			for (const x of cw) s += `<circle class="tsl-sky" cx="${f1(x)}" cy="${f1(cy)}" r="${f1(R - 1.5)}"/>`;
+			back.innerHTML = s;
+			let t = '';
+			['Без трубы', 'В трубу'].forEach((n, i) => (t += txt(cw[i], cy - R - 8, n, 't-b')));
+			// the Moon without the tube is a point of its true size; a line shows it
+			t += `<circle style="fill:hsl(45,40%,92%)" cx="${f1(cw[0])}" cy="${f1(cy)}" r="${((TAN_MOON / 2 / FIELD) * R).toFixed(2)}"/>`;
+			t += `<path class="op-thin" style="stroke:hsl(220,30%,75%)" d="M${f1(cw[0] + 4)} ${f1(cy - 4)}L${f1(cw[0] + 24)} ${f1(cy - 26)}"/>` + txt(cw[0] + 26, cy - 30, 'Луна', 'tsl-onsky');
+			t += txt(cw[0], cy + R + 17, `${it('φ', '0')}<tspan dy="-3"> = 0,5°</tspan>`, 'op-phi0') + txt(cw[1], cy + R + 17, `${it('φ')} = ${num(T.moon, 1)}°`, 'op-phi');
+			top.innerHTML = t;
+			[1, T.g].forEach((gain, i) => {
+				const side = ((gain * TAN_MOON) / FIELD) * R / DISC;
+				for (const [k, v] of Object.entries({ x: cw[i] - side / 2, y: cy - side / 2, width: side, height: side })) moons[i].setAttribute(k, v.toFixed(2));
+			});
+			if (kind > 0) moons[1].setAttribute('transform', `rotate(180 ${f1(cw[1])} ${f1(cy)})`);
+			else moons[1].removeAttribute('transform');
+		};
+		const update = () => {
+			const [F1, F2] = [Number(i1.value), Number(i2.value)];
+			const T = telescope(F1, F2, kind);
+			q('[data-o="F1"]').textContent = `${F1} мм`;
+			q('[data-o="F2"]').textContent = `${kind < 0 ? '−' : ''}${F2} мм`;
+			q('[data-o="phi"]').textContent = `${num(T.moon, 1)}°`;
+			q('[data-o="t"]').textContent = num(T.g * TAN_MOON, 3);
+			const n = num(T.g, Math.abs(T.g - Math.round(T.g)) < 0.05 ? 0 : 1);
+			q('[data-o="g"]').textContent = n;
+			q('[data-o="L"]').textContent = `${T.length} мм`;
+			draw();
+		};
+		choice(root, 'kind', (v) => {
+			kind = Number(v) as 1 | -1;
+			update();
+		});
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 700);
+		update();
+	}
+</script>

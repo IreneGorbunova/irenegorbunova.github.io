@@ -1,0 +1,76 @@
+---
+/**
+ * The path of a parallel beam from the top of a far thing through a tube of two lenses (op.ts, tubeRay). Units of the drawing:
+ * F₁ = 12; Kepler F₂ = 4, the lenses 16 apart; Galileo F₂ = −4, the lenses 8 apart. The beam comes with the slope −0,12 and
+ * leaves with 3 times that slope (F₁/F₂ = 3): on the other side of the axis for Kepler (upside down), on the same side for
+ * Galileo (upright). Both drawings have the same scale along the axis, so the shorter tube is seen; heights and angles are
+ * enlarged (the caption says it).
+ */
+import OpStyles from './OpStyles.astro';
+interface Props {
+	kind: 'kepler' | 'galileo';
+}
+const { kind } = Astro.props;
+const kepler = kind === 'kepler';
+---
+
+<OpStyles />
+<figure class="g7 mk11 g7--pic op not-content" style={`--op-h: ${kepler ? 250 : 262}px; --op-hm: ${kepler ? 240 : 256}px`} data-op-tube={kind}>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label={kepler ? 'Труба Кеплера. Параллельный пучок собирается объективом в точку в общей фокальной плоскости двух линз, идёт дальше и выходит из окуляра параллельным под большим углом к оси, с другой её стороны' : 'Труба Галилея. Рассеивающий окуляр стоит перед фокальной плоскостью объектива: лучи не успевают собраться и выходят параллельным пучком под большим углом к оси, с той же её стороны'}></svg>
+	</div>
+	<figcaption class="g7__caption">
+		{kepler ? 'Труба Кеплера. Фокальные плоскости линз совпадают. Из окуляра выходит параллельный пучок, и глаз смотрит без напряжения. Углы увеличены.' : 'Труба Галилея. Окуляр стоит раньше, чем лучи соберутся в точку. Труба короче, а изображение прямое. Углы увеличены.'}
+	</figcaption>
+</figure>
+
+<script>
+	import { tubeRay } from './op';
+	import { along, angle, axis, dim, dot, ext, eye, it, lens, path, plot, ray, stage, txt, type P } from './ui';
+
+	const [F1, S0] = [12, -0.12];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-tube]')) {
+		const kepler = root.dataset.opTube === 'kepler';
+		const F2 = kepler ? 4 : -4;
+		const L = F1 + F2;
+		const svg = root.querySelector<SVGSVGElement>('.op-draw')!;
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			const p = plot(small ? -5.5 : -7, small ? 23.6 : 24.4, 0, W, kepler ? (small ? 96 : 114) : small ? 82 : 94, small ? 2 : 1.45);
+			const eyeR = small ? 14 : 22;
+			const A: P = [F1, S0 * F1];
+			const chief = tubeRay(F1, F2, S0, 0);
+			let s = axis(p) + path(p, [[F1, 2.7], [F1, -2.7]], 'op-plane');
+			const end = kepler ? L - chief.y2 / chief.s2 : 13.6; // where the eye stands: Kepler, where the middle ray crosses the axis
+			const eyeY = chief.y2 + chief.s2 * (end - L);
+			const px = (x: number, y: number): [number, number] => [p.X(x), p.Y(y)];
+			// the angles: φ₀ before the objective, φ behind the eyepiece
+			const down = (slope: number) => Math.atan(-slope * (p.sy / p.sx));
+			s += angle(...px(0, 0), small ? 46 : 76, Math.PI, Math.PI + down(S0), 'op-phi0');
+			if (kepler) s += angle(...px(end, 0), small ? 34 : 56, Math.PI, Math.PI + down(chief.s2), 'op-phi');
+			else s += path(p, [[L, chief.y2], [L + 3.3, chief.y2]], 'op-dash') + angle(...px(L, chief.y2), small ? 34 : 60, 0, down(chief.s2), 'op-phi');
+			for (const y1 of [1.8, 0, -1.8]) {
+				const r = tubeRay(F1, F2, S0, y1);
+				const stop = kepler ? end - 0.4 : end - 0.3;
+				if (!kepler) s += ext(p, [L, r.y2], A);
+				s += ray(p, [along([0, y1], S0, p.x0), [0, y1], [L, r.y2], along([L, r.y2], r.s2, stop)], y1 ? [0.45, 0.4, 0.5] : [0, 0.4, 0]);
+			}
+			s += lens(p, 0, 2.7, true, 'op-1') + lens(p, L, kepler ? 2.9 : 2.5, kepler, 'op-2');
+			s += eye(p.X(end), p.Y(eyeY), eyeR, down(chief.s2));
+			s += dot(p, A, 'op-img', 4) + txt(p.X(F1) + (kepler ? -8 : 9), p.Y(A[1]) + (kepler ? 17 : 5), it('A', '1'), 'op-img', kepler ? 'end' : 'start');
+			// names above the lenses
+			const top = 15;
+			s += txt(p.X(0), top, 'объектив', 'op-1') + txt(p.X(L), top, 'окуляр', 'op-2');
+			s += txt(p.X(0) - (small ? 32 : 60), p.Y(0) + 17, it('φ', '0'), 'op-phi0');
+			if (kepler) s += txt(p.X(end) - (small ? 24 : 42), p.Y(0) - 8, it('φ'), 'op-phi');
+			else s += txt(p.X(L) + (small ? 26 : 46), p.Y(chief.y2) - 7, it('φ'), 'op-phi');
+			// the focal lengths under the drawing
+			const y0 = H - (kepler ? 14 : 34);
+			for (const x of kepler ? [0, F1, L] : [0, F1]) s += `<path class="op-dash" d="M${p.X(x)} ${p.Y(-2.7)}V${y0 - 6}"/>`;
+			s += dim(p.X(0), p.X(F1), y0, it('F', '1'), 'op-1');
+			if (kepler) s += dim(p.X(F1), p.X(L), y0, it('F', '2'), 'op-2');
+			else s += `<path class="op-dash" d="M${p.X(L)} ${p.Y(-2.5)}V${H - 8}M${p.X(F1)} ${y0}V${H - 8}"/>` + dim(p.X(L), p.X(F1), H - 12, '', 'op-2') + txt(p.X(F1) + 8, H - 7, `|${it('F', '2')}<tspan dy="-3">|</tspan>`, 'op-2', 'start');
+			svg.innerHTML = s;
+		});
+	}
+</script>

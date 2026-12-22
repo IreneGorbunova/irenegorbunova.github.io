@@ -1,0 +1,265 @@
+---
+/**
+ * «Куда пойдёт луч?»: a ray falls on a thin lens (F = ±10 см), the pupil turns its continuation and gets it checked. The answer
+ * is the slope behind the lens, a − y/F (op.ts, bend); right within 2°. The construction: the secondary axis parallel to the
+ * ray, the focal plane (behind a converging lens, before a diverging one), the secondary focus (F; aF). The same scale on both
+ * axes; on a phone a case without far points is drawn larger. After a wrong answer to a case that needs the construction the focal
+ * plane and the secondary axis appear, the ray itself not yet.
+ * Answers (python): 1 −24,2°; 2 16,7°; 3 −16,7°; 4 0°; 5 0°; 6 −11,3°; 7 24,2°; 8 16,7°.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op rtk fs2 fs2--wide not-content" style="--op-h: 280px; --op-hm: 250px; --op-ar: 1.4; --fs2-pic: 2.1fr" data-op-rtk>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="group" aria-label="Линза, падающий на неё луч и его продолжение, которое можно поворачивать"></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Наклон луча за линзой</span><output data-o="a"></output><input type="range" min="-45" max="45" step="1" value="0" data-in="a" aria-label="Наклон луча за линзой, градусы" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-do="check">Проверить</button>
+				<button type="button" class="g7__btn" data-do="show">Показать построение</button>
+				<button type="button" class="g7__btn" data-do="next">Другой луч</button>
+				<span class="g7__label" data-o="n"></span>
+			</div>
+			<p class="g7__msg op-full" aria-live="polite" data-o="msg"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Точки <i>F</i> — фокусы линзы, <i>F</i> = 10 см. Масштаб одинаков по обеим осям.</figcaption>
+</figure>
+
+<style is:global>
+	.op.rtk .g7__msg {
+		min-height: 4.8em;
+	}
+	@container (max-width: 34rem) {
+		.op.rtk .g7__msg {
+			min-height: 7em;
+		}
+	}
+	@container (max-width: 21rem) {
+		.op.rtk .g7__msg {
+			min-height: 9em;
+		}
+	}
+	.igf-view__holder .op.rtk .g7__msg {
+		min-height: calc(5lh + 1.2rem);
+	}
+	.op.rtk .g7__slider output {
+		min-width: 2.6rem;
+		text-align: right;
+	}
+	.op.rtk .g7__msg.is-wrong {
+		background: color-mix(in oklab, var(--g7-red) 20%, var(--sl-color-gray-6));
+	}
+	.op.rtk .g7__msg b {
+		color: var(--sl-color-white);
+	}
+	.op .g7__svg .rtk-mine {
+		stroke-width: 3;
+	}
+	.op .g7__svg .is-wrong {
+		--c: var(--g7-red);
+	}
+</style>
+
+<script>
+	import { DEG, bend, deg, secondaryFocus } from './op';
+	import { along, axis, dot, ext, f1, head, it, lens, limit, mk, movable, placeLabel, path, plot, ray, slider, stage, txt, type P, type Plot } from './ui';
+
+	const BY_FOCUS = 'Прямая через <i>O</i> параллельна лучу. Луч пойдёт в точку, где она пересекает фокальную плоскость.';
+	const BY_FRONT = 'Нужная фокальная плоскость — перед линзой. Луч пойдёт так, будто вышел из точки, где её пересекла прямая.';
+	interface Case {
+		F: number;
+		a: number;
+		y: number;
+		start: number; // the first position of the pupil's ray, °
+		S?: number; // the ray comes from the point S on the axis at this distance
+		hint: string;
+		why: string;
+	}
+	const CASES: Case[] = [
+		{ F: 10, a: -0.15, y: 3, start: 0, hint: BY_FOCUS, why: 'Луч идёт через побочный фокус за линзой.' },
+		{ F: -10, a: -0.1, y: 4, start: -6, hint: BY_FRONT, why: 'Луч идёт так, будто вышел из побочного фокуса перед линзой.' },
+		{ F: 10, a: -0.3, y: 0, start: 0, hint: 'Через какую точку линзы идёт луч?', why: 'Через оптический центр луч идёт, не меняя направления.' },
+		{ F: 10, a: 0.4, y: 4, start: 22, hint: 'Луч прошёл через фокус.', why: 'Луч прошёл через фокус, поэтому за линзой он параллелен главной оптической оси.' },
+		{ F: -10, a: -0.4, y: 4, start: -22, hint: 'Продолжите луч за линзу: куда он направлен?', why: 'Луч направлен в фокус за линзой, поэтому за линзой он параллелен главной оптической оси.' },
+		{ F: 10, a: 0.2, y: 4, start: 11, S: 20, hint: BY_FOCUS, why: 'Луч пересечёт ось в точке <i>S</i><sub>1</sub>, в 20 см за линзой.' },
+		{ F: -10, a: 0.15, y: 3, start: 0, S: 20, hint: BY_FRONT, why: 'Продолжение луча пересекает ось в точке <i>S</i><sub>1</sub>, в 6,7 см перед линзой.' },
+		{ F: 10, a: 0.6, y: 3, start: 0, S: 5, hint: BY_FOCUS, why: 'Продолжение луча пересекает ось в точке <i>S</i><sub>1</sub>, в 10 см перед линзой.' },
+	];
+	const HALF = 6.6;
+	const R = 8.5; // the handle's distance from the point on the lens
+	const TOL = 2; // °
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-rtk]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.op-draw');
+		let n = 0;
+		let shown = false;
+		let helped = false; // the focal plane and the secondary axis are drawn after a wrong answer
+		let state: '' | 'right' | 'wrong' = '';
+		let size: [number, number] = [0, 0];
+		let p: Plot | null = null;
+		let spot: [number, number] | null = null; // where the name of the secondary focus stands; it stays while the ray is turned
+		const input = slider(root, 'a', () => turned());
+		const g = { back: mk(svg, 'g'), mine: mk(svg, 'g'), knob: mk(svg, 'g'), top: mk(svg, 'g') };
+		g.knob.innerHTML = '<circle class="op-halo" r="19"/><circle class="op-knob" r="8"/>';
+		g.knob.setAttribute('role', 'slider');
+		g.knob.setAttribute('aria-label', 'Повернуть луч за линзой');
+
+		const say = (html: string, cls = '') => {
+			const m = q('[data-o="msg"]');
+			m.className = `g7__msg op-full ${cls}`;
+			m.innerHTML = html;
+		};
+		const draw = () => {
+			if (!p) return;
+			const c = CASES[n];
+			const right = bend(c.a, c.y, c.F);
+			const from: P = c.S ? [-c.S, 0] : along([0, c.y], c.a, p.x0);
+			const at: P = [0, c.y];
+			const sf = secondaryFocus(c.a, c.F);
+			let s = axis(p);
+			const x1 = Math.abs(right) > 0.01 ? -c.y / right : Infinity; // where the outgoing ray (or its extension) crosses the axis
+			for (const x of [-10, 10]) {
+				// the letter keeps clear of the secondary axis and of the point S₁
+				const up = (shown || helped) && (c.a * x < 0 || (shown && c.S && Math.abs(x1 - x) < 0.5));
+				let [dx, dy] = [(shown || helped) && x === c.F ? 9 * Math.sign(x) : 0, up ? -8 : 18];
+				// between the ray from S and the secondary axis there is little room: over the axis on a large drawing, under both on a small one
+				if ((shown || helped) && c.S === 20 && x < 0) [dx, dy] = [9, p.sx < 10 ? 27 : -6];
+				s += dot(p, [x, 0], '', 3.2) + txt(p.X(x) + dx, p.Y(0) + dy, it('F'));
+			}
+			let top = '';
+			if (shown || helped) s += path(p, [[c.F, 8.4], [c.F, -8.4]], 'op-plane') + path(p, [[p.x0, c.a * p.x0], [p.x1, c.a * p.x1]], 'op-side');
+			if (shown) {
+				if (c.F < 0) s += ext(p, at, sf);
+				if (c.S) {
+					if (x1 < 0) s += ext(p, at, [x1, 0]);
+					top += dot(p, [x1, 0], 'op-img', 4.4) + txt(p.X(x1) + (x1 < 0 ? -2 : 4), p.Y(0) + (x1 < 0 ? 19 : -9), it('S', '1'), 'op-img');
+				}
+				s += ray(p, [at, along(at, right, p.x1)], [0.75], 'op-ok');
+				top += dot(p, sf, 'op-fp', 5) + '<text class="t-halo op-fp" data-sf>побочный фокус</text>';
+			}
+			s += lens(p, 0, HALF, c.F > 0) + dot(p, [0, 0], '', 3) + txt(p.X(0) + (c.y === 0 ? 12 : 11), p.Y(0) + (c.y === 0 ? -8 : 18), it('O'));
+			s += ray(p, [from, at], [c.S === 5 ? 0.5 : 0.6]);
+			if (c.S) s += dot(p, from, 'op-lt', 4.4) + txt(p.X(from[0]), p.Y(0) - 9, it('S'));
+			g.back.innerHTML = s;
+			g.top.innerHTML = top;
+			const label = g.top.querySelector<SVGTextElement>('[data-sf]');
+			if (label) {
+				const P = p;
+				const seg = (a: P, b: P): [number, number, number, number] => [P.X(a[0]), P.Y(a[1]), P.X(b[0]), P.Y(b[1])];
+				const far = (k: number, y0: number, x: number): P => [x, y0 + k * x];
+				const lines = [seg(from, at), seg(at, far(right, c.y, P.x1)), seg(far(c.a, 0, P.x0), far(c.a, 0, P.x1)), seg([P.x0, 0], [P.x1, 0]), seg([c.F, 8.4], [c.F, -8.4]), seg([0, HALF], [0, -HALF])];
+				if (c.F < 0) lines.push(seg(at, sf));
+				const turn = Number(input.value) * DEG;
+				lines.push(seg(at, [12 * Math.cos(turn), c.y + 12 * Math.sin(turn)]));
+				const [fx, fy] = [P.X(c.F), P.Y(sf[1])];
+				const places: [number, number][] = [];
+				for (const dy of [15, 24, 34, 46, 60]) for (const dx of [62, 80, -62, -80, 0]) for (const s of [Math.sign(sf[1]) || 1, -(Math.sign(sf[1]) || 1)]) places.push([fx + dx * Math.sign(c.F), fy - s * dy]);
+				const b = placeLabel(label, spot ? [spot] : places, { x: 3, y: 3, w: size[0] - 6, h: size[1] - 6 }, [], lines);
+				spot = [b.x + b.w / 2, b.y + b.h / 2];
+				// a name that had to stand far from its point is tied to it by a line
+				const [nx, ny] = [limit(fx, b.x + 8, b.x + b.w - 8), fy < b.y ? b.y + 2 : b.y + b.h - 2];
+				if (Math.hypot(fx - nx, fy - ny) > 24) label.insertAdjacentHTML('beforebegin', `<path class="op-thin op-fp" d="M${f1(nx)} ${f1(ny)}L${f1(fx)} ${f1(fy)}"/>`);
+			}
+			// the pupil's ray: to the handle, then thin to the edge
+			const a = Number(input.value) * DEG;
+			const k: P = [R * Math.cos(a), c.y + R * Math.sin(a)];
+			const cls = state === 'right' ? 'op-ok' : state === 'wrong' ? 'is-wrong' : 'op-lt';
+			const [kx, ky, bx, by] = [p.X(k[0]), p.Y(k[1]), p.X(0), p.Y(c.y)];
+			const L = Math.hypot(kx - bx, ky - by);
+			const [ux, uy] = [(kx - bx) / L, (ky - by) / L];
+			const e: [number, number] = [kx + ux * 38, ky + uy * 38];
+			g.mine.innerHTML = `<path class="op-ray rtk-mine ${cls}" d="M${f1(bx)} ${f1(by)}L${f1(e[0])} ${f1(e[1])}"/><path class="op-head ${cls}" d="${head(e[0] + ux * 8, e[1] + uy * 8, ux, uy, 13, 6)}"/>`;
+			g.knob.setAttribute('transform', `translate(${f1(kx)} ${f1(ky)})`);
+			g.knob.setAttribute('aria-valuenow', input.value);
+			q('[data-o="a"]').textContent = `${input.value.replace('-', '−')}°`;
+			q('[data-o="n"]').textContent = `${n + 1} из ${CASES.length}`;
+		};
+		const layout = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			const x = CASES[n].S === 20 ? 22.5 : small ? 15 : Math.min(24, (W / H) * 10);
+			p = plot(-x, x, 0, W, H / 2);
+			spot = null;
+			draw();
+		};
+		const turned = () => {
+			if (state) {
+				state = '';
+				say('Поверните луч и нажмите «Проверить».');
+			}
+			draw();
+		};
+		const load = () => {
+			shown = false;
+			helped = false;
+			state = '';
+			input.value = String(CASES[n].start);
+			q('[data-do="show"]').textContent = 'Показать построение';
+			say('Поверните луч и нажмите «Проверить».');
+			layout();
+		};
+		movable(
+			g.knob,
+			svg,
+			() => {
+				const a = Number(input.value) * DEG;
+				return [p!.X(R * Math.cos(a)), p!.Y(CASES[n].y + R * Math.sin(a))];
+			},
+			(x, y) => {
+				const v = Math.atan2(p!.Y(CASES[n].y) - y, Math.max(1, x - p!.X(0))) / DEG;
+				input.value = String(Math.round(limit(v, -45, 45)));
+				turned();
+			},
+			[0, 3],
+		);
+		// an arrow key turns the ray by one degree, not by pixels
+		g.knob.addEventListener(
+			'keydown',
+			(e) => {
+				const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[(e as KeyboardEvent).key];
+				if (!d) return;
+				e.preventDefault();
+				e.stopImmediatePropagation();
+				input.value = String(limit(Number(input.value) + d, -45, 45));
+				turned();
+			},
+			{ capture: true },
+		);
+		q('[data-do="check"]').addEventListener('click', () => {
+			const c = CASES[n];
+			if (Math.abs(Number(input.value) - deg(bend(c.a, c.y, c.F))) <= TOL) {
+				state = 'right';
+				if (!shown) spot = null;
+				shown = true;
+				q('[data-do="show"]').textContent = 'Скрыть построение';
+				say(`<b>Верно.</b> ${c.why}`, 'is-right');
+			} else {
+				state = 'wrong';
+				helped ||= c.hint === BY_FOCUS || c.hint === BY_FRONT;
+				say(`<b>Подумайте ещё.</b> ${c.hint}`, 'is-wrong');
+			}
+			draw();
+		});
+		q('[data-do="show"]').addEventListener('click', () => {
+			shown = !shown;
+			spot = null;
+			q('[data-do="show"]').textContent = shown ? 'Скрыть построение' : 'Показать построение';
+			if (shown && state !== 'right') say(CASES[n].why);
+			draw();
+		});
+		q('[data-do="next"]').addEventListener('click', () => {
+			n = (n + 1) % CASES.length;
+			load();
+		});
+		stage(svg, (W, H) => {
+			size = [W, H];
+			layout();
+		}, 700);
+		load();
+	}
+</script>

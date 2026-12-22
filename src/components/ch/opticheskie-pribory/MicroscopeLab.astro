@@ -1,0 +1,181 @@
+---
+/**
+ * A microscope: the objective (blue) makes a real image in the focal plane of the eyepiece (violet), the eyepiece works as a
+ * magnifier. The scheme has its own lengths and is not to scale: F₁′ = 2,4 / 1,8 / 1,3 for 4× / 10× / 40×, Δ′ = 8, F₂′ = 3 / 2 for 10× / 20×; the
+ * object stands at F₁′(F₁′ + Δ′)/Δ′, the rays are computed for these lengths. Real numbers (op.ts, microscope): F₁ = 40, 16, 4 мм,
+ * F₂ = 25, 12,5 мм, Δ = 160 мм, Γ₁ = Δ/F₁, eyepiece 250/F₂, field 18 мм/Γ₁ with the 10× eyepiece and half of it with 20×.
+ * Checks (python): 40, 100, 400 with 10× and 80, 200, 800 with 20×; field 4,5, 1,8, 0,45 мм and half; d = 50, 17,6, 4,1 мм.
+ */
+import OpStyles from './OpStyles.astro';
+---
+
+<OpStyles />
+<figure class="g7 g7--stack mk11 op msl fs2 fs2--wide not-content" style="--op-h: 262px; --op-hm: 442px; --op-ar: 1.25; --fs2-pic: 2.2fr" data-op-msl>
+	<div class="g7__grid">
+		<svg class="g7__svg op-draw" role="img" aria-label="Схема хода лучей в микроскопе и круглое поле зрения: кожица лука из длинных клеток"></svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<span class="g7__label">Объектив:</span>
+				<div class="g7__seg msl-1" role="group" aria-label="Объектив" data-pick="ob">
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="40">4×</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="16">10×</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="4">40×</button>
+				</div>
+			</div>
+			<div class="g7__row">
+				<span class="g7__label">Окуляр:</span>
+				<div class="g7__seg msl-2" role="group" aria-label="Окуляр" data-pick="oc">
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="25">10×</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="12.5">20×</button>
+				</div>
+			</div>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc msl-calc" aria-live="off">
+		<li><span>Объектив: Δ/<i class="op-c1">F</i><sub>1</sub> = <span data-o="g1"></span></span><b class="op-c1" data-o="G1"></b></li>
+		<li><span>Окуляр: <i>d</i><sub>0</sub>/<i class="op-c2">F</i><sub>2</sub> = <span data-o="g2"></span></span><b class="op-c2" data-o="G2"></b></li>
+		<li><span>От предмета до объектива <i>d</i></span><b data-o="d"></b></li>
+		<li class="is-warm"><span>Микроскоп увеличивает</span><b data-o="G"></b></li>
+	</ul>
+	<figcaption class="g7__caption">Схема не в масштабе, настоящие расстояния записаны ниже неё: Δ&nbsp;=&nbsp;160&nbsp;мм, <i>d</i><sub>0</sub>&nbsp;=&nbsp;250&nbsp;мм. Δ&nbsp;— расстояние между фокусами объектива и окуляра. Кожица лука, клетки длиной около четверти миллиметра.</figcaption>
+</figure>
+
+<style is:global>
+	.msl .msl-1 .g7__btn[aria-pressed='true'],
+	.msl .msl-1 .g7__btn[aria-pressed='true']:hover {
+		background: var(--op-1);
+	}
+	.msl .msl-2 .g7__btn[aria-pressed='true'],
+	.msl .msl-2 .g7__btn[aria-pressed='true']:hover {
+		background: var(--op-2);
+	}
+	.msl .msl-calc {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	@container (max-width: 34rem) {
+		.msl .msl-calc {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.op .g7__svg .msl-field {
+		fill: hsl(46, 72%, 86%);
+	}
+	.op .g7__svg .msl-rim {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 3;
+	}
+	.op .g7__svg .msl-walls {
+		fill: none;
+		stroke: hsl(30, 48%, 40%);
+	}
+	.op .g7__svg .msl-nuclei {
+		fill: hsl(16, 62%, 40%);
+	}
+	.op .g7__svg .msl-bar {
+		fill: none;
+		stroke: hsl(222, 40%, 14%);
+		stroke-width: 2.4;
+	}
+	.op .g7__svg text.msl-num {
+		fill: hsl(222, 40%, 14%);
+		stroke: hsl(46, 72%, 86%);
+		font-weight: 700;
+	}
+</style>
+
+<script>
+	import { bend, microscope } from './op';
+	import { onion } from './onion';
+	import { along, axis, choice, dim, dot, eye, f1, it, lens, mk, num, numT, path, plot, ray, stage, thing, txt } from './ui';
+
+	const SHOWN: Record<string, number> = { 40: 2.4, 16: 1.8, 4: 1.3, 25: 3, 12.5: 2 }; // lengths of the scheme
+	const [DELTA, IMAGE] = [8, 1.3];
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-op-msl]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const id = `msl-${uid++}`;
+		const svg = q<SVGSVGElement>('.op-draw');
+		svg.innerHTML = `<defs><clipPath id="${id}"><circle/></clipPath></defs>`;
+		const scheme = mk(svg, 'g');
+		const view = mk(svg, 'g');
+		let F1 = 40;
+		let F2 = 25;
+		let size: [number, number] = [0, 0];
+		const draw = () => {
+			const [W, H] = size;
+			if (!W) return;
+			const small = W < 480;
+			const under = small || H > 0.6 * W; // the view under the scheme, not beside it
+			const w = under ? Math.min(W, 520) : W - 236;
+			const y0 = small ? 92 : 108;
+			const p = plot(-4, small ? 20.2 : 18.8, under ? (W - w) / 2 : 0, under ? (W + w) / 2 : w, y0, small ? 1.9 : under ? 1.35 : 1.75);
+			const [a, b] = [SHOWN[F1], SHOWN[F2]];
+			const d = (a * (a + DELTA)) / DELTA;
+			const xi = a + DELTA; // the image, in the focal plane of the eyepiece
+			const L = xi + b;
+			const h = (IMAGE * d) / xi;
+			let s = `<rect class="op-tube" style="stroke:none" x="${f1(p.X(0))}" y="${f1(p.Y(2.4))}" width="${f1(L * p.sx)}" height="${f1(4.8 * p.sy)}"/>` + axis(p);
+			s += path(p, [[xi, 2.3], [xi, -2.3]], 'op-plane');
+			const chief = -IMAGE / xi;
+			const y2 = chief * L;
+			const out = bend(chief, y2, b);
+			const xe = L + Math.min(3.9, -y2 / out); // the eye: where the middle ray crosses the axis
+			for (const y1 of [0.85, 0, -0.85]) {
+				const s1 = (-IMAGE - y1) / xi;
+				const y = y1 + s1 * L;
+				s += ray(p, [[-d, h], [0, y1], [L, y], along([L, y], bend(s1, y, b), xe)], [0, 0.42, y1 ? 0 : 0.5]);
+			}
+			s += lens(p, 0, 1.5, true, 'op-1') + lens(p, L, 2.35, true, 'op-2');
+			s += thing(p, -d, h, 'op-obj') + thing(p, xi, -IMAGE, 'op-img') + dot(p, [a, 0], 'op-1', 3.6) + dot(p, [xi, 0], 'op-2', 3.6);
+			s += eye(p.X(xe), p.Y(y2 + out * (xe - L)), small ? 14 : 17, -Math.atan(out * (p.sy / p.sx)));
+			const top = p.Y(2.4) - 9;
+			s += txt(p.X(0) + (small ? 6 : 0), top, 'объектив', 'op-1') + txt(p.X(L), top, 'окуляр', 'op-2');
+			s += txt(p.X(-4) + 4, p.Y(-1.5) + 16, 'предмет', 'op-obj t-small', 'start');
+			s += txt(p.X(xi) - 7, p.Y(-IMAGE) + 21, 'изображение', 'op-img t-small', 'end');
+			const yd = p.Y(-2.4) + 22;
+			for (const x of [0, a, xi, L]) s += `<path class="op-dash" d="M${f1(p.X(x))} ${f1(p.Y(x === a ? 0 : -2.4))}V${f1(yd + 5)}"/>`;
+			s += dim(p.X(0), p.X(a), yd, '', 'op-1') + dim(p.X(a), p.X(xi), yd, 'Δ') + dim(p.X(xi), p.X(L), yd, '', 'op-2');
+			s += txt((p.X(0) + p.X(a)) / 2, yd + 20, it('F', '1'), 'op-1') + txt((p.X(xi) + p.X(L)) / 2, yd + 20, it('F', '2'), 'op-2');
+			scheme.innerHTML = s;
+
+			const m = microscope(F1, F2);
+			const R = small ? 104 : under ? (H - 256) / 2 : 106;
+			const [cx, cy] = under ? [W / 2, H - R - 4] : [W - R - 6, H / 2 + 8];
+			svg.querySelector(`#${id} circle`)!.setAttribute('r', f1(R));
+			const o = onion(m.field, R);
+			const bar = m.field > 3 ? 1 : m.field > 1 ? 0.5 : m.field > 0.6 ? 0.2 : m.field > 0.3 ? 0.1 : 0.05;
+			const bw = (bar / m.field) * 2 * R;
+			const by = R * 0.72;
+			view.setAttribute('transform', `translate(${f1(cx)} ${f1(cy)})`);
+			view.innerHTML =
+				`<g clip-path="url(#${id})"><circle class="msl-field" r="${R}"/><path class="msl-walls" style="stroke-width:${o.wall.toFixed(2)}" d="${o.walls}"/><path class="msl-nuclei" d="${o.nuclei}"/><rect class="msl-field" x="${f1(-bw / 2 - 8)}" y="${f1(by - 21)}" width="${f1(bw + 16)}" height="29" rx="4"/></g><circle class="msl-rim" r="${R}"/>` +
+				`<path class="msl-bar" d="M${f1(-bw / 2)} ${f1(by - 4)}v8m0 -4h${f1(bw)}m0 -4v8"/>` +
+				txt(0, by - 7, `${numT(bar, 2)} мм`, 'msl-num') +
+				txt(0, -R - 9, 'Видно в окуляр', 't-b');
+		};
+		const update = () => {
+			const m = microscope(F1, F2);
+			q('[data-o="g1"]').textContent = `160/${F1}`;
+			q('[data-o="G1"]').textContent = `в ${numT(m.g1, 0)} ${m.g1 < 5 ? 'раза' : 'раз'}`;
+			q('[data-o="g2"]').textContent = `250/${numT(F2, 1)}`;
+			q('[data-o="G2"]').textContent = `в ${numT(m.g2, 0)} раз`;
+			q('[data-o="d"]').textContent = `${num(m.d, 1).replace(',0', '')} мм`;
+			q('[data-o="G"]').textContent = `в ${numT(m.g, 0)} раз`;
+			draw();
+		};
+		choice(root, 'ob', (v) => {
+			F1 = Number(v);
+			update();
+		});
+		choice(root, 'oc', (v) => {
+			F2 = Number(v);
+			update();
+		});
+		stage(svg, (W, H) => {
+			size = [W, H];
+			draw();
+		}, 700);
+		update();
+	}
+</script>
