@@ -1,6 +1,7 @@
 /** The arrow of ArrowPick.astro in the browser: choosing its point and direction by tap, by pulling or from the keyboard. */
 import { svgPoint } from '../ch/g7/kit';
-import { snap, vector, type Dir, type Rule } from './spec';
+import { DIRS, snap, vector, type Dir } from './spec';
+import type { Tool } from './tool';
 
 const LENGTH = 58;
 const HEAD = 13;
@@ -8,19 +9,7 @@ const PULL = 14; // units of the drawing: a shorter pull is a tap
 const REACH = 80; // a tap this near the chosen point sets the direction
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left' };
 
-export interface ArrowPicker {
-	at: () => string | null;
-	name: () => string | null;
-	dir: () => Dir | null;
-	reset: (active: boolean) => void;
-	/** Shows the right arrow with its color and letter and locks the picture. */
-	finish: (rule: Extract<Rule, { kind: 'arrow' }>) => void;
-	onChange: (f: () => void) => void;
-}
-
-export const arrowPicker = (svg: SVGSVGElement): ArrowPicker | null => {
-	const root = svg.querySelector<SVGGElement>('[data-arrow]');
-	if (!root) return null;
+export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 	const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
 	const points = [...root.querySelectorAll<SVGGElement>('[data-pt]')];
 	const marks = [...root.querySelectorAll<SVGGElement>('[data-dir]')];
@@ -90,10 +79,10 @@ export const arrowPicker = (svg: SVGSVGElement): ArrowPicker | null => {
 	});
 
 	return {
-		at: () => pt?.dataset.pt ?? null,
-		name: () => pt?.dataset.name ?? null,
-		dir: () => dir,
-		reset: (active) => {
+		given: () => ({ kind: 'arrow', at: pt?.dataset.pt ?? null, dir }),
+		says: () => ({ at: pt?.dataset.name ?? 'не выбрана', dir: DIRS.find((d) => d.dir === dir)?.name ?? 'не выбрано' }),
+		reset: (rule) => {
+			const active = rule !== null;
 			pt = null;
 			dir = null;
 			locked = !active;
@@ -105,6 +94,7 @@ export const arrowPicker = (svg: SVGSVGElement): ArrowPicker | null => {
 			paint();
 		},
 		finish: (r) => {
+			if (r.kind !== 'arrow') return;
 			pt = points.find((p) => p.dataset.pt === r.at)!;
 			dir = r.dir;
 			locked = true;
@@ -114,9 +104,11 @@ export const arrowPicker = (svg: SVGSVGElement): ArrowPicker | null => {
 			const { x, y } = place();
 			if (pt.dataset.mid) root.style.setProperty('--it-mid', `${Number(pt.dataset.mid) - x}px`);
 			const v = vector(dir);
-			// the letter stands to the right of the arrow's tip
-			letter.setAttribute('x', (x + v.x * LENGTH + 11).toFixed(1));
-			letter.setAttribute('y', (y + v.y * LENGTH + (v.y > 0 ? 6 : 4)).toFixed(1));
+			// the letter stands to the right of the arrow's tip, above it when the arrow is horizontal
+			const flat = Math.abs(v.y) < 0.1;
+			letter.setAttribute('x', (x + v.x * LENGTH + (flat ? -4 * v.x : 11)).toFixed(1));
+			letter.setAttribute('y', (y + v.y * LENGTH + (flat ? -13 : v.y > 0 ? 6 : 4)).toFixed(1));
+			letter.setAttribute('text-anchor', flat && v.x < 0 ? 'end' : 'start');
 			letter.textContent = r.letter;
 			if (r.sub) {
 				const s = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');

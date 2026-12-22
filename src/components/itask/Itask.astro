@@ -8,11 +8,12 @@
  *     …                                                                                  (all with the same viewBox)
  *   </Itask>
  *
- * Drawings: Graph.astro (a graph from data), ArrowPick.astro inside an <svg> (points for a question of the kind «arrow»), or
- * any own svg. The svg of the case on show has the class `is-on` and the attributes data-q (the question, from 0) and
+ * Drawings: Graph.astro (a graph from data) or any own svg; inside it ArrowPick.astro (points for a question «arrow»), Item.astro (a
+ * thing to number or to mark, «order» and «pick» without cards), Turn.astro (a hand to turn, «turn»); such an svg has role="group".
+ * Force.astro draws a force to scale with its letter. The svg of the case on show has the class `is-on` and the attributes data-q (the question, from 0) and
  * data-state («ask», after a wrong answer «hint», after the right one or the solution «done»), so a moving picture reads them.
  * An element of the drawing with data-when="0" shows during question 0 only, "0.hint" from its first wrong answer on,
- * "0.done" after it is answered.
+ * "0.done" after it is answered; several with spaces: "0.done 1".
  *
  * Behavior (run.ts): cases in a fixed order, a dot opens any of them; a wrong answer gets a hint, after two wrong ones
  * «Показать решение»; a right one says why. A case is solved when all its questions are answered without the
@@ -34,7 +35,8 @@ const { id, label, cases, caption } = Astro.props;
 const panels = cases.flatMap((c, ci) => c.questions.map((q, qi) => ({ q, ci, qi, of: c.questions.length })));
 // «8 см/мин» stays on one line
 const tidy = (html: string) => html.replace(/([\d,]+&nbsp;)?[а-я]+\/[а-я]+/g, '<span class="nw">$&</span>');
-const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g, ' ').length > 13);
+const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+const long = (texts: string[]) => texts.some((t) => plain(t).length > 13);
 ---
 
 <G7Styles />
@@ -59,7 +61,7 @@ const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g,
 				panels.map(({ q, ci, qi }, i) => (
 					<div class:list={['it__panel', i === 0 && 'is-on']} data-c={ci} data-q={qi} data-rule={JSON.stringify(rule(q.answer))} inert={i > 0}>
 						{q.answer.kind === 'number' && (
-							<form class="it__form" data-form novalidate>
+							<form class:list={['it__form', q.answer.unit.length > 7 && 'it__form--set']} data-form novalidate>
 								<label class="it__field">
 									<span class="sr-only">{`Ответ, ${q.answer.unit}`}</span>
 									<input type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" size="6" data-input />
@@ -84,8 +86,31 @@ const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g,
 							</div>
 						)}
 						{q.answer.kind === 'arrow' && (
-							<form class="it__form it__form--arrow" data-form novalidate>
-								<p class="it__set"><span>Точка: <b data-set-at>не выбрана</b></span><span>Направление: <b data-set-dir>не выбрано</b></span></p>
+							<form class="it__form it__form--set" data-form novalidate>
+								<p class="it__set"><span>Точка: <b data-set="at">не выбрана</b></span><span>Направление: <b data-set="dir">не выбрано</b></span></p>
+								<button type="submit" class="g7__btn g7__btn--go" data-check>Проверить</button>
+							</form>
+						)}
+						{(q.answer.kind === 'order' || q.answer.kind === 'pick') && (
+							<form class={`it__form it__form--${q.answer.cards ? 'cards' : 'set'}`} data-form novalidate>
+								{q.answer.cards ? (
+									<div class="it__cards" role="group" aria-label="Варианты ответа">
+										{q.answer.cards.map((c) => (
+											<button type="button" class="g7__btn it__card" data-item={c.id} data-name={plain(c.text)} aria-pressed="false">
+												<span class:list={['it__badge', q.answer.kind === 'pick' && 'it__badge--box']} data-badge aria-hidden="true" />
+												<span set:html={tidy(c.text)} />
+											</button>
+										))}
+									</div>
+								) : (
+									<p class="it__set"><span>{q.answer.kind === 'order' ? 'Расставлено' : 'Отмечено'}: <b data-set="count">0</b></span></p>
+								)}
+								<button type="submit" class="g7__btn g7__btn--go" data-check>Проверить</button>
+							</form>
+						)}
+						{q.answer.kind === 'turn' && (
+							<form class="it__form it__form--set" data-form novalidate>
+								<p class="it__set">{q.answer.readout ? <span>{q.answer.readout.label}: <b data-set="angle">0°</b></span> : <span class="it__tip">Потяните за кружок.</span>}</p>
 								<button type="submit" class="g7__btn g7__btn--go" data-check>Проверить</button>
 							</form>
 						)}
@@ -222,11 +247,12 @@ const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g,
 		display: none;
 	}
 	.it [data-when].is-shown,
-	.it:not(.is-ready) .it__pics > svg:first-of-type [data-when='0'] {
+	.it:not(.is-ready) .it__pics > svg:first-of-type [data-when~='0'] {
 		display: inline;
 		animation: it-in 0.35s;
 	}
 	.it .it__pics text {
+		pointer-events: none; /* a label over a thing to tap does not take the tap */
 		font-variant-numeric: lining-nums tabular-nums;
 	}
 	.it.it .g7__svg .t-small {
@@ -285,9 +311,9 @@ const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g,
 		white-space: nowrap;
 	}
 	.it__field input {
-		width: 4.6rem;
+		width: 4.9rem;
 		min-height: var(--it-tap);
-		padding: 0.3rem 0.6rem;
+		padding: 0.3rem 0.45rem;
 		border: 1.5px solid var(--sl-color-gray-3);
 		border-radius: 0.6rem;
 		background: var(--sl-color-bg);
@@ -385,21 +411,82 @@ const long = (texts: string[]) => texts.some((t) => t.replace(/<[^>]+>|&nbsp;/g,
 	.it .is-locked [data-check] {
 		visibility: hidden;
 	}
+	.it__form--cards {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.it__cards {
+		display: grid;
+		gap: 0.45rem;
+		width: 100%;
+	}
+	.it__card {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		text-align: start;
+	}
+	.it__badge {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 1.6rem;
+		height: 1.6rem;
+		border: 1.5px solid var(--sl-color-gray-3);
+		border-radius: 50%;
+		font-size: var(--sl-text-sm);
+		line-height: 1;
+	}
+	.it__badge--box {
+		border-radius: 0.4rem;
+	}
+	.it .it__card[aria-pressed='true'],
+	.it .it__card[aria-pressed='true']:hover {
+		border-color: var(--sl-color-accent);
+		background: color-mix(in oklab, var(--sl-color-accent) 16%, transparent);
+		color: var(--sl-color-white);
+	}
+	.it__card[aria-pressed='true'] .it__badge {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+	}
+	.it .it__card.is-right,
+	.it .it__card.is-right:hover {
+		border-color: var(--g7-green);
+		background: color-mix(in oklab, var(--g7-green) 30%, transparent);
+	}
+	.is-locked .it__card {
+		cursor: default;
+	}
+	.is-locked .it__card:not(.is-right) {
+		opacity: 0.5;
+	}
+	/* «Проверить» under the cards goes with the answer, as below */
+	.it .is-locked .it__form--cards [data-check] {
+		display: none;
+	}
+	.is-locked > .it__form--cards + .it__fb .it__spare {
+		padding-bottom: calc(2 * var(--it-tap) + 0.6rem + 0.55rem);
+	}
 	/* beside the picture «Проверить» stands under the choice; once it goes, the message moves up and the spare copies keep the height */
 	@container (min-width: 36.01rem) {
-		.it__form--arrow {
+		.it__form--set {
 			flex-direction: column;
 			align-items: flex-start;
 		}
-		.it__form--arrow .it__set {
+		.it__form--set .it__set {
 			flex: none;
 		}
-		.it .is-locked .it__form--arrow [data-check] {
+		.it .is-locked .it__form--set [data-check] {
 			display: none;
 		}
-		.is-locked > .it__form--arrow + .it__fb .it__spare {
+		.is-locked > .it__form--set + .it__fb .it__spare {
 			padding-bottom: calc(2 * var(--it-tap) + 0.6rem + 0.55rem);
 		}
+	}
+	.is-locked .it__tip {
+		visibility: hidden;
 	}
 	/* the message and its buttons lie over invisible copies of every message of the question: the height is the longest one's */
 	.it__fb {

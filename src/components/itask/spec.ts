@@ -4,7 +4,7 @@
  *
  * Texts are HTML strings («<i>s</i>», «5&nbsp;м»). For every question:
  *   ask       the question;
- *   answer    how it is answered and what is right (the four kinds below);
+ *   answer    how it is answered and what is right (the seven kinds below);
  *   hint      after a wrong answer that has no hint of its own; it leads on and never tells the answer;
  *   hint2     the same after the second and later wrong answers (optional);
  *   why       one sentence after a right answer;
@@ -46,7 +46,44 @@ export interface ArrowAnswer {
 	points?: Record<string, string>;
 	dirs?: Partial<Record<Dir, string>>;
 }
-export type Answer = NumberAnswer | ChoiceAnswer | ChangeAnswer | ArrowAnswer;
+/** A card with words in the answer field; without cards the pupil taps the objects of the picture (Item.astro). */
+export interface Card {
+	id: string;
+	text: string;
+}
+/** 3–5 things put in order: they get the numbers 1, 2, 3 … as the pupil taps them, a tap on a numbered one takes it back. */
+export interface OrderAnswer {
+	kind: 'order';
+	/** the ids of all the things, in the right order */
+	right: string[];
+	cards?: Card[];
+	/** the hint for the opposite order, and hints by the first thing that stands in a wrong place */
+	reverse?: string;
+	wrong?: Record<string, string>;
+}
+/** One or several objects of the picture, or statements of a list. */
+export interface PickAnswer {
+	kind: 'pick';
+	right: string[];
+	cards?: Card[];
+	/** the question says how many («выберите два верных утверждения»): another number is not checked */
+	exact?: boolean;
+	/** hints for wrong things, by id, and for a right but incomplete choice */
+	wrong?: Record<string, string>;
+	missing?: string;
+}
+/** A ray, a needle or an arrow turned round a point (Turn.astro): degrees clockwise from «up», as a clock hand. */
+export interface TurnAnswer {
+	kind: 'turn';
+	value: number;
+	/** right within `tol` degrees (default 5); `period` 180 for a line without a head, whose ends are alike */
+	tol?: number;
+	period?: number;
+	traps?: { value: number; hint: string }[];
+	/** the angle written beside the picture: «Угол с перпендикуляром: 35°», counted from `zero`; without it a line how to turn */
+	readout?: { label: string; zero: number };
+}
+export type Answer = NumberAnswer | ChoiceAnswer | ChangeAnswer | ArrowAnswer | OrderAnswer | PickAnswer | TurnAnswer;
 
 export interface Question {
 	ask: string;
@@ -103,7 +140,18 @@ export const messages = (q: Question): Message[] => {
 		a.traps?.forEach((t, i) => add(`trap${i}`, 'no', t.hint));
 	} else if (a.kind === 'choice') a.options.forEach((o, i) => i !== a.right && add(`option${i}`, 'no', o.hint));
 	else if (a.kind === 'change') CHANGES.forEach((c, i) => c.change !== a.right && add(`option${i}`, 'no', a.hints[c.change]));
-	else {
+	else if (a.kind === 'order') {
+		add('empty', 'ask', 'Поставьте все номера: нажимайте по порядку, начиная с первого.');
+		add('reverse', 'no', a.reverse);
+		for (const [id, hint] of Object.entries(a.wrong ?? {})) add(`item:${id}`, 'no', hint);
+	} else if (a.kind === 'pick') {
+		add('empty', 'ask', a.exact ? `Сколько нужно отметить: ${a.right.length}.` : 'Сначала отметьте ответ.');
+		for (const [id, hint] of Object.entries(a.wrong ?? {})) add(`item:${id}`, 'no', hint);
+		add('missing', 'no', a.missing ?? 'Лишнего вы не отметили, но это ещё не всё.');
+	} else if (a.kind === 'turn') {
+		add('empty', 'ask', 'Сначала потяните за кружок на конце.');
+		a.traps?.forEach((t, i) => add(`trap${i}`, 'no', t.hint));
+	} else {
 		add('empty', 'ask', 'Сначала нажмите на точку, потом на стрелку рядом с ней.');
 		for (const [id, hint] of Object.entries(a.points ?? {})) add(`point:${id}`, 'no', hint);
 		for (const [dir, hint] of Object.entries(a.dirs ?? {})) add(`dir:${dir}`, 'no', hint);
@@ -119,11 +167,17 @@ export const messages = (q: Question): Message[] => {
 export type Rule =
 	| { kind: 'number'; value: number; unit: string; tol: number; traps: number[] }
 	| { kind: 'option'; right: number }
-	| { kind: 'arrow'; at: string; dir: Dir; color: string; letter: string; sub: string };
+	| { kind: 'arrow'; at: string; dir: Dir; color: string; letter: string; sub: string }
+	| { kind: 'order'; right: string[] }
+	| { kind: 'pick'; right: string[]; exact: boolean }
+	| { kind: 'turn'; value: number; tol: number; period: number; traps: number[]; zero: number };
 export const rule = (a: Answer): Rule => {
 	if (a.kind === 'number') return { kind: 'number', value: a.value, unit: a.unit, tol: a.tol ?? 0, traps: (a.traps ?? []).map((t) => t.value) };
 	if (a.kind === 'choice') return { kind: 'option', right: a.right };
 	if (a.kind === 'change') return { kind: 'option', right: CHANGES.findIndex((c) => c.change === a.right) };
+	if (a.kind === 'order') return { kind: 'order', right: a.right };
+	if (a.kind === 'pick') return { kind: 'pick', right: a.right, exact: a.exact ?? false };
+	if (a.kind === 'turn') return { kind: 'turn', value: a.value, tol: a.tol ?? 5, period: a.period ?? 360, traps: (a.traps ?? []).map((t) => t.value), zero: a.readout?.zero ?? 0 };
 	return { kind: 'arrow', at: a.at, dir: a.dir, color: a.color, letter: a.letter, sub: a.sub ?? '' };
 };
 
@@ -137,7 +191,18 @@ export const parseNumber = (text: string): { value: number; unit: string } | nul
 };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol + 1e-9 * Math.max(1, Math.abs(b));
 
-export type Given = { kind: 'number'; text: string } | { kind: 'option'; index: number } | { kind: 'arrow'; at: string | null; dir: Dir | null };
+/** The angle between two directions that repeat after `period` degrees. */
+export const apart = (a: number, b: number, period = 360): number => {
+	const d = (((a - b) % period) + period) % period;
+	return Math.min(d, period - d);
+};
+
+export type Given =
+	| { kind: 'number'; text: string }
+	| { kind: 'option'; index: number }
+	| { kind: 'arrow'; at: string | null; dir: Dir | null }
+	| { kind: 'order' | 'pick'; ids: string[] }
+	| { kind: 'turn'; angle: number | null };
 /** `keys`: the messages that fit, the best first (the caller takes the first one the question has). */
 export interface Verdict {
 	result: 'right' | 'wrong' | 'unfinished';
@@ -159,6 +224,26 @@ export const judge = (r: Rule, given: Given): Verdict => {
 		if (given.at !== r.at) return { result: 'wrong', keys: [`point:${given.at}`] };
 		return given.dir === r.dir ? right : { result: 'wrong', keys: [`dir:${given.dir}`] };
 	}
+	if (r.kind === 'order' && given.kind === 'order') {
+		if (given.ids.length < r.right.length) return { result: 'unfinished', keys: ['empty'] };
+		const i = given.ids.findIndex((id, k) => id !== r.right[k]);
+		if (i < 0) return right;
+		const reversed = given.ids.every((id, k) => id === r.right[r.right.length - 1 - k]);
+		return { result: 'wrong', keys: [...(reversed ? ['reverse'] : []), `item:${given.ids[i]}`] };
+	}
+	if (r.kind === 'pick' && given.kind === 'pick') {
+		if (!given.ids.length || (r.exact && given.ids.length !== r.right.length)) return { result: 'unfinished', keys: ['empty'] };
+		const extra = given.ids.filter((id) => !r.right.includes(id));
+		if (extra.length) return { result: 'wrong', keys: extra.map((id) => `item:${id}`) };
+		return given.ids.length === r.right.length ? right : { result: 'wrong', keys: ['missing'] };
+	}
+	if (r.kind === 'turn' && given.kind === 'turn') {
+		if (given.angle === null) return { result: 'unfinished', keys: ['empty'] };
+		const close = (to: number) => apart(given.angle!, to, r.period) <= r.tol + 1e-9;
+		if (close(r.value)) return right;
+		const i = r.traps.findIndex(close);
+		return { result: 'wrong', keys: i < 0 ? [] : [`trap${i}`] };
+	}
 	throw new Error(`itask: an answer «${given.kind}» to a question «${r.kind}»`);
 };
 
@@ -167,3 +252,12 @@ export const nextCase = (from: number, count: number, solved: ReadonlySet<number
 	for (let i = 1; i <= count; i++) if (!solved.has((from + i) % count)) return (from + i) % count;
 	return -1;
 };
+
+/** Does a part of the drawing with this data-when («1», «0.hint», several with spaces) belong to question `q` in `state`? */
+export type State = 'ask' | 'hint' | 'done';
+const STATES: State[] = ['ask', 'hint', 'done'];
+export const shows = (when: string, q: number, state: State): boolean =>
+	when.split(' ').some((w) => {
+		const [n, from = 'ask'] = w.split('.');
+		return Number(n) === q && STATES.indexOf(state) >= STATES.indexOf(from as State);
+	});

@@ -1,9 +1,12 @@
 /**
  * The interactive tasks in the browser: one loop over the frames of the page (Itask.astro). The rules (what is right, which
- * hint fits, which case comes next) are in spec.ts; the arrow in the picture is arrow.ts.
+ * hint fits, which case comes next) are in spec.ts; what is set by hand in the picture or on cards is a tool (tool.ts).
  */
-import { arrowPicker, type ArrowPicker } from './arrow';
-import { DIRS, judge, nextCase, type Given, type Rule } from './spec';
+import { arrowTool } from './arrow';
+import { itemTool } from './items';
+import { judge, nextCase, shows, type Given, type Rule, type State } from './spec';
+import type { Tool } from './tool';
+import { turnTool } from './turn';
 
 const KEY = 'ig:itask:';
 const load = (id: string, count: number): Set<number> => {
@@ -20,7 +23,6 @@ const save = (id: string, solved: Set<number>) => {
 	} catch {}
 };
 
-type State = 'ask' | 'hint' | 'done';
 interface Panel {
 	root: HTMLElement; // the answer field with its messages
 	ask: HTMLElement;
@@ -29,9 +31,19 @@ interface Panel {
 	rule: Rule;
 	last: boolean; // the last question of its case
 	picture: SVGSVGElement | undefined;
-	arrow: ArrowPicker | null;
+	tool: Tool | null;
 	find: <T extends Element>(s: string) => T | null;
 }
+
+/** The tool of a question: its parts are the cards of the answer field, or the parts of the picture that show in this question. */
+const toolOf = (rule: Rule, answer: HTMLElement, picture: SVGSVGElement | undefined, q: number): Tool | null => {
+	if (rule.kind === 'number' || rule.kind === 'option') return null;
+	const cards = [...answer.querySelectorAll<HTMLElement>('[data-item]')];
+	if (cards.length) return itemTool(cards);
+	const parts = (s: string) => [...(picture?.querySelectorAll<SVGGElement>(s) ?? [])].filter((e) => shows(e.closest<SVGElement>('[data-when]')?.dataset.when ?? String(q), q, 'ask'));
+	if (rule.kind === 'order' || rule.kind === 'pick') return itemTool(parts('[data-item]'));
+	return rule.kind === 'turn' ? turnTool(picture!, parts('[data-turn]')[0]) : arrowTool(picture!, parts('[data-arrow]')[0]);
+};
 
 const setUp = (root: HTMLElement) => {
 	const id = root.dataset.itask!;
@@ -41,18 +53,18 @@ const setUp = (root: HTMLElement) => {
 	const nodes = [...root.querySelectorAll<HTMLElement>('.it__panel')];
 	const asks = [...root.querySelectorAll<HTMLElement>('[data-ask]')];
 	const captions = [...root.querySelectorAll<HTMLElement>('[data-cap]')];
-	const arrows = pictures.map((p) => arrowPicker(p));
 	const panels: Panel[] = nodes.map((n, i) => {
-		const c = Number(n.dataset.c);
+		const [c, q] = [Number(n.dataset.c), Number(n.dataset.q)];
+		const rule: Rule = JSON.parse(n.dataset.rule!);
 		return {
 			root: n,
 			ask: asks[i],
 			c,
-			q: Number(n.dataset.q),
-			rule: JSON.parse(n.dataset.rule!),
+			q,
+			rule,
 			last: nodes[i + 1]?.dataset.c !== n.dataset.c,
 			picture: pictures[c],
-			arrow: arrows[c] ?? null,
+			tool: toolOf(rule, n, pictures[c], q),
 			find: <T extends Element>(s: string) => n.querySelector<T>(s),
 		};
 	});
@@ -74,8 +86,7 @@ const setUp = (root: HTMLElement) => {
 		if (!p) return;
 		p.dataset.q = String(now.q);
 		p.dataset.state = state;
-		const shown = { ask: [''], hint: ['', '.hint'], done: ['', '.hint', '.done'] }[state].map((s) => now.q + s);
-		for (const e of p.querySelectorAll<SVGElement>('[data-when]')) e.classList.toggle('is-shown', shown.includes(e.dataset.when!));
+		for (const e of p.querySelectorAll<SVGElement>('[data-when]')) e.classList.toggle('is-shown', shows(e.dataset.when!, now.q, state));
 	};
 	const say = (key: string | null) => {
 		const box = now.find<HTMLElement>('[data-msg]')!;
@@ -107,8 +118,9 @@ const setUp = (root: HTMLElement) => {
 			o.classList.remove('is-right', 'is-wrong');
 			o.removeAttribute('aria-disabled');
 		}
-		p.arrow?.reset(p.rule.kind === 'arrow');
-		if (p.rule.kind === 'arrow') paintSet();
+		for (const x of panels) x.tool?.reset(null);
+		p.tool?.reset(p.rule);
+		paintSet();
 		for (const s of ['solve', 'next', 'end']) p.find<HTMLElement>(`[data-${s}]`)!.hidden = true;
 		say(null);
 		setState('ask');
@@ -133,8 +145,8 @@ const setUp = (root: HTMLElement) => {
 			o.setAttribute('aria-disabled', 'true');
 			if (rule.kind === 'option' && i === rule.right) o.classList.add('is-right');
 		});
-		if (rule.kind === 'arrow') now.arrow?.finish(rule);
-		if (rule.kind === 'arrow') paintSet();
+		now.tool?.finish(rule);
+		paintSet();
 		if (now.last && clean) {
 			solved.add(now.c);
 			save(id, solved);
@@ -168,10 +180,10 @@ const setUp = (root: HTMLElement) => {
 		if (input && document.activeElement === input) input.select();
 	};
 	const paintSet = () => {
-		const a = now.arrow;
-		const dir = a?.dir();
-		now.find('[data-set-at]')!.textContent = a?.name() ?? 'не выбрана';
-		now.find('[data-set-dir]')!.textContent = dir ? DIRS.find((d) => d.dir === dir)!.name : 'не выбрано';
+		for (const [place, text] of Object.entries(now.tool?.says() ?? {})) {
+			const e = now.find(`[data-set="${place}"]`);
+			if (e) e.textContent = text;
+		}
 	};
 
 	for (const p of panels) {
@@ -179,7 +191,7 @@ const setUp = (root: HTMLElement) => {
 			e.preventDefault();
 			if (p.root.classList.contains('is-locked')) return;
 			const input = p.find<HTMLInputElement>('[data-input]');
-			answer(input ? { kind: 'number', text: input.value } : { kind: 'arrow', at: p.arrow!.at(), dir: p.arrow!.dir() });
+			answer(input ? { kind: 'number', text: input.value } : p.tool!.given());
 		});
 		p.find('[data-input]')?.addEventListener('input', (e) => (e.target as Element).classList.remove('is-wrong'));
 		p.root.querySelectorAll('[data-opt]').forEach((o, index) =>
@@ -198,8 +210,8 @@ const setUp = (root: HTMLElement) => {
 			openCase(Math.max(to, 0), true);
 		});
 	}
-	for (const a of arrows)
-		a?.onChange(() => {
+	for (const p of panels)
+		p.tool?.onChange(() => {
 			paintSet();
 			say(null);
 		});
