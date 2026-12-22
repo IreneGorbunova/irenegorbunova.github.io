@@ -1,0 +1,144 @@
+---
+/**
+ * «Удельная энергия связи»: why the curve goes down on both sides. One nucleus of 60 nucleons, 28 of them protons, twice. It is drawn flat, one layer
+ * of balls, moved apart so that every nucleon is in sight (in a real nucleus a nucleon touches up to 12 others, in a layer 6).
+ * Left: springs of the nuclear force go only to the nearest neighbors of the outlined one: 6 inside, 3 at the edge. Right: every one of the
+ * 27 other protons repels the outlined proton; each pushes along the line that joins them with a force ~ 1/r², the thick arrow has the
+ * direction of their sum. A slow pulse of 6 с shows the forces; nothing moves.
+ */
+import FayStyles from './FayStyles.astro';
+---
+
+<FayStyles />
+<figure class="g7 g7--pic spk nucf fay fnb not-content" data-fay-near>
+	<svg class="g7__svg spk-draw" style="--h: 292px; --hm: 560px" role="img" aria-label="Одно и то же ядро дважды. Слева пружины ядерных сил соединяют нуклон только с ближайшими соседями. Справа стрелки от всех остальных протонов сходятся к протону у края, их сумма направлена наружу"></svg>
+	<figcaption class="g7__caption">Ядерные силы связывают нуклон только с соседями, а электрически протон отталкивают все остальные протоны ядра. Нуклоны нарисованы в один слой и раздвинуты.</figcaption>
+</figure>
+
+<style is:global>
+	.fnb .fnb-dim {
+		opacity: 0.3;
+	}
+	.fnb .fnb-on {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.6;
+	}
+	.fnb .fnb-spring {
+		fill: none;
+		stroke: var(--nuc-force);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.fnb .fnb-push {
+		fill: none;
+		stroke: var(--nuc-p);
+		stroke-width: 1;
+	}
+	.fnb .fnb-tip {
+		fill: var(--nuc-p);
+	}
+</style>
+
+<script>
+	import { arrow, fade, nucleon, nucleonFills } from './draw';
+	import { cycle, f1, mk, scheme } from './ui';
+
+	const [A, Z] = [60, 28];
+	const BALL = 0.64; // the drawn radius of a nucleon; neighbors stand 2 apart
+	type Ball = { x: number; y: number; p: boolean };
+	/** 60 touching discs of the radius 1 nearest to a point inside a hexagonal layer, 28 of them protons, spread evenly. */
+	const layer: Ball[] = (() => {
+		const all: Ball[] = [];
+		for (let i = -7; i <= 7; i++) for (let j = -7; j <= 7; j++) all.push({ x: 2 * i + (j % 2 ? 1 : 0) - 0.35, y: j * Math.sqrt(3) - 0.5, p: false });
+		all.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+		const l = all.slice(0, A);
+		// each next proton takes the place with the least repulsion from those already there
+		for (let n = 0; n < Z; n++) {
+			const push = (b: Ball) => l.reduce((s, q) => s + (q.p && q !== b ? 1 / Math.hypot(q.x - b.x, q.y - b.y) ** 3 : 0), 0);
+			l.filter((b) => !b.p).sort((a, b) => push(a) - push(b))[0].p = true;
+		}
+		return l;
+	})();
+	const far = (a: Ball, b: Ball) => Math.hypot(a.x - b.x, a.y - b.y);
+	const touching = (a: Ball) => layer.filter((b) => b !== a && far(a, b) < 2.01);
+	const inside = layer[3];
+	const edge = [...layer].sort((a, b) => a.x + 0.7 * a.y - b.x - 0.7 * b.y)[0]; // upper left
+	const proton = [...layer].filter((b) => b.p).sort((a, b) => b.x - 0.5 * b.y - a.x + 0.5 * a.y)[0]; // upper right
+	const others = layer.filter((b) => b.p && b !== proton);
+
+	/** A spring from the edge of ball a to the edge of ball b. */
+	const spring = (a: Ball, b: Ball, k: number) => {
+		const [ux, uy] = [(b.x - a.x) / 2, (b.y - a.y) / 2];
+		const at = (s: number, o: number) => `${f1((a.x + ux * s - uy * o) * k)} ${f1((a.y + uy * s + ux * o) * k)}`;
+		let d = `M${at(BALL, 0)}L${at(BALL + 0.1, 0)}`;
+		const gap = 2 - 2 * BALL - 0.2;
+		for (let i = 0; i < 4; i++) d += `L${at(BALL + 0.1 + (gap * (i + 0.5)) / 4, i % 2 ? 0.27 : -0.27)}`;
+		return `${d}L${at(2 - BALL - 0.1, 0)}L${at(2 - BALL, 0)}`;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-near]')) {
+		const svg = fig.querySelector('svg')!;
+		let pulse = (_t: number) => {};
+		cycle(fig, 6, (t) => pulse(t));
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const fills = nucleonFills(svg);
+			const [w, h] = narrow ? [W, H / 2] : [W / 2, H];
+			const k = Math.min((w - 56) / 17.6, (h - 40) / 17);
+			const panel = (i: number, title: string) => {
+				const [x, y] = narrow ? [0, i * h] : [i * w, 0];
+				mk(svg, 'text', { class: 't-title', x: f1(x + w / 2), y: y + 18, 'text-anchor': 'middle' }, title);
+				return mk(svg, 'g', { transform: `translate(${f1(x + w / 2)} ${f1(y + 26 + (h - 30) / 2)})` });
+			};
+			if (!narrow) mk(svg, 'path', { class: 'fay-grid', d: `M${f1(w)} 14V${H - 14}` });
+			const draw = (g: Element, bright: (b: Ball) => boolean) => {
+				for (const b of layer) {
+					const e = nucleon(g, b.x * k, b.y * k, k * BALL, b.p, fills);
+					if (!bright(b)) e.classList.add('fnb-dim');
+				}
+			};
+			const ring = (g: Element, b: Ball) => mk(g, 'circle', { class: 'fnb-on', cx: f1(b.x * k), cy: f1(b.y * k), r: f1(k * (BALL + 0.02)) });
+
+			const left = panel(0, 'Притяжение: только соседи');
+			const near = new Set([inside, edge, ...touching(inside), ...touching(edge)]);
+			draw(left, (b) => near.has(b));
+			ring(left, inside);
+			ring(left, edge);
+			const d = [inside, edge].map((a) => touching(a).map((b) => spring(a, b, k)).join('')).join('');
+			const springs = mk(left, 'path', { class: 'fnb-spring', d });
+
+			const right = panel(1, 'Отталкивание: все протоны сразу');
+			draw(right, (b) => b.p);
+			const lines = mk(right, 'g');
+			let [sx, sy] = [0, 0];
+			for (const b of others) {
+				const r = far(b, proton);
+				const [ux, uy] = [(proton.x - b.x) / r, (proton.y - b.y) / r];
+				sx += ux / r ** 2;
+				sy += uy / r ** 2;
+				const [x1, y1, x2, y2] = [(b.x + ux * BALL) * k, (b.y + uy * BALL) * k, (proton.x - ux * 0.75) * k, (proton.y - uy * 0.75) * k];
+				mk(lines, 'path', { class: 'fnb-push', d: `M${f1(x1)} ${f1(y1)}L${f1(x2)} ${f1(y2)}` });
+				// the head stands on the way, for 27 heads at the end would cover each other
+				const [mx, my] = [x1 + (x2 - x1) * 0.55, y1 + (y2 - y1) * 0.55];
+				mk(lines, 'path', { class: 'fnb-tip', d: `M${f1(mx + ux * 4)} ${f1(my + uy * 4)}L${f1(mx - ux * 3 - uy * 3)} ${f1(my - uy * 3 + ux * 3)}L${f1(mx - ux * 3 + uy * 3)} ${f1(my - uy * 3 - ux * 3)}Z` });
+			}
+			ring(right, proton);
+			const s = Math.hypot(sx, sy);
+			const sum = arrow(right, 'var(--nuc-p)', 13, 7);
+			sum.g.querySelector('path')!.setAttribute('style', 'stroke-width:4.6');
+			pulse = (t) => {
+				const u = 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / 6 + Math.PI); // 1 at the start
+				springs.setAttribute('opacity', (0.72 + 0.28 * u).toFixed(2));
+				springs.style.strokeWidth = f1(1.6 + 0.5 * u);
+				fade(lines, 0.45 + 0.55 * u);
+				const len = k * (1.2 + 1.5 * u) + 10;
+				const [ux, uy] = [sx / s, sy / s];
+				const [px, py] = [(proton.x + 0.8 * ux) * k, (proton.y + 0.8 * uy) * k];
+				sum(px, py, px + ux * len, py + uy * len);
+			};
+			pulse(0);
+		});
+	}
+</script>

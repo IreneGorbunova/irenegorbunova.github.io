@@ -1,0 +1,246 @@
+---
+/**
+ * The interactive task of «Карта ядер»: by the place of a radioactive nucleus among the stable ones the pupil finds the kind of its decay and taps the
+ * cell of the daughter nucleus. A piece of the map of 11 × 11 cells round the nucleus (nuclide-map.ts, NUBASE2020): stable cells have the text color, the other
+ * known ones are pale, their kind of decay is not shown. The right answer comes from the table, not from a list here.
+ * Cases: ²²Na β⁺ → ²²Ne, 2,6 года; ¹³¹I β⁻ → ¹³¹Xe, 8,0 сут; ²⁴¹Am α → ²³⁷Np, 433 года; ⁹⁹Mo β⁻ → ⁹⁹Tc, 66 ч (radioactive itself);
+ * ²⁶Al β⁺ → ²⁶Mg, 717 тыс. лет; ²³²Th α → ²²⁸Ra, 14 млрд лет.
+ */
+import FayStyles from './FayStyles.astro';
+---
+
+<FayStyles />
+<figure class="g7 spk nucf fay fdt fs2 fs2--wide not-content" style="--msg: 5; --msgm: 4; --msgf: 6; --fs2-pic: 1.2fr" data-fay-task>
+	<div class="g7__grid">
+		<canvas class="g7__svg spk-draw" style="--h: 322px; --hm: 336px; --ar: 1" tabindex="0" role="application" aria-label="Часть карты ядер вокруг заданного ядра. Стрелки выбирают клетку, в которую ядро перейдёт после распада"></canvas>
+		<div class="g7__side">
+			<p class="fdt-q"><b data-no></b> <span data-ask></span></p>
+			<div class="g7__seg" role="group" aria-label="Вид распада" data-kinds>
+				<button type="button" class="g7__btn" data-v="alpha" aria-pressed="false">α-распад</button>
+				<button type="button" class="g7__btn" data-v="minus" aria-pressed="false">β⁻-распад</button>
+				<button type="button" class="g7__btn" data-v="plus" aria-pressed="false">β⁺-распад</button>
+			</div>
+			<p class="fdt-cell">Новое ядро: <b data-cell></b></p>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-check>Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другое ядро</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Бледные клетки&nbsp;— радиоактивные ядра, остальные&nbsp;— устойчивые.</figcaption>
+</figure>
+
+<style is:global>
+	.fdt canvas {
+		cursor: pointer;
+	}
+	.fdt canvas:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.fdt .g7__side {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.fdt .g7__seg .g7__btn {
+		padding-inline: 0.5rem;
+	}
+	.fdt .fdt-q,
+	.fdt .fdt-cell {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.fdt .fdt-q {
+		min-height: 4lh;
+	}
+	.fdt .fdt-cell {
+		height: 1.8em;
+	}
+	.fdt .fdt-cell b {
+		color: var(--sl-color-white);
+	}
+	.fdt .fdt-tilde {
+		position: relative;
+		display: inline-block;
+	}
+	.fdt .fdt-tilde::after {
+		content: '~';
+		position: absolute;
+		inset: -0.36em 0 auto;
+		text-align: center;
+		line-height: 1;
+	}
+	.fdt sub {
+		line-height: 0;
+		font-size: 0.72em;
+	}
+	@container (max-width: 34rem) {
+		.fdt .fdt-q {
+			min-height: calc(3lh + 0.4rem);
+		}
+	}
+	@container (max-width: 18rem) {
+		.fdt.fdt .fdt-q {
+			min-height: calc(4lh + 0.4rem);
+		}
+		.fdt.fdt .g7__msg {
+			min-height: calc(6lh + 0.9rem);
+		}
+	}
+</style>
+
+<script>
+	import { cell, inks, outline, step, surface, type Frame } from './cells';
+	import { lifeText, loadMap, signOf, titleOf, type NuclideMap } from './nuclides';
+	import { near, press, segment } from './ui';
+
+	const CASES: [number, number][] = [[11, 11], [53, 78], [95, 146], [42, 57], [13, 13], [90, 142]]; // Z, N
+	const HALF = 5; // cells to each side
+	const [LEFT, BOTTOM, PAD] = [33, 36, 4];
+	type Answer = 'alpha' | 'minus' | 'plus';
+	const NU = '<span class="nw"><i>ν</i><sub>e</sub></span>';
+	const ANTI = '<span class="nw"><i class="fdt-tilde">ν</i><sub>e</sub></span>';
+	const OUT: Record<Answer, string> = { alpha: '⁴He', minus: `⁰₋₁e + ${ANTI}`, plus: `⁰₊₁e + ${NU}` };
+	const WHY: Record<Answer, string> = {
+		alpha: 'Вылетают 2&nbsp;протона и 2&nbsp;нейтрона: <i>Z</i> и <i>N</i> уменьшаются на&nbsp;2.',
+		minus: 'Нейтронов слишком много, один из них превращается в протон: <i>N</i> уменьшается на&nbsp;1, <i>Z</i> растёт на&nbsp;1.',
+		plus: 'Нейтронов слишком мало, один протон превращается в нейтрон: <i>Z</i> уменьшается на&nbsp;1, <i>N</i> растёт на&nbsp;1.',
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-task]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const canvas = q<HTMLCanvasElement>('canvas');
+		const msg = q<HTMLElement>('[data-msg]');
+		let map: NuclideMap | null = null;
+		let k = 0;
+		let kind: Answer | '' = '';
+		let to: [number, number] | null = null;
+		let frame: Frame = { x: 0, y: 0, s: 1 };
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+
+		const screen = surface(
+			canvas,
+			(c, W, H) => {
+				const ink = inks(fig);
+				const [Z, N] = CASES[k];
+				const n = 2 * HALF + 1;
+				const s = Math.floor(Math.min((W - LEFT - PAD) / n, (H - BOTTOM - PAD) / n));
+				const x0 = LEFT + Math.floor((W - LEFT - PAD - n * s) / 2);
+				const y0 = PAD + n * s;
+				frame = { x: x0 - (N - HALF) * s, y: y0 + (Z - HALF) * s, s };
+				c.strokeStyle = ink.faint;
+				c.lineWidth = 0.5;
+				c.beginPath();
+				for (let i = 0; i <= n; i++) {
+					c.moveTo(x0 + i * s, PAD);
+					c.lineTo(x0 + i * s, y0);
+					c.moveTo(x0, PAD + i * s);
+					c.lineTo(x0 + n * s, PAD + i * s);
+				}
+				c.stroke();
+				for (let z = Z - HALF; z <= Z + HALF; z++)
+					for (let m = N - HALF; m <= N + HALF; m++) {
+						const u = map?.at(z, m);
+						if (!u) continue;
+						const main = z === Z && m === N;
+						cell(c, frame, u, main ? ink.accent : u.kind === 'stable' ? ink.kinds.stable : ink.faint, ink, main || u.kind === 'stable' ? 1 : 0.55, main);
+					}
+				outline(c, frame, Z, N, ink.accent, ink.paper, 2.6);
+				if (to) {
+					outline(c, frame, to[0], to[1], ink.accent, ink.paper, 2.6);
+					if (to[0] !== Z || to[1] !== N) step(c, frame, [Z, N], to, ink.accent, ink.paper, 2.6, Math.hypot(to[0] - Z, to[1] - N) > 2 ? s * 0.72 : s * 0.5);
+				}
+				c.fillStyle = ink.text;
+				c.font = `11.5px ${ink.font}`;
+				c.textAlign = 'center';
+				for (let m = N - HALF; m <= N + HALF; m++) c.fillText(String(m), frame.x + (m + 0.5) * s, y0 + 14);
+				c.textAlign = 'right';
+				for (let z = Z - HALF; z <= Z + HALF; z++) c.fillText(String(z), x0 - 5, frame.y - (z + 0.5) * s + 4);
+				c.textAlign = 'center';
+				c.font = `italic 15px ${ink.math}`;
+				c.fillText('N', x0 + (n * s) / 2, y0 + 30);
+				c.fillText('Z', x0 - 26, PAD + (n * s) / 2);
+				fig.dataset.at = `${Z},${N}${to ? `;${to}` : ''}`;
+			},
+			420,
+		);
+		const show = () => {
+			press(q('[data-kinds]'), kind);
+			q('[data-cell]').innerHTML = to ? `<i>Z</i> = ${to[0]}, <i>N</i> = ${to[1]}` : 'не выбрано';
+			screen.draw();
+		};
+		const ask = () => {
+			const [Z, N] = CASES[k];
+			q('[data-no]').textContent = `Ядро ${k + 1} из ${CASES.length}.`;
+			q('[data-ask]').innerHTML = `${titleOf(Z, Z + N)} радиоактивен: <span class="nw"><i>Z</i> = ${Z},</span> <span class="nw"><i>N</i> = ${N}.</span> Выберите вид распада и отметьте на карте ядро, которое получится.`;
+			kind = '';
+			to = null;
+			say(Z > 82 ? 'Устойчивых ядер вокруг нет. Вспомните, где на карте их не бывает.' : 'Сравните место ядра с устойчивыми ядрами вокруг.');
+			show();
+		};
+		/** «²²Na → ²²Ne + ⁰₊₁e + νₑ, T = 2,6 года.» and a word about a daughter that is radioactive itself. */
+		const result = () => {
+			const [Z, N] = CASES[k];
+			const u = map!.at(Z, N)!;
+			const d = map!.at(...u.next!)!;
+			const own = d.kind === 'minus' && u.kind === 'minus' ? ` ${titleOf(d.Z, d.A)} тоже радиоактивен.` : '';
+			return `${signOf(Z, u.A)} → ${signOf(d.Z, d.A)} + ${OUT[u.kind as Answer]}, <span class="nw"><i>T</i> = ${lifeText(u.life)}.</span>${own}`;
+		};
+		const mark = (z: number, n: number) => {
+			const [Z, N] = CASES[k];
+			if (Math.abs(z - Z) > HALF || Math.abs(n - N) > HALF) return;
+			to = z === Z && n === N ? null : [z, n];
+			show();
+		};
+		canvas.addEventListener('click', (e) => {
+			const p = screen.at(e);
+			mark(Math.floor((frame.y - p.y) / frame.s), Math.floor((p.x - frame.x) / frame.s));
+		});
+		canvas.addEventListener('keydown', (e) => {
+			const d = ({ ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0] } as Record<string, [number, number]>)[e.key];
+			if (!d) return;
+			e.preventDefault();
+			const [z, n] = to ?? CASES[k];
+			mark(z + d[0], n + d[1]);
+		});
+		segment(q('[data-kinds]'), (b) => {
+			kind = b.dataset.v as Answer;
+			show();
+		});
+		q('[data-check]').addEventListener('click', () => {
+			if (!map) return;
+			if (!kind || !to) return say(!kind ? 'Сначала выберите вид распада.' : 'Отметьте на карте клетку нового ядра.');
+			const [Z, N] = CASES[k];
+			const u = map.at(Z, N)!;
+			if (kind !== u.kind) {
+				const many = u.kind === 'minus';
+				say(Z > 82 ? '<i>Z</i> больше 82: здесь все ядра радиоактивны, ядру нужно стать легче.' : `Сравните с устойчивыми ядрами того же <i>A</i>: нейтронов здесь слишком ${many ? 'много' : 'мало'}.`, 'is-wrong');
+			} else if (to[0] !== u.next![0] || to[1] !== u.next![1]) say('Вид распада верный. Сосчитайте, как изменятся <i>Z</i> и <i>N</i>.', 'is-wrong');
+			else say(`Верно: ${result()}`, 'is-right');
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			ask();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const u = map?.at(...CASES[k]);
+			if (!u) return;
+			kind = u.kind as Answer;
+			to = u.next;
+			show();
+			say(`${WHY[kind]} ${result()}`);
+		});
+		ask();
+		near(fig, () =>
+			loadMap().then((m) => {
+				map = m;
+				screen.draw();
+			}),
+		);
+	}
+</script>

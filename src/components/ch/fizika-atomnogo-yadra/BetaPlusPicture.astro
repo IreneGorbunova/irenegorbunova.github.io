@@ -1,0 +1,118 @@
+---
+/**
+ * «Карта ядер»: the two β-decays that lead to carbon-12, loop 7 с. ¹²B (5 protons, 7 neutrons; T = 20,2 мс): a neutron turns into a proton, an
+ * electron and an electron antineutrino fly out. ¹²N (7 protons, 5 neutrons; T = 11,0 мс): a proton turns into a neutron, a positron and an electron
+ * neutrino fly out. The three nuclei have one scale (packed as in nucleus.ts); the light particles have no size that could be drawn, they are
+ * enlarged. The time is far from real, the neutrinos are drawn a little faster than the electrons. The recoil of the nucleus is not drawn.
+ */
+import FayStyles from './FayStyles.astro';
+---
+
+<FayStyles />
+<figure class="g7 g7--pic spk nucf fay fbp not-content" data-fay-beta>
+	<svg class="g7__svg spk-draw" style="--h: 236px; --hm: 474px" role="img" aria-label="Слева ядро бора-12: лишний нейтрон превращается в протон, вылетают электрон и антинейтрино. Справа ядро азота-12: лишний протон превращается в нейтрон, вылетают позитрон и нейтрино. Оба превращаются в ядро углерода-12, оно в середине"></svg>
+	<figcaption class="g7__caption">Оба ядра превращаются в углерод-12. Частицы увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.fbp .fbp-ring {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2.6;
+	}
+</style>
+
+<script>
+	import { arrow, ball, equation, fade, nucleonFills, nucleus, pack, place, project, type Light, type Nucleon } from './draw';
+	import { cycle, ease, f1, mk, part, scheme } from './ui';
+
+	const T = 7;
+	const ANGLE = 0.5;
+	/** The nucleon of the kind `p` nearest to the viewer: the one that changes. */
+	const front = (n: Nucleon[], p: 0 | 1) => n.map((q, i) => ({ i, z: q[3] === p ? project(q, ANGLE).z : -99 })).sort((a, b) => b.z - a.z)[0].i;
+	const SIDES = [
+		{ Z: 5, sym: 'B', was: 'бор-12', extra: 'лишний нейтрон', kind: 0 as const, light: 'e' as Light, color: 'var(--nuc-e)', decay: 'β⁻', name: 'электрон', nu: 'антинейтрино', dir: -1 },
+		{ Z: 7, sym: 'N', was: 'азот-12', extra: 'лишний протон', kind: 1 as const, light: 'pos' as Light, color: 'var(--fay-pos)', decay: 'β⁺', name: 'позитрон', nu: 'нейтрино', dir: 1 },
+	].map((s) => {
+		const before = pack(12, s.Z, 5);
+		const one = front(before, s.kind);
+		return { ...s, before, one, after: before.map((q, i) => (i === one ? [q[0], q[1], q[2], 1 - s.kind] : q) as Nucleon) };
+	});
+	const carbon = pack(12, 6, 5);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-beta]')) {
+		const svg = fig.querySelector('svg')!;
+		let paint = (_t: number) => {};
+		cycle(fig, T, (t) => paint(t));
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const fills = nucleonFills(svg);
+			const k = narrow ? 12.5 : 13; // px per фм; the radius of the nucleus is 2,75 фм
+			const R = 2.75 * k;
+			const col = W * (W < 310 ? 0.36 : 0.45); // the column of a phone
+			const mid = { x: narrow ? col : W / 2, y: narrow ? H / 2 + 2 : 98 };
+			const at = narrow ? [{ x: col, y: 72 }, { x: col, y: H - 96 }] : [{ x: W * 0.245, y: 98 }, { x: W * 0.755, y: 98 }];
+			const word = (s: string, x: number, y: number, cls = '', anchor = 'middle') => mk(svg, 'text', { class: `${cls} t-halo`, x: f1(x), y: f1(y), 'text-anchor': anchor }, s);
+			const c = mk(svg, 'g', { transform: `translate(${f1(mid.x)} ${f1(mid.y)})` });
+			nucleus(c, carbon, k, fills).turn(ANGLE);
+			if (narrow) {
+				word('углерод-12', mid.x + R + 14, mid.y - 2, 't-title', 'start');
+				word('устойчивое ядро', mid.x + R + 14, mid.y + 15, '', 'start');
+			} else {
+				word('углерод-12', mid.x, mid.y + R + 20, 't-title');
+				word('устойчивое ядро', mid.x, mid.y + R + 37);
+			}
+			const runs = SIDES.map((s, i) => {
+				const o = at[i];
+				// the arrow of the decay
+				const go = arrow(svg, s.color, 10, 5);
+				const [gx, gy] = narrow ? [0, i ? -1 : 1] : [-s.dir, 0];
+				const [from, to] = [R + (narrow ? (i ? 12 : 40) : 12), (narrow ? Math.abs(mid.y - o.y) : Math.abs(mid.x - o.x)) - R - 10];
+				go(o.x + gx * from, o.y + gy * from, o.x + gx * to, o.y + gy * to);
+				word(s.decay, o.x + gx * ((from + to) / 2) + (narrow ? 20 : 0), o.y + gy * ((from + to) / 2) + (narrow ? 5 : -10), 't-title').setAttribute('style', `fill:${s.color};font-size:17px`);
+				// names
+				const [nx, ny, anchor] = narrow ? [o.x + R + 14, o.y - 2, 'start'] : [o.x, o.y + R + 20, 'middle'];
+				const title = word(s.was, nx, ny, 't-title', anchor);
+				const note = word(s.extra, nx, ny + 17, '', anchor);
+				equation(svg, [{ A: 12, Z: s.Z, X: s.sym }, '→', { A: 12, Z: 6, X: 'C' }, '+', { A: 0, Z: s.dir, X: 'e' }, '+', s.kind ? 'nu' : 'anu'], narrow ? W / 2 + (W < 310 ? 24 : 0) : i ? W - 104 : 104, narrow ? (i ? H - 20 : o.y + R + 28) : H - 22, 16);
+				// the particles fly over the empty side of the picture
+				const g = mk(svg, 'g', { transform: `translate(${f1(o.x)} ${f1(o.y)})` });
+				const nu = ball(g, 'nu', 5);
+				const e = ball(g, s.light, 8);
+				const nuName = mk(g, 'text', { class: 't-nu t-halo', 'text-anchor': 'middle' }, s.nu);
+				const eName = mk(g, 'text', { class: 't-halo', 'text-anchor': 'middle', style: `fill:${s.color}` }, s.name);
+				const body = nucleus(g, s.before, k, fills);
+				const p = project(s.before[s.one], ANGLE);
+				const ring = mk(g, 'circle', { class: 'fbp-ring', cx: f1(p.x * k), cy: f1(p.y * k), r: f1(k * 1.1) });
+				const dir = narrow ? -1 : s.dir; // on a phone the words stand to the right, so both fly to the left
+				const reach = (dir > 0 ? W - o.x : o.x) - 34;
+				return { s, title, note, nu, e, nuName, eName, body, ring, reach, dir };
+			});
+			paint = (t) => {
+				for (const { s, title, note, nu, e, nuName, eName, body, ring, reach, dir } of runs) {
+					const done = t >= 1.8 && t < T - 0.35;
+					body.turn(ANGLE, done ? s.after : s.before);
+					ring.setAttribute('opacity', (t < 1.8 ? 0.55 + 0.45 * Math.cos(2 * Math.PI * t * 1.25) ** 2 : 1 - part(t, 2.3, 3)).toFixed(2));
+					title.textContent = done ? 'углерод-12' : s.was;
+					note.textContent = done ? (s.kind ? 'протон → нейтрон' : 'нейтрон → протон') : s.extra;
+					const out = part(t, 1.8, 3.6);
+					const gone = 1 - part(t, T - 0.7, T - 0.35);
+					// both leave to the empty side: the neutrino higher, the electron lower
+					const [ex, ey] = [dir * reach * out, 26 * out];
+					const [nx, ny] = [dir * reach * ease(Math.min(1, out * 1.12)) * 0.98, -46 * out];
+					place(e, ex, ey);
+					place(nu, nx, ny);
+					for (const g of [e, nu]) fade(g, out > 0.02 ? gone : 0);
+					const names = part(t, 3.6, 4) * gone;
+					fade(eName, names);
+					fade(nuName, names);
+					eName.setAttribute('x', f1(dir * reach * 0.92));
+					eName.setAttribute('y', '50');
+					nuName.setAttribute('x', f1(dir * reach * 0.8));
+					nuName.setAttribute('y', '-60');
+				}
+			};
+			paint(0);
+		});
+	}
+</script>

@@ -1,0 +1,221 @@
+---
+/**
+ * «Удельная энергия связи»: E_уд against A = 1 … 250 for the most stable nucleus of every A (nuclides.ts, BOUND, measured masses of
+ * AME2020); the chosen nucleus is a large point and stands beside the graph, built of nucleons at one scale for all: R = 1,2·∛A фм, the
+ * largest fills the panel. The nucleus of A > 40 is made of the A innermost balls of one packing of 250.
+ * «Вершина» shows A = 40 … 80, 8,4 … 8,85 МэВ. Checks, МэВ: ⁴He 7,074, ⁵⁶Fe 8,790, ⁵⁸Fe 8,792, ⁶²Ni 8,795 (the maximum), ²³⁸U 7,570.
+ * E_св is written with as many decimals as its quotient by A needs to give the three decimals of E_уд.
+ */
+import FayStyles from './FayStyles.astro';
+import { pack } from '../sostav-atomnogo-yadra/nucleus';
+const big = pack(250, 0)
+	.map((p) => [p[0], p[1], p[2]])
+	.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+---
+
+<FayStyles />
+<figure class="g7 g7--stack spk nucf fay fbc fs2 fs2--wide not-content" style="--fs2-pic: 1.9fr; --ig-range-c: var(--sl-color-accent)" data-fay-curve data-big={JSON.stringify(big)}>
+	<div class="g7__grid">
+		<svg class="g7__svg spk-draw" style="--h: 280px; --hm: 372px; --ar: 1.36" role="img" aria-label="График удельной энергии связи от массового числа и ядро, которое отмечено на графике"></svg>
+		<div class="g7__side">
+			<label class="g7__slider spk-full"><span>Массовое число <i>A</i></span><output data-o="A"></output><input type="range" min="1" max="250" step="1" value="2" data-in="A" aria-label="Массовое число" /></label>
+			<div class="g7__row spk-full">
+				<div class="g7__seg" role="group" aria-label="Что показать" data-zoom>
+					<button type="button" class="g7__btn" data-v="all" aria-pressed="true">Вся кривая</button>
+					<button type="button" class="g7__btn" data-v="top" aria-pressed="false">Вершина</button>
+				</div>
+				<button type="button" class="g7__btn" data-gain aria-pressed="false">Где выделяется энергия</button>
+			</div>
+			<ul class="g7__read spk-full" style="--read: 17rem" aria-live="polite">
+				<li class="spk-full"><span data-r="name"></span></li>
+				<li><span><i>E</i><sub>св</sub></span><b data-r="total"></b></li>
+				<li class="is-key"><span><i>E</i><sub>уд</sub> = <i>E</i><sub>св</sub> : <i>A</i></span><b data-r="per"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Для каждого массового числа взято одно, самое устойчивое ядро. Массы измерены на опыте.</figcaption>
+</figure>
+
+<style is:global>
+	.fbc .fbc-curve {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.6;
+		stroke-linejoin: round;
+	}
+	.fbc .fbc-pts {
+		fill: var(--sl-color-gray-1);
+	}
+	.fbc .fbc-dot {
+		fill: var(--sl-color-accent);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+	}
+	.fbc .fbc-hit {
+		fill: transparent;
+		cursor: ew-resize;
+		touch-action: pan-y;
+	}
+	.fbc .fbc-line {
+		fill: none;
+		stroke: var(--sl-color-accent);
+		stroke-width: 1.3;
+		stroke-dasharray: 4 4;
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .fbc .g7__read li:first-child {
+			min-height: calc(2lh + 1rem);
+		}
+		.igf-view__holder .fbc .g7__read li:last-child {
+			display: grid;
+			gap: 0.1rem;
+		}
+	}
+	.fbc .g7__read li:first-child {
+		color: var(--sl-color-white);
+		font-weight: 600;
+	}
+</style>
+
+<script>
+	import { arrow, nucleon, nucleonFills, nucleus, pack, type Nucleon } from './draw';
+	import { BOUND, boundOf, titleOf } from './nuclides';
+	import { cycle, f1, fmt, mk, poly, press, scheme, segment, slider, svgPoint, uid, wrap } from './ui';
+
+	const VIEW = {
+		all: { a: [0, 250], e: [0, 9.4], da: 50, de: 1, from: 1, to: 250 },
+		top: { a: [38, 82], e: [8.37, 8.86], da: 10, de: 0.1, from: 40, to: 80 },
+	};
+	const mev = (v: number, d: number) => `${fmt(v, d)}\u00a0МэВ`;
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-curve]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.spk-draw');
+		const big: [number, number, number][] = JSON.parse(fig.dataset.big!);
+		const gain = q<HTMLButtonElement>('[data-gain]');
+		const made = new Map<number, Nucleon[]>();
+		/** The nucleons of the curve's nucleus A; protons spread evenly over the balls ordered from the center outward. */
+		const nucleons = (A: number) => {
+			const { Z } = boundOf(A);
+			if (!made.has(A)) made.set(A, A <= 40 ? pack(A, Z) : big.slice(0, A).map((p, i) => [...p, Math.floor(((i + 1) * Z) / A) > Math.floor((i * Z) / A) ? 1 : 0] as Nucleon));
+			return made.get(A)!;
+		};
+		let zoom: keyof typeof VIEW = 'all';
+		let build = () => {};
+		let paint = () => {};
+		let turn = (_t: number) => {};
+		let clock = 0;
+		const iv = slider(fig, 'A', () => change());
+		cycle(fig, 40, (t) => turn((clock = t)));
+
+		scheme(svg, (W, H, narrow) => {
+			build = () => {
+				svg.replaceChildren();
+				const v = VIEW[zoom];
+				const fills = nucleonFills(svg);
+				const [x0, x1, y0, y1] = narrow ? [34, W - 10, H - 172, 24] : [40, W - 222, H - 40, 26]; // the graph
+				const X = (a: number) => x0 + ((x1 - x0) * (a - v.a[0])) / (v.a[1] - v.a[0]);
+				const Y = (e: number) => y0 - ((y0 - y1) * (e - v.e[0])) / (v.e[1] - v.e[0]);
+				let grid = '';
+				for (let i = Math.ceil(v.a[0] / v.da); i * v.da <= v.a[1]; i++) {
+					const a = i * v.da;
+					grid += `M${f1(X(a))} ${y0}V${y1}`;
+					mk(svg, 'text', { class: 't-small', x: f1(X(a)), y: y0 + 16, 'text-anchor': 'middle' }, String(a));
+				}
+				for (let i = Math.ceil(v.e[0] / v.de - 1e-6); i * v.de <= v.e[1]; i++) {
+					const e = i * v.de;
+					grid += `M${x0} ${f1(Y(e))}H${f1(x1)}`;
+					mk(svg, 'text', { class: 't-small', x: x0 - 6, y: f1(Y(e) + 4), 'text-anchor': 'end' }, fmt(e, v.de < 1 ? 1 : 0));
+				}
+				svg.prepend(mk(svg, 'path', { class: 'fay-grid', d: grid }));
+				mk(svg, 'path', { class: 'fay-ln', d: `M${x0} ${y1 - 6}V${y0}H${f1(x1)}` });
+				mk(svg, 'text', { x: 4, y: 13 }).innerHTML = '<tspan class="t-i">E</tspan><tspan dy="3" font-size="0.75em">уд</tspan><tspan dy="-3" dx="2">, МэВ</tspan>';
+				mk(svg, 'text', { x: f1(x1), y: y0 + 31, 'text-anchor': 'end' }).innerHTML = 'массовое число <tspan class="t-i">A</tspan>';
+				const id = uid('fbc');
+				mk(mk(svg, 'clipPath', { id }), 'rect', { x: x0, y: y1 - 6, width: f1(x1 - x0 + 1), height: y0 - y1 + 8 });
+				const line = mk(svg, 'path', { class: 'fbc-line' });
+				const g = mk(svg, 'g', { 'clip-path': `url(#${id})` });
+				mk(g, 'path', { class: 'fbc-curve', d: poly(BOUND.map((b) => [X(b.A), Y(b.per)])) });
+				if (zoom === 'top') for (const b of BOUND) if (b.A > 37 && b.A < 83) mk(g, 'circle', { class: 'fbc-pts', cx: f1(X(b.A)), cy: f1(Y(b.per)), r: 2.6 });
+				if (gain.getAttribute('aria-pressed') === 'true') {
+					// along the curve: a heavy nucleus goes to the middle under the curve, light ones go up beside its steep part
+					const under = [238, 220, 200, 180, 160, 140, 122].map((A) => [X(A), Y(boundOf(A).per) + 20] as [number, number]);
+					mk(svg, 'path', { class: 'fay-ar', style: '--a:var(--nuc-g)', d: poly(under) });
+					const [p, r] = [under[5], under[6]];
+					arrow(svg, 'var(--nuc-g)')(p[0], p[1], r[0], r[1]);
+					mk(svg, 'text', { class: 't-g t-halo', x: f1(X(168)), y: f1(under[3][1] + 24), 'text-anchor': 'middle' }, 'тяжёлое ядро делится');
+					arrow(svg, 'var(--nuc-g)')(X(2) + 14, Y(1.1), X(4) + 14, Y(6.4));
+					wrap(svg, 'лёгкие ядра соединяются', X(4) + 24, Y(3.6), 100, 16, { class: 't-g t-halo' });
+				}
+				const dot = mk(svg, 'circle', { class: 'fbc-dot', r: 6.5 });
+				const hit = mk(svg, 'rect', { class: 'fbc-hit', x: x0 - 6, y: y1 - 8, width: f1(x1 - x0 + 12), height: y0 - y1 + 24 });
+				const pick = (e: PointerEvent) => {
+					iv.value = String(Math.round(v.a[0] + ((svgPoint(svg, e).x - x0) / (x1 - x0)) * (v.a[1] - v.a[0])));
+					change();
+				};
+				hit.addEventListener('pointerdown', (e) => {
+					hit.setPointerCapture(e.pointerId);
+					pick(e);
+					iv.focus({ preventScroll: true }); // the arrow keys go on from here
+				});
+				hit.addEventListener('pointermove', (e) => hit.hasPointerCapture(e.pointerId) && pick(e));
+
+				// the nucleus
+				const [cx, cy, R] = narrow ? [W * 0.27, H - 66, 60] : [W - 106, H / 2 - 12, 98];
+				const box = mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)})` });
+				const key = narrow ? [W * 0.56, H - 78, 0, 26] : [W - 192, H - 12, 90, 0];
+				(['протон', 'нейтрон'] as const).forEach((s, i) => {
+					nucleon(svg, key[0] + key[2] * i, key[1] + key[3] * i - 4, 7, !i, fills);
+					mk(svg, 'text', { class: 't-small', x: f1(key[0] + key[2] * i + 12), y: f1(key[1] + key[3] * i) }, s);
+				});
+				let shown = 0;
+				let one: ReturnType<typeof nucleus>;
+				paint = () => {
+					const b = boundOf(+iv.value);
+					const [x, y] = [X(b.A), Y(b.per)];
+					dot.setAttribute('cx', f1(x));
+					dot.setAttribute('cy', f1(y));
+					line.setAttribute('d', `M${x0} ${f1(y)}H${f1(x)}V${y0}`);
+					if (shown !== b.A) {
+						shown = b.A;
+						box.replaceChildren();
+						one = nucleus(box, nucleons(b.A), R / 7.56, fills); // 1,2·∛250 = 7,56 фм
+					}
+					turn(clock);
+				};
+				turn = (t) => one?.turn((2 * Math.PI * t) / 40);
+				paint();
+			};
+			build();
+		});
+
+		const change = () => {
+			const b = boundOf(+iv.value);
+			q('[data-o="A"]').textContent = String(b.A);
+			q('[data-r="name"]').innerHTML = `${titleOf(b.Z, b.A)}: <i>Z</i>\u00a0=\u00a0${b.Z}, <i>N</i>\u00a0=\u00a0${b.A - b.Z}`;
+			let d = 1;
+			while (d < 4 && (+b.total.toFixed(d) / b.A).toFixed(3) !== b.per.toFixed(3)) d++;
+			q('[data-r="total"]').textContent = b.A > 1 ? mev(b.total, d) : '0';
+			q('[data-r="per"]').textContent = b.A > 1 ? `${fmt(b.total, d)} : ${b.A} = ${mev(b.per, 3)}` : 'связывать нечего: 0';
+			paint();
+		};
+		const show = (z: keyof typeof VIEW) => {
+			zoom = z;
+			iv.min = String(VIEW[z].from);
+			iv.max = String(VIEW[z].to);
+			press(q('[data-zoom]'), z);
+			build();
+			change();
+		};
+		segment(q('[data-zoom]'), (b) => {
+			const z = b.dataset.v as keyof typeof VIEW;
+			if (z === 'top') gain.setAttribute('aria-pressed', 'false'); // both ends of the arrows are out of this view
+			show(z);
+		});
+		gain.addEventListener('click', () => {
+			gain.setAttribute('aria-pressed', String(gain.getAttribute('aria-pressed') !== 'true'));
+			show('all');
+		});
+		change();
+	}
+</script>

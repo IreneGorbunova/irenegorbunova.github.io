@@ -1,0 +1,184 @@
+---
+/**
+ * «Энергия распада»: ²²⁶Ra → ²²²Rn + ⁴He, loop 8 с, two cases of 4 с. The energy of the decay is Q = (226,02541 − 222,01758 − 4,00260)·931,5 =
+ * 4,87 МэВ (nuclides.ts). Case 1 (94 of 100 decays): radon is born in its ground state, the α-particle gets Q·222/226 = 4,78 МэВ. Case 2 (6 of 100): radon
+ * is born excited, 0,186 МэВ above the ground state (NUBASE2020 and the evaluated decay scheme of ²²⁶Ra), the α-particle gets 4,60 МэВ, then a
+ * γ-quantum of 0,19 МэВ flies out.
+ * Left: the momenta are equal and opposite, the speeds are 1,5·10⁷ and 2,7·10⁵ м/с, 55 : 1; radon is drawn 10 times as fast (the caption says so).
+ * Right: the levels on one scale of energy, only the gap 0,19 is drawn 4 times as high.
+ */
+import FayStyles from './FayStyles.astro';
+---
+
+<FayStyles />
+<figure class="g7 g7--pic spk nucf fay fae not-content" data-fay-alpha>
+	<svg class="g7__svg spk-draw" style="--h: 256px; --hm: 440px" role="img" aria-label="Слева ядро радия-226 распадается: альфа-частица летит вправо, ядро радона-222 медленно влево, их импульсы равны и противоположны. Справа уровни энергии: из радия-226 переход на основной уровень радона-222 в 94 случаях из 100, на возбуждённый уровень 0,19 МэВ в 6 из 100, с него переход с гамма-квантом"></svg>
+	<figcaption class="g7__caption">Скорость радона увеличена в&nbsp;10&nbsp;раз, нижний промежуток между уровнями&nbsp;— в&nbsp;4&nbsp;раза.</figcaption>
+</figure>
+
+<style is:global>
+	.fae .fae-level {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2.4;
+	}
+	.fae {
+		--fae-a: var(--k-alpha);
+	}
+</style>
+
+<script>
+	import { arrow, fade, gamma, nucleonFills, nucleus, pack, place, project, vector, type Nucleon } from './draw';
+	import { decayEnergy, MASS, twoBody } from './nuclides';
+	import { cycle, f1, fmt, mk, part, poly, scheme } from './ui';
+
+	const HALF = 4; // с, one case
+	const LEVEL = 0.186; // МэВ, the first excited state of radon-222
+	const Q = decayEnergy('226Ra', '222Rn', '4He');
+	const CASES = [0, LEVEL].map((e) => twoBody(Q - e, MASS['4He'], MASS['222Rn']));
+	const SLOW = 10; // radon is drawn so many times faster
+	/** 1.52e7 → «1,5·10⁷ м/с» */
+	const speed = (v: number) => {
+		const n = Math.floor(Math.log10(v));
+		return `${fmt(v / 10 ** n, 1)}·10${'⁰¹²³⁴⁵⁶⁷⁸⁹'[n]}\u00a0м/с`;
+	};
+	const ANGLE = 0.4;
+	const radium = pack(226, 88, 11);
+	/** The two protons and two neutrons farthest to the right and toward the viewer: they leave as the α-particle. */
+	const leave = new Set(
+		([0, 1] as const).flatMap((p) =>
+			radium
+				.map((n, i) => ({ i, p: n[3], s: project(n, ANGLE).x + 0.3 * project(n, ANGLE).z }))
+				.filter((n) => n.p === p)
+				.sort((a, b) => b.s - a.s)
+				.slice(0, 2)
+				.map((n) => n.i),
+		),
+	);
+	const radon: Nucleon[] = radium.filter((_, i) => !leave.has(i));
+	const helium = pack(4, 2);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-alpha]')) {
+		const svg = fig.querySelector('svg')!;
+		let paint = (_t: number) => {};
+		cycle(fig, 2 * HALF, (t) => paint(t));
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const fills = nucleonFills(svg);
+			// ---- the decay
+			const [w, h] = narrow ? [W, 196] : [W * 0.6, H];
+			const K = 4.4; // px per фм
+			const R = 7.3 * K;
+			const o = { x: narrow ? 104 : 122, y: h / 2 + (narrow ? 4 : -2) };
+			const WAY = w - o.x - 62;
+			const body = mk(svg, 'g');
+			const nuc = nucleus(body, radium, K, fills);
+			const alpha = mk(svg, 'g');
+			nucleus(alpha, helium, K, fills).turn(ANGLE);
+			const wave = gamma(svg);
+			const pa = arrow(svg, 'var(--sl-color-white)');
+			const pr = arrow(svg, 'var(--sl-color-white)');
+			const va = vector(svg, 'p', 0, 0);
+			const vr = vector(svg, 'p', 0, 0);
+			const two = (anchor: string, color = '') => [0, 1].map((i) => mk(svg, 'text', { class: 't-num t-halo', 'text-anchor': anchor, ...(color && !i ? { style: `fill:${color};font-weight:700` } : {}) }));
+			const ta = two('end', 'var(--fae-a)');
+			const tr = two('start');
+			const name = mk(svg, 'text', { class: 't-title', x: f1(o.x), y: f1(o.y - R - 14), 'text-anchor': 'middle' });
+
+			// ---- the levels
+			const [x0, y0, y1] = narrow ? [40, H - 26, 238] : [w + 34, H - 30, 40];
+			if (narrow) mk(svg, 'path', { class: 'fay-grid', d: `M12 ${h + 8}H${W - 12}` });
+			const px = (y0 - y1) / Q;
+			const Y = (e: number) => (e <= LEVEL ? y0 - e * 4 * px : y0 - e * px);
+			const right = W - 10;
+			mk(svg, 'path', { class: 'fay-ln', d: `M${f1(x0)} ${y1 - 18}V${y0}` });
+			mk(svg, 'path', { class: 'fay-ln', d: `M${f1(x0 - 4)} ${y1 - 11}l4 -9l4 9` });
+			mk(svg, 'text', { x: f1(x0 + 9), y: y1 - 12 }).innerHTML = '<tspan class="t-i">E</tspan>, МэВ';
+			const mid = Y(LEVEL) - 14;
+			mk(svg, 'path', { d: `M${f1(x0 - 7)} ${f1(mid + 3)}l14 -6v-7l-14 6z`, fill: 'var(--g7-paper)' });
+			mk(svg, 'path', { class: 'fay-ln', d: `M${f1(x0 - 7)} ${f1(mid + 3)}l14 -6M${f1(x0 - 7)} ${f1(mid - 4)}l14 -6` });
+			for (const e of [0, LEVEL, Q]) {
+				mk(svg, 'path', { class: 'fay-ln', d: `M${f1(x0 - 4)} ${f1(Y(e))}h8` });
+				mk(svg, 'text', { class: 't-small', x: f1(x0 - 8), y: f1(Y(e) + 4), 'text-anchor': 'end' }, e ? fmt(e, 2) : '0');
+			}
+			const span = right - x0;
+			const [a, b, c] = [x0 + 0.1 * span, x0 + 0.4 * span, x0 + 0.5 * span];
+			mk(svg, 'path', { class: 'fae-level', d: `M${f1(a)} ${f1(Y(Q))}H${f1(x0 + 0.42 * span)}M${f1(b)} ${y0}H${f1(right)}M${f1(x0 + 0.62 * span)} ${f1(Y(LEVEL))}H${f1(right)}` });
+			mk(svg, 'text', { class: 't-title', x: f1(x0 + 0.46 * span), y: f1(Y(Q) + 5) }, 'Ra-226');
+			mk(svg, 'text', { class: 't-title', x: f1(right), y: y0 + 18, 'text-anchor': 'end' }, 'Rn-222');
+			const down = (xa: number, xb: number, e: number) => {
+				const j = arrow(svg, 'var(--fae-a)');
+				j(xa, Y(Q) + 3, xb, Y(e) - 2);
+				return j.g;
+			};
+			const j1 = down(a + 8, c - 6, 0);
+			const j2 = down(x0 + 0.36 * span, x0 + 0.65 * span, LEVEL);
+			const at = (Y(Q) + y0) / 2;
+			const label = (x: number, y: number, s: string, n: string, anchor: string) => {
+				const g = mk(svg, 'g', { 'text-anchor': anchor });
+				mk(g, 'text', { class: 't-halo', x: f1(x), y: f1(y), style: 'fill:var(--fae-a);font-weight:700' }, s);
+				mk(g, 'text', { class: 't-small t-halo', x: f1(x), y: f1(y + 15) }, n);
+				return g;
+			};
+			const l1 = label(x0 + 0.06 * span, at + 22, 'α₁', '94 из 100', 'start');
+			const l2 = label(x0 + 0.6 * span, at - 26, 'α₂', '6 из 100', 'start');
+			// the γ-transition: a wave down to the ground level with a head
+			const gx = x0 + 0.83 * span;
+			const g1 = mk(svg, 'g');
+			const [top, foot] = [Y(LEVEL) + 2, y0 - 8];
+			mk(g1, 'path', { class: 'fay-gamma', d: poly(Array.from({ length: 30 }, (_, i) => [gx + 3.2 * Math.sin((i / 29) * 6 * Math.PI), top + ((foot - top) * i) / 29])) });
+			mk(g1, 'path', { fill: 'var(--nuc-g)', d: `M${f1(gx)} ${y0 - 1}l-5 -9h10z` });
+			mk(g1, 'text', { class: 't-g t-halo', x: f1(right), y: f1(Y(LEVEL) - 8), 'text-anchor': 'end' }, 'γ 0,19\u00a0МэВ');
+
+			paint = (time) => {
+				const k = time < HALF ? 0 : 1;
+				const t = time - k * HALF;
+				const { e1, e2, v1, v2 } = CASES[k];
+				const out = part(t, 0.9, 2.9);
+				const gone = t < 0.3 ? part(t, 0, 0.3) : 1 - part(t, HALF - 0.3, HALF);
+				const broken = t >= 0.9;
+				nuc.turn(ANGLE, broken ? radon : radium);
+				const s = R * 0.7 + (WAY - R * 0.7) * out;
+				const back = (WAY - R * 0.7) * out * ((v2 * SLOW) / v1);
+				place(body, o.x - back, o.y);
+				place(alpha, o.x + s, o.y);
+				fade(body, gone);
+				fade(alpha, broken ? gone : 0);
+				name.textContent = broken ? 'радон-222' : 'радий-226';
+				name.setAttribute('x', f1(o.x - back));
+				fade(name, gone);
+				const seen = broken ? gone * part(t, 1, 1.4) : 0;
+				const P = 40; // px, the same momentum
+				pa(o.x + s + 9, o.y, o.x + s + 9 + P, o.y);
+				pr(o.x - back - R - 1, o.y, o.x - back - R - 1 - P, o.y);
+				place(va, o.x + s + 9 + P * 0.45, o.y - 9);
+				place(vr, o.x - back - R - 1 - P * 0.5, o.y - 9);
+				for (const g of [pa.g, pr.g, va, vr]) fade(g, seen);
+				const words = part(t, 1.9, 2.3) * gone;
+				[`α: ${fmt(e1, 2)}\u00a0МэВ`, speed(v1)].forEach((x, i) => (ta[i].textContent = x));
+				[`радон: ${fmt(e2, 2)}\u00a0МэВ`, speed(v2)].forEach((x, i) => (tr[i].textContent = x));
+				ta.forEach((x, i) => {
+					x.setAttribute('x', f1(w - 14));
+					x.setAttribute('y', f1(o.y - 48 + 16 * i));
+					fade(x, words);
+				});
+				tr.forEach((x, i) => {
+					x.setAttribute('x', '12');
+					x.setAttribute('y', f1(o.y + R + 26 + 16 * i));
+					fade(x, words);
+				});
+				// the levels follow the case
+				const on = (g: Element, yes: boolean) => fade(g, yes ? 1 : 0.32);
+				on(j1, !k && broken);
+				on(l1, !k && broken);
+				on(j2, !!k && broken);
+				on(l2, !!k && broken);
+				const u = k ? part(t, 2, 3.5) : 0;
+				on(g1, u > 0);
+				place(wave, o.x - back + 20 + 70 * u, o.y + 24 + 62 * u, 0.72);
+				fade(wave, u > 0 && u < 1 ? Math.min(1, 6 * u, 5 * (1 - u)) : 0);
+			};
+			paint(0);
+		});
+	}
+</script>

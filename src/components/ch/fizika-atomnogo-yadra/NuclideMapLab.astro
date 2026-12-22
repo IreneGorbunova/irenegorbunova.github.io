@@ -1,0 +1,440 @@
+---
+/**
+ * «Карта ядер»: all 3340 nuclides observed by 2020 (nuclide-map.ts, NUBASE2020), N to the right, Z upward, equal scales, a color for the main kind of
+ * decay. The table is loaded when the figure comes near the screen. Views: the whole map; light N 0–32, Z 0–24; medium N 45–90, Z 36–66; heavy
+ * N 110–162, Z 74–103. On the whole map the chosen cell has a ring and stands enlarged, with its neighbors, in the free corner.
+ * «Путь до устойчивого ядра» goes cell by cell by the main decay of each nucleus, 0,5 с of the screen a step.
+ * Checks: 253 stable cells and 22 with T > 10¹² years; ⁴⁰Ca is the last stable one with N = Z; ²⁰⁸Pb N : Z = 1,54, ²³⁸U 1,59; ²³²Th reaches ²⁰⁸Pb in
+ * 10 steps, 6 α and 4 β⁻.
+ */
+import FayStyles from './FayStyles.astro';
+const VIEWS = [['all', 'Вся карта'], ['light', 'Лёгкие ядра'], ['medium', 'Средние'], ['heavy', 'Тяжёлые']];
+const KINDS = [['stable', 'устойчивые'], ['minus', 'β⁻'], ['plus', 'β⁺'], ['alpha', 'α'], ['fission', 'деление']];
+---
+
+<FayStyles />
+<figure class="g7 g7--stack spk nucf fay fnm fs2 fs2--wide not-content" style="--fs2-pic: 1.9fr" data-fay-map>
+	<div class="g7__grid">
+		<canvas class="g7__svg spk-draw" style="--h: 332px; --hm: 236px; --ar: 1.42" tabindex="0" role="application" aria-label="Карта ядер: по горизонтали число нейтронов, по вертикали число протонов. Стрелки переходят к соседнему ядру"></canvas>
+		<div class="g7__side">
+			<div class="fnm-row spk-full">
+				<div class="g7__seg" role="group" aria-label="Часть карты" data-view>
+					{VIEWS.map(([v, s], i) => <button type="button" class="g7__btn" data-v={v} aria-pressed={i ? 'false' : 'true'}>{s}</button>)}
+				</div>
+				<div class="fnm-pad" role="group" aria-label="Соседнее ядро">
+					{[['-1,0', '←', 'на один нейтрон меньше'], ['1,0', '→', 'на один нейтрон больше'], ['0,-1', '↓', 'на один протон меньше'], ['0,1', '↑', 'на один протон больше']].map(([d, s, l]) => <button type="button" class="g7__btn" data-go={d} aria-label={l}>{s}</button>)}
+				</div>
+				<div class="fnm-kinds" role="group" aria-label="Выделить ядра">
+					{KINDS.map(([v, s]) => <button type="button" class="g7__btn" data-kind={v} aria-pressed="false"><i class="fnm-box" style={`background: var(--k-${v})`} />{s}</button>)}
+				</div>
+				<button type="button" class="g7__btn g7__btn--go" data-path>Путь до устойчивого ядра</button>
+			</div>
+			<div class="g7__msg spk-full" aria-live="polite">
+				<p class="fnm-now" data-now></p>
+				<p class="fnm-way" data-way></p>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Каждая клетка&nbsp;— ядро, которое наблюдали на опыте: всего их 3340. Для ядер, которые распадаются по-разному, показан главный вид распада. Фиолетовые клетки: ядро выбрасывает протон или нейтрон.</figcaption>
+</figure>
+
+<style is:global>
+	.fnm canvas {
+		touch-action: pan-y;
+		cursor: pointer;
+	}
+	.fnm canvas:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+	.fnm .g7__side {
+		gap: 0.5rem;
+	}
+	.fnm .fnm-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.45rem 0.6rem;
+	}
+	.fnm .fnm-pad,
+	.fnm .fnm-kinds {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+	}
+	.fnm .fnm-pad .g7__btn {
+		min-width: 40px;
+		min-height: 40px;
+		padding: 0;
+	}
+	.fnm .g7__seg .g7__btn {
+		min-height: 38px;
+		padding-inline: 0.55rem;
+	}
+	.fnm .fnm-kinds .g7__btn {
+		padding-inline: 0.5rem;
+		min-height: 36px;
+	}
+	.fnm .fnm-box {
+		display: inline-block;
+		width: 0.7em;
+		height: 0.7em;
+		margin-right: 0.35em;
+		border-radius: 2px;
+	}
+	.fnm .fnm-kinds .g7__btn[aria-pressed='true'] .fnm-box {
+		outline: 1.5px solid var(--sl-color-black);
+	}
+	.fnm .g7__msg p {
+		margin: 0;
+	}
+	.fnm .fnm-now {
+		min-height: 2lh;
+		color: var(--sl-color-white);
+	}
+	.fnm .fnm-way {
+		min-height: 2lh;
+		font-size: 0.93em;
+	}
+	.fnm .fnm-way b {
+		white-space: nowrap;
+		font-weight: 600;
+	}
+	.fnm .fnm-way span {
+		white-space: nowrap;
+	}
+	@container (max-width: 34rem) {
+		.fnm .g7__seg {
+			display: grid;
+			width: 100%;
+			grid-template-columns: repeat(4, auto);
+		}
+		.fnm .fnm-row .g7__btn {
+			font-size: var(--sl-text-xs);
+			padding-inline: 0.3rem;
+		}
+		.fnm .fnm-kinds {
+			order: 1;
+			width: 100%;
+			justify-content: space-between;
+			gap: 0.2rem;
+		}
+		.fnm .fnm-pad {
+			order: 2;
+		}
+		.fnm [data-path] {
+			order: 3;
+			flex: 1;
+		}
+		.fnm .fnm-now {
+			min-height: 3lh;
+		}
+		.fnm .fnm-way {
+			min-height: 6lh;
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder .fnm .fnm-now {
+			min-height: 3lh;
+		}
+		.igf-view__holder .fnm .fnm-way {
+			min-height: 6lh;
+		}
+	}
+</style>
+
+<script>
+	import { cell, inks, middle, outline, step, surface, type Frame } from './cells';
+	import { chain, KIND_NAME, lifeText, loadMap, signOf, titleOf, type Kind, type Nuclide, type NuclideMap } from './nuclides';
+	import { fmt, near, runner, segment } from './ui';
+
+	const VIEW: Record<string, { n: [number, number]; z: [number, number]; home: [number, number] }> = {
+		all: { n: [0, 180], z: [0, 120], home: [6, 8] },
+		light: { n: [0, 32], z: [0, 24], home: [6, 8] },
+		medium: { n: [45, 90], z: [36, 66], home: [50, 70] },
+		heavy: { n: [110, 162], z: [74, 103], home: [82, 126] },
+	};
+	const STEP = 0.5; // с of the screen for one decay
+	const [LEFT, BOTTOM, TOP, RIGHT] = [44, 32, 8, 8]; // px round the cells
+	/** The letters over the arrows of a path. */
+	const MARK: Record<Kind, string> = { stable: '', minus: 'β⁻', plus: 'β⁺', alpha: 'α', fission: '', nucleon: 'p' };
+
+	/** «Торий-232: Z = 90, N = 142, N : Z = 1,58. α-распад, T = 14 млрд лет» */
+	const describe = (u: Nuclide) => {
+		const head = `<b>${titleOf(u.Z, u.A)}:</b> <span class="nw"><i>Z</i> = ${u.Z},</span> <span class="nw"><i>N</i> = ${u.N}${u.Z ? ',' : '.'}</span> ${u.Z ? `<span class="nw"><i>N</i> : <i>Z</i> = ${fmt(u.N / u.Z, 2)}.</span>` : ''}`;
+		const kind = KIND_NAME[u.kind].replace(/^./, (c) => c.toUpperCase());
+		if (u.almost) return `${head} Практически устойчивое: <span class="nw"><i>T</i> больше 10¹²&nbsp;лет</span>`;
+		if (u.kind === 'stable') return `${head} ${kind}`;
+		const life = lifeText(u.life);
+		return `${head} ${kind.replace(/^[Αα]/i, 'α').replace(/^[Ββ]/i, 'β')}, ${life ? `<span class="nw"><i>T</i> ${/^[а-я]/.test(life) ? '' : '= '}${life}</span>` : 'период полураспада не измерен'}`;
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-fay-map]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const canvas = q<HTMLCanvasElement>('canvas');
+		const kinds = [...fig.querySelectorAll<HTMLButtonElement>('[data-kind]')];
+		let map: NuclideMap | null = null;
+		let view = 'all';
+		let only: Kind | null = null;
+		let [z, n] = VIEW.all.home;
+		let row: Nuclide[] = []; // the path; its first `shown` nuclei are drawn
+		let shown = 0;
+		let frame: Frame = { x: 0, y: 0, s: 1 };
+		let lens: { f: Frame; n0: number; z0: number; size: number } | null = null;
+
+		const now = () => map?.at(z, n);
+		const screen = surface(canvas, (c, W, H) => {
+			const ink = inks(fig);
+			const v = VIEW[view];
+			const [pw, ph] = [W - LEFT - RIGHT, H - TOP - BOTTOM];
+			const [nn, nz] = [v.n[1] - v.n[0] + 1, v.z[1] - v.z[0] + 1];
+			const s = Math.min(pw / nn, ph / nz);
+			// the window: the asked range, wider on the longer side; it moves when the chosen cell is outside
+			const [wn, wz] = [pw / s, ph / s];
+			let n0 = Math.max(0, v.n[0] - (view === 'all' ? 0 : (wn - nn) / 2));
+			let z0 = v.z[0];
+			n0 = Math.min(Math.max(n0, n + 1.5 - wn), n);
+			z0 = Math.min(Math.max(z0, z + 1.5 - wz), z);
+			frame = { x: LEFT - n0 * s, y: H - BOTTOM + z0 * s, s };
+
+			c.save();
+			c.beginPath();
+			c.rect(LEFT, TOP, pw, ph);
+			c.clip();
+			const color = (u: Nuclide) => ink.kinds[u.kind];
+			const dim = (u: Nuclide) => (only && u.kind !== only ? 0.16 : 1);
+			for (const u of map?.all ?? []) if (u.N >= n0 - 1 && u.N < n0 + wn && u.Z >= z0 - 1 && u.Z < z0 + wz) cell(c, frame, u, color(u), ink, dim(u));
+			// the line N = Z
+			c.strokeStyle = ink.line;
+			c.lineWidth = 1.2;
+			c.setLineDash([5, 4]);
+			c.beginPath();
+			const [a, b] = [middle(frame, 0, 0), middle(frame, 130, 130)];
+			c.moveTo(a.x, a.y);
+			c.lineTo(b.x, b.y);
+			c.stroke();
+			c.setLineDash([]);
+			const path = (f: Frame, width: number) => {
+				for (let i = 1; i < shown; i++) step(c, f, [row[i - 1].Z, row[i - 1].N], [row[i].Z, row[i].N], ink.kinds.stable, ink.paper, width);
+			};
+			path(frame, view === 'all' ? 1.6 : 2.4);
+			if (view === 'all') {
+				const m = middle(frame, z, n);
+				c.beginPath();
+				c.arc(m.x, m.y, 7, 0, 7);
+				for (const [style, w] of [[ink.paper, 5], [ink.accent, 2.4]] as const) {
+					c.strokeStyle = style;
+					c.lineWidth = w;
+					c.stroke();
+				}
+			} else outline(c, frame, z, n, ink.accent, ink.paper, 3);
+			c.restore();
+
+			// axes
+			c.strokeStyle = ink.line;
+			c.lineWidth = 1.2;
+			c.beginPath();
+			c.moveTo(LEFT, TOP);
+			c.lineTo(LEFT, H - BOTTOM);
+			c.lineTo(W - RIGHT, H - BOTTOM);
+			c.stroke();
+			c.fillStyle = ink.text;
+			c.font = `11.5px ${ink.font}`;
+			const every = [1, 2, 5, 10, 20, 40].find((d) => d * s >= 24)!;
+			c.textAlign = 'center';
+			const name = 'число нейтронов ';
+			c.font = `12px ${ink.font}`;
+			const nameW = c.measureText(name).width + 12;
+			c.font = `11.5px ${ink.font}`;
+			for (let k = Math.ceil(n0 / every) * every; (k - n0 + 0.5) * s < pw - 8 && (view !== 'all' || k <= 180); k += every) c.fillText(String(k), frame.x + (k + 0.5) * s, H - BOTTOM + 13);
+			c.textAlign = 'right';
+			for (let k = Math.ceil(z0 / every) * every; (k - z0 + 0.5) * s < ph - 4 && k <= 120; k += every) c.fillText(String(k), LEFT - 5, frame.y - (k + 0.5) * s + 4);
+			const letter = (t: string, x: number, y: number) => {
+				c.font = `italic 14px ${ink.math}`;
+				c.fillText(t, x, y);
+			};
+			c.textAlign = 'left';
+			c.font = `12px ${ink.font}`;
+			c.fillText(name, W - RIGHT - nameW, H - 5);
+			letter('N', W - RIGHT - 11, H - 5);
+			c.save();
+			c.translate(11, TOP + 118);
+			c.rotate(-Math.PI / 2);
+			c.font = `12px ${ink.font}`;
+			const zw = c.measureText('число протонов ').width;
+			c.fillText('число протонов ', 0, 0);
+			letter('Z', zw, 0);
+			c.restore();
+			if (view === 'all' || view === 'medium') {
+				// along the line, where the map has already bent away from it
+				c.save();
+				const at = view === 'all' ? 104 : 62;
+				const p = middle(frame, at, at);
+				c.translate(p.x, p.y);
+				c.rotate(-Math.PI / 4);
+				c.textAlign = 'center';
+				c.fillStyle = ink.text;
+				letter('N = Z', 0, -6);
+				c.restore();
+			} else if (view === 'light') {
+				// here cells lie on both sides of the line, so the name stands beside them with a leader
+				const [p, e] = [middle(frame, 20, 7), middle(frame, 15, 15)];
+				c.strokeStyle = ink.line;
+				c.lineWidth = 1;
+				c.beginPath();
+				c.moveTo(p.x + 24, p.y + 2);
+				c.lineTo(e.x, e.y);
+				c.stroke();
+				c.textAlign = 'center';
+				c.fillStyle = ink.text;
+				letter('N = Z', p.x, p.y);
+			}
+
+			// the chosen cell and its neighbors, enlarged
+			lens = null;
+			if (view === 'all' && map) {
+				const room = 61 * s; // no nuclei to the left of N = 61 above Z = 60
+				const size = room >= 7 * 20 ? 7 : 5;
+				const side = Math.floor(Math.min(26, (room - 4) / size));
+				const [lx, ly] = [LEFT + 6, TOP + 4];
+				const w = size * side;
+				const [l0, k0] = [n - (size - 1) / 2, z - (size - 1) / 2];
+				const f: Frame = { x: lx - l0 * side, y: ly + w + k0 * side, s: side };
+				lens = { f, n0: l0, z0: k0, size };
+				c.fillStyle = ink.paper;
+				c.fillRect(lx - 3, ly - 3, w + 6, w + 6);
+				c.save();
+				c.beginPath();
+				c.rect(lx, ly, w, w);
+				c.clip();
+				for (let i = 0; i < size; i++)
+					for (let j = 0; j < size; j++) {
+						const u = map.at(k0 + i, l0 + j);
+						if (u) cell(c, f, u, color(u), ink, dim(u));
+					}
+				path(f, 2.6);
+				c.restore();
+				outline(c, f, z, n, ink.accent, ink.paper, 3);
+				c.strokeStyle = ink.accent;
+				c.lineWidth = 1.6;
+				c.strokeRect(lx - 3, ly - 3, w + 6, w + 6);
+				const m = middle(frame, z, n);
+				const [ax, ay] = [Math.min(m.x, lx + w + 3), ly + w + 3];
+				const d = Math.hypot(m.x - ax, m.y - ay) || 1;
+				if (d > 9) {
+					c.lineWidth = 1;
+					c.beginPath();
+					c.moveTo(ax, ay);
+					c.lineTo(m.x - ((m.x - ax) / d) * 7, m.y - ((m.y - ay) / d) * 7);
+					c.stroke();
+				}
+			}
+			fig.dataset.at = `${z},${n}`;
+		});
+
+		const say = () => {
+			const u = now();
+			q('[data-now]').innerHTML = u ? describe(u) : 'Карта загружается.';
+			let s = '';
+			for (let i = 0; i < shown; i++) {
+				const w = row[i];
+				const last = row[i - 1];
+				if (last) s += ` <span>${last.kind === 'nucleon' ? (last.Z === w.Z ? 'n' : 'p') : MARK[last.kind]}→&nbsp;`;
+				s += `<b>${signOf(w.Z, w.A)}</b>${last ? '</span>' : ''}`;
+			}
+			q('[data-way]').innerHTML = s;
+		};
+		const pick = (u: Nuclide) => {
+			run.stop();
+			[z, n] = [u.Z, u.N];
+			row = [];
+			shown = 0;
+			say();
+			screen.draw();
+		};
+		const run = runner(
+			fig,
+			(t) => {
+				const k = Math.min(row.length, 1 + Math.floor(t / STEP + 1e-6));
+				if (k === shown) return;
+				shown = k;
+				[z, n] = [row[k - 1].Z, row[k - 1].N];
+				say();
+				screen.draw();
+			},
+			() => {
+				const { end } = chain(map!, row[0]);
+				const steps = row.length - 1;
+				const word = steps % 10 === 1 && steps % 100 !== 11 ? 'распад' : steps % 10 > 1 && steps % 10 < 5 && (steps % 100 < 10 || steps % 100 > 20) ? 'распада' : 'распадов';
+				q('[data-way]').insertAdjacentHTML('beforeend', `. ${end === 'fission' ? 'Ядро делится на два осколка.' : end === 'unknown' ? 'Следующее ядро ещё не наблюдали.' : `Всего ${steps}&nbsp;${word}.`}`);
+			},
+		);
+		q('[data-path]').addEventListener('click', () => {
+			const from = row[0] ?? now();
+			if (!map || !from) return;
+			if (!from.next) {
+				q('[data-way]').textContent = from.kind === 'fission' ? 'Ядро делится на два осколка.' : 'Это ядро уже устойчиво. Выберите радиоактивное.';
+				return;
+			}
+			row = chain(map, from).row;
+			shown = 0;
+			run.start((row.length - 1) * STEP + 0.05);
+		});
+		/** To the next known nucleus in the direction. */
+		const go = (dn: number, dz: number) => {
+			for (let i = 1; map && i < 40; i++) {
+				const u = map.at(z + dz * i, n + dn * i);
+				if (u) return pick(u);
+			}
+		};
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-go]')) b.addEventListener('click', () => go(...(b.dataset.go!.split(',').map(Number) as [number, number])));
+		canvas.addEventListener('keydown', (e) => {
+			const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[e.key];
+			if (!d) return;
+			e.preventDefault();
+			go(...d);
+		});
+		canvas.addEventListener('click', (e) => {
+			if (!map) return;
+			const p = screen.at(e);
+			if (lens) {
+				const [i, j] = [Math.floor((p.x - lens.f.x) / lens.f.s), Math.floor((lens.f.y - p.y) / lens.f.s)];
+				if (i >= lens.n0 && i < lens.n0 + lens.size && j >= lens.z0 && j < lens.z0 + lens.size) {
+					const u = map.at(j, i);
+					return u && pick(u);
+				}
+			}
+			// the nearest cell not farther than 12 px from the tap
+			let best: Nuclide | null = null;
+			let d = 12 + frame.s / 2;
+			for (const u of map.all) {
+				const m = middle(frame, u.Z, u.N);
+				const r = Math.hypot(m.x - p.x, m.y - p.y);
+				if (r < d) [best, d] = [u, r];
+			}
+			if (best) pick(best);
+		});
+		segment(q('[data-view]'), (b) => {
+			view = b.dataset.v!;
+			const v = VIEW[view];
+			const inside = n >= v.n[0] && n <= v.n[1] && z >= v.z[0] && z <= v.z[1];
+			const u = map?.at(...v.home);
+			if (!inside && u) pick(u);
+			else screen.draw();
+		});
+		for (const b of kinds)
+			b.addEventListener('click', () => {
+				only = only === b.dataset.kind ? null : (b.dataset.kind as Kind);
+				kinds.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.kind === only)));
+				screen.draw();
+			});
+		say();
+		near(fig, () =>
+			loadMap().then((m) => {
+				map = m;
+				say();
+				screen.draw();
+			}),
+		);
+	}
+</script>
