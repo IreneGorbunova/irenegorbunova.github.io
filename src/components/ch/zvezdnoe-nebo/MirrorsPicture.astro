@@ -1,0 +1,95 @@
+---
+/**
+ * Objectives face on, one scale, and a man of 175 см: ELT 39 м (798 hexagons, under construction, pale), «Хаббл» 2,4 м, БТА 6,05 м, «Джеймс Уэбб» 6,5 м (18 hexagons),
+ * GTC 10,4 м (36 hexagons), the lens of the Yerkes refractor 1,02 м. Hexagons corner to corner: 1,45 м ELT, 1,52 м «Уэбб», 1,87 м GTC.
+ */
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import ZnStyles from './ZnStyles.astro';
+---
+
+<PeopleStyles />
+<ZnStyles />
+<figure class="g7 g7--pic zn not-content" style="--h: 330px; --hm: 372px" data-zn-mirrors>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw" role="img" aria-label="Зеркала телескопов в одном масштабе. Самое большое — ELT, 39 метров. На его фоне Большой Канарский телескоп, 10,4 метра, «Джеймс Уэбб», 6,5 метра, БТА, 6 метров, «Хаббл», 2,4 метра, и линза самого большого рефрактора, 1 метр. Рядом стоит человек"></svg>
+	</div>
+	<figcaption class="g7__caption">Объективы телескопов в одном масштабе с человеком. ELT в Чили ещё строится.</figcaption>
+</figure>
+
+<style is:global>
+	.zn .mir-elt {
+		fill: color-mix(in oklab, var(--ig-vx) 13%, var(--g7-paper));
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 0.7;
+	}
+	.zn .mir-gold {
+		fill: hsl(43, 75%, 56%);
+		stroke: hsl(40, 60%, 34%);
+		stroke-width: 0.8;
+	}
+	.zn .mir-glass {
+		fill: hsl(205, 42%, 70%);
+		stroke: hsl(210, 35%, 38%);
+		stroke-width: 0.9;
+	}
+</style>
+
+<script>
+	import { frontFigure } from '@components/people/front';
+	import { DEG } from '@components/people/core';
+	import { f1, label, line, mk, scheme } from './draw';
+
+	/** Centers of a grid of hexagons with the corner-to-corner size d, by the distance from the middle. */
+	const grid = (d: number, out: number) => {
+		const c: [number, number][] = [];
+		const [dx, dy] = [0.75 * d, (Math.sqrt(3) / 2) * d];
+		for (let i = -20; i <= 20; i++)
+			for (let j = -20; j <= 20; j++) {
+				const [x, y] = [i * dx, (j + (i & 1) / 2) * dy];
+				if (Math.hypot(x, y) < out) c.push([x, y]);
+			}
+		return c.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+	};
+	const rings = (n: number) => 3 * n * (n + 1) + 1; // hexagons up to the ring n
+	const HEX = {
+		elt: grid(1.45, 21).slice(rings(4)).slice(0, 798), // the hole in the middle
+		webb: grid(1.52, 4).slice(1, rings(2)),
+		gtc: grid(1.87, 7).slice(1, rings(3)),
+	};
+	const hexPath = (c: [number, number][], d: number, S: number) =>
+		c.map(([x, y]) => {
+			const p = Array.from({ length: 6 }, (_, i) => `${f1((x + (d / 2) * Math.cos((i * Math.PI) / 3)) * S)} ${f1((y + (d / 2) * Math.sin((i * Math.PI) / 3)) * S)}`);
+			return `M${p.join('L')}Z`;
+		}).join('');
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-zn-mirrors] svg')) {
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const S = Math.min((H - (narrow ? 60 : 22)) / 39.4, (W - 10) / 39.4); // px per meter
+			const r = 19.6 * S;
+			const [cx, cy] = [narrow ? W / 2 : W * 0.4, narrow ? r + 4 : H - 12 - r];
+			const ground = cy + r + 1;
+			const at = (x: number, y: number) => mk(svg, 'g', { transform: `translate(${f1(cx + x * S)} ${f1(cy + y * S)})` });
+			mk(at(0, 0), 'path', { class: 'mir-elt', d: hexPath(HEX.elt, 1.45, S) });
+			line(svg, `M6 ${f1(ground)}H${f1(W - 6)}`, 'zn-line');
+			const put = (name: string[], x: number, y: number, R: number, cls: string, hex?: [[number, number][], number]) => {
+				const g = at(x, y);
+				if (hex) mk(g, 'path', { class: cls, d: hexPath(hex[0], hex[1], S) });
+				else mk(g, 'circle', { class: cls, r: f1(R * S) });
+				name.forEach((n, i) => label(svg, n, cx + x * S, cy + (y + R) * S + 15 + 14 * i, `${i ? '' : 't-strong '}t-halo`));
+			};
+			put(['«Джеймс Уэбб»', '6,5 м'], -9.4, -7.4, 3.3, 'mir-gold', [HEX.webb, 1.52]);
+			put(['Большой Канарский', '10,4 м'], 7.2, -7.4, 5.4, 'mir-glass', [HEX.gtc, 1.87]);
+			put(['БТА', '6 м'], 0.2, 9.4, 3.02, 'mir-glass');
+			put(['«Хаббл»', '2,4 м'], -10.4, 7.6, 1.2, 'mir-glass');
+			put(['линза', '1 м'], 10.4, 7.6, 0.51, 'mir-glass');
+			const elt = narrow ? [W - 8, ground + 34] : [cx + r * 0.86, cy - r * 0.72];
+			label(svg, 'ELT, 39 м', elt[0], elt[1], 't-strong t-halo', narrow ? 'end' : 'start');
+			if (narrow) label(svg, 'большой круг —', elt[0] - 74, elt[1], '', 'end');
+			else label(svg, 'строится', elt[0], elt[1] + 15, '', 'start');
+			const man = mk(svg, 'g');
+			const mx = narrow ? cx + r * 0.9 : cx + r * 0.98;
+			frontFigure(man, { s: S / 100, H: 175, shirt: 'hm-red' })({ foot: { x: mx, y: ground }, arms: [[100 * DEG, 8 * DEG], [80 * DEG, 8 * DEG]] });
+			label(svg, 'человек', mx + (narrow ? 8 : 12), ground + (narrow ? 15 : -4), '', narrow ? 'end' : 'start');
+		});
+	}
+</script>

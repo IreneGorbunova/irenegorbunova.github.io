@@ -1,0 +1,166 @@
+---
+/**
+ * «Высота полюса мира», «Проверим на модели»: the sphere of SpherePicture (sphere.ts) for any northern latitude. Which stars set, which never set, which
+ * never rise: sin h = sin φ·sin δ + cos φ·cos δ·cos t (sky.ts). Four stars: Дубхе +61,8°, Вега +38,8°, Сириус −16,7°, Канопус −52,7° (J2000); the chosen one
+ * is bright, both its culminations carry their heights. A day lasts 12 с. No refraction.
+ * Checks, upper | lower culmination | hours above the horizon: 56° Вега 72,8 | 4,8 | 24; 44° Вега 84,8 | −7,2 | 18,8; 56° Сириус 17,3 | −50,7 | 8,5;
+ * 0° every star 12 ч; Канопус rises south of 37,3°.
+ */
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import ZnStyles from './ZnStyles.astro';
+import SphStyles from './SphStyles.astro';
+const PLACES: [string, number][] = [['Экватор', 0], ['Сочи', 44], ['Москва', 56], ['Мурманск', 69], ['Северный полюс', 90]];
+const STARS = ['Дубхе', 'Вега', 'Сириус', 'Канопус'];
+---
+
+<PeopleStyles />
+<ZnStyles />
+<SphStyles />
+<figure class="g7 g7--wide zn sph fs2 fs2--wide not-content" style="--h: 372px; --hm: 322px; --ar: 1.08; --fs2-pic: 1.45fr" data-zn-spherelab>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw" role="img" aria-label="Небесная сфера снаружи: горизонт, ось и полюс мира, небесный экватор и суточные пути звёзд. Пути под горизонтом показаны пунктиром"></svg>
+		<div class="g7__side">
+			<div class="g7__row"><button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button></div>
+			<label class="g7__slider"><span>Широта места <i>φ</i></span><output data-o="lat"></output><input type="range" min="0" max="90" step="1" value="56" data-in="lat" /></label>
+			<div class="g7__row sph__places" role="group" aria-label="Место наблюдения" data-places>
+				{PLACES.map(([n, v]) => <button type="button" class="g7__btn" aria-pressed={v === 56 ? 'true' : 'false'} data-v={v}>{n}</button>)}
+			</div>
+			<div class="zn-duo" role="group" aria-label="Звезда" data-stars>
+				{STARS.map((n, i) => <button type="button" class="g7__btn" aria-pressed={i === 1 ? 'true' : 'false'} data-v={i}>{n}</button>)}
+			</div>
+		</div>
+		<ul class="g7__read zn-below" data-read aria-live="off"></ul>
+	</div>
+	<figcaption class="g7__caption">Сфера показана снаружи, наблюдатель стоит в её центре. Преломление света в атмосфере не учтено.</figcaption>
+</figure>
+
+<style is:global>
+	.sph .sph__places {
+		gap: 0.35rem;
+	}
+	.sph .sph__places .g7__btn {
+		padding: 0.3rem 0.6rem;
+	}
+	.sph .zn-below li:last-child {
+		grid-column: 1 / -1;
+	}
+	.sph .g7__read li {
+		gap: 0.4rem;
+	}
+	.sph .sph-hp {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 3.2;
+	}
+</style>
+
+<script>
+	import { f1, fmt, label, loop, mk, press, scheme, slider } from './draw';
+	import { hoursUp, lower, upper } from './sky';
+	import { meridian, sphere, type Sphere } from './sphere';
+
+	const STARS = [
+		{ name: 'Дубхе', dec: 61.8, t0: -70 },
+		{ name: 'Вега', dec: 38.8, t0: -40 },
+		{ name: 'Сириус', dec: -16.7, t0: -100 },
+		{ name: 'Канопус', dec: -52.7, t0: -130 },
+	];
+	const DAY = 12; // с of the screen for 24 ч
+	const deg = (v: number) => `${fmt(v, 1)}°`;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-spherelab]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.zn-draw');
+		const inp = slider(fig, 'lat', () => update());
+		let star = 1;
+		let turned = 0; // degrees the sky has turned
+		let on = false;
+		let draw = () => {};
+		let move = () => {};
+		scheme(svg, (W, H, narrow) => {
+			draw = () => {
+				const lat = +inp.value;
+				svg.replaceChildren();
+				const R = Math.min(H / 2 - 20, W / 2 - 34);
+				const [cx, cy] = [W / 2, H / 2 + 4];
+				const s: Sphere = sphere(svg, cx, cy, R, lat);
+				const others = STARS.map((_, i) => i).filter((i) => i !== star && (!narrow || i === (star + 1) % STARS.length));
+				for (const i of others) s.circle(STARS[i].dec, 'sph-other');
+				const dec = STARS[star].dec;
+				s.circle(dec, 'sph-star');
+				// the height of the pole over the north point
+				if (lat > 1) mk(s.top, 'path', { class: 'sph-hp', d: meridian(s.view, 180 - lat, 180) });
+				const p = s.view(s.at(90, 0));
+				if (lat < 90) label(s.top, `${lat}°`, p.x + 8, p.y + (lat > 70 ? 16 : 5), 't-pole t-halo', 'start');
+				// both culminations: marks on the meridian with their heights
+				for (const [h, above] of [[upper(lat, dec).h, true], [lower(lat, dec), false]] as const) {
+					const v = s.view(above ? s.at(dec, 0) : s.at(dec, 180));
+					const layer = h >= 0 ? s.top : s.under;
+					mk(layer, 'circle', { class: 'sph-mark', cx: f1(v.x), cy: f1(v.y), r: 3.6 });
+					const right = v.x > cx;
+					if (lat < 90 || above) label(layer, deg(h), right ? Math.min(W - 44, v.x + 9) : Math.max(44, v.x - 9), v.y + (v.y < cy ? -5 : 14), 't-strong t-halo', right ? 'start' : 'end');
+				}
+				const dots = [...others, star].map((i) => {
+					const g = mk(s.top, 'g');
+					if (i === star) mk(g, 'circle', { class: 'sph-halo', r: 9 });
+					mk(g, 'circle', { class: i === star ? 'sph-dot' : 'sph-dot sph-dot--other', r: i === star ? 5 : 3.2 });
+					const t = label(g, STARS[i].name, 0, -11, i === star ? 't-strong t-halo' : 't-small t-halo');
+					return { i, g, t };
+				});
+				move = () => {
+					for (const { i, g, t } of dots) {
+						const v = s.at(STARS[i].dec, STARS[i].t0 + turned);
+						const c = s.view(v);
+						g.setAttribute('transform', `translate(${f1(c.x)} ${f1(c.y)})`);
+						g.setAttribute('opacity', v[2] < -1e-6 ? '0.45' : '1');
+						t.setAttribute('x', f1(Math.max(-c.x + 30, Math.min(W - 30 - c.x, 0))));
+					}
+				};
+				move();
+			};
+			draw();
+		}, 560);
+		const update = () => {
+			const lat = +inp.value;
+			q('[data-o="lat"]').textContent = `${lat}°`;
+			press(q('[data-places]'), String(lat));
+			draw();
+			const { dec } = STARS[star];
+			const u = upper(lat, dec);
+			const h = hoursUp(lat, dec);
+			const side = u.h < 0 ? '' : u.side === 'zenith' ? ', в зените' : u.side === 'south' ? ' над югом' : ' над севером';
+			const row = (a: string, b: string, c = '') => `<li${c ? ` class="${c}"` : ''}><span>${a}</span><b>${b}</b></li>`;
+			q('[data-read]').innerHTML =
+				row('Высота полюса мира', `${lat}°`, 'is-warm') +
+				row('Склонение <i>δ</i>', `${dec > 0 ? '+' : ''}${deg(dec)}`) +
+				row('Верхняя кульминация', `${deg(u.h)}${side}`) +
+				row('Нижняя кульминация', deg(lower(lat, dec))) +
+				row('Над горизонтом', h >= 24 ? '24 ч, не заходит' : h <= 0 ? 'не восходит' : `${fmt(h, 1)} ч в сутки`, 'is-key');
+		};
+		const play = q<HTMLButtonElement>('[data-play]');
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			turned = (turned + (360 * dt) / DAY) % 360;
+			move();
+			return true;
+		});
+		play.addEventListener('click', () => {
+			on = !on;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			wake();
+		});
+		const pick = (sel: string, f: (v: number) => void) => q(sel).addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (b) f(+b.dataset.v!);
+		});
+		pick('[data-places]', (v) => {
+			inp.value = String(v);
+			update();
+		});
+		pick('[data-stars]', (v) => {
+			star = v;
+			press(q('[data-stars]'), String(v));
+			update();
+		});
+		update();
+	}
+</script>

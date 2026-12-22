@@ -1,0 +1,307 @@
+---
+/**
+ * «Где это встречается».
+ * pic="tracker": a satellite over the night side of the Earth, a camera on it takes the four stars of the bowl of the Dipper; its frame is laid on the map of the sky (true stars of
+ *   skydata.ts, NORTH), turned until the four stars coincide: the angle of the turn tells how the satellite stands. The picture repeats after 9 с.
+ * pic="birds": the experiment of S. Emlen (1967–1970): an indigo bunting in a paper funnel with an ink pad at the bottom under the dome of a planetarium; the stars turn about one
+ *   point 42° high; the marks of the feet on the paper lie mostly on the side away from it. The bird is enlarged against the dome. A turn of the sky takes 40 с.
+ * pic="kvazar": the Earth (globe.ts) turning eastward with the observatories of «Квазар-КВО»: Светлое 60,5° N 29,8° E, Зеленчукская 43,8° N 41,6° E, Бадары 51,8° N 102,2° E; the waves of one
+ *   quasar reach all three. The Earth turns by 50° in 18 с and fades at the ends of the loop. The quasar is drawn close, so the rays converge to it; the true ones are parallel.
+ */
+import ZnStyles from './ZnStyles.astro';
+interface Props {
+	pic: 'tracker' | 'birds' | 'kvazar';
+}
+const { pic } = Astro.props;
+const CAPTION = {
+	tracker: 'Кадр поворачивают, пока четыре звезды не совпадут со звёздами карты. Угол поворота показывает, как повёрнут спутник.',
+	birds: 'Следов лапок больше на той стороне воронки, которая дальше от неподвижной точки неба.',
+	kvazar: 'Три радиотелескопа одновременно принимают радиоволны одного и того же квазара.',
+}[pic];
+const ARIA = {
+	tracker: 'Спутник над ночной стороной Земли снимает звёзды. Рядом карта неба: кадр с четырьмя звёздами поворачивается и совпадает с ковшом Большой Медведицы',
+	birds: 'Синяя птица сидит в бумажной воронке под куполом планетария, звёзды вращаются вокруг одной точки. Рядом развёрнутая бумага: следы лапок собрались на стороне, противоположной этой точке',
+	kvazar: 'Земной шар с тремя радиотелескопами, к которым приходят волны от одного далёкого квазара. Земля поворачивается с запада на восток',
+}[pic];
+---
+
+<ZnStyles />
+<figure class="g7 g7--pic zn use not-content" style={pic === 'kvazar' ? '--h: 262px; --hm: 262px' : '--h: 250px; --hm: 410px'} data-zn-use={pic}>
+	<div class="g7__grid">
+		<div class="use-box zn-dark">
+			{pic === 'kvazar' && <canvas width="230" height="230"></canvas>}
+			<svg class="g7__svg zn-draw" role="img" aria-label={ARIA}></svg>
+		</div>
+	</div>
+	<figcaption class="g7__caption">{CAPTION}</figcaption>
+</figure>
+
+<style is:global>
+	.use .use-box {
+		position: relative;
+		border-radius: 0.6rem;
+		overflow: hidden;
+	}
+	.use .use-box svg {
+		position: relative;
+		background: none;
+	}
+	.use .use-box canvas {
+		position: absolute;
+		left: var(--x);
+		top: var(--y);
+		width: var(--d);
+		height: var(--d);
+	}
+	.use .use-map {
+		fill: hsl(228, 42%, 13%);
+	}
+	.use .use-frame {
+		fill: hsla(42, 85%, 62%, 0.12);
+		stroke: var(--zn-pole);
+		stroke-width: 2;
+	}
+	.use .use-fig {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 1.6;
+	}
+	.use .use-hit {
+		fill: var(--zn-pole);
+	}
+	.use .use-earth {
+		fill: hsl(215, 45%, 17%);
+		stroke: hsl(205, 70%, 55%);
+		stroke-width: 2;
+	}
+	.use .use-cone {
+		fill: hsla(42, 85%, 62%, 0.14);
+	}
+	.use .use-panel {
+		fill: hsl(222, 45%, 40%);
+		stroke: hsl(215, 40%, 72%);
+		stroke-width: 1;
+	}
+	.use .use-dome {
+		fill: hsl(228, 45%, 13%);
+		stroke: hsl(215, 25%, 62%);
+		stroke-width: 2;
+	}
+	.use .use-paper {
+		fill: hsl(42, 30%, 88%);
+		stroke: hsl(35, 20%, 60%);
+		stroke-width: 1.2;
+	}
+	.use .use-net {
+		fill: none;
+		stroke: hsl(215, 15%, 60%);
+		stroke-width: 0.9;
+	}
+	.use .use-foot {
+		fill: none;
+		stroke: hsl(230, 35%, 22%);
+		stroke-width: 1.3;
+		stroke-linecap: round;
+	}
+	.use .use-bird {
+		fill: hsl(215, 75%, 52%);
+		stroke: hsl(220, 60%, 30%);
+		stroke-width: 0.8;
+	}
+	.use .use-wing {
+		fill: hsl(218, 60%, 36%);
+	}
+	.use .use-beak {
+		fill: hsl(210, 10%, 70%);
+	}
+	.use .use-wave {
+		stroke: var(--g7-green);
+		stroke-width: 1.8;
+		fill: none;
+	}
+	.use .use-ink {
+		fill: hsl(230, 30%, 26%);
+	}
+</style>
+
+<script>
+	import { arrow, cycle, ease, f1, label, line, mk, onSphere, outside, part, poly, rng, scheme, starPath, uid } from './draw';
+	import { onGlobe, paintGlobe } from './globe';
+	import { NORTH } from './skydata';
+
+	const RAD = Math.PI / 180;
+	type Paint = (t: number) => void;
+	const draws: Record<string, (svg: SVGSVGElement, W: number, H: number, narrow: boolean, fig: HTMLElement) => Paint> = {
+		tracker: (svg, W, H, narrow) => {
+			const [mw, mh] = narrow ? [W, 224] : [W * 0.56, H];
+			const [mx, my] = narrow ? [0, H - mh] : [W - mw, 0];
+			const [vw, vh] = narrow ? [W, H - mh] : [W - mw, H];
+			// the satellite over the night side
+			const R = narrow ? 190 : 210;
+			mk(svg, 'circle', { class: 'use-earth', cx: f1(vw * 0.3), cy: f1(vh + R - 46), r: R });
+			const [sx, sy] = [vw * 0.42, vh * 0.52];
+			const s = mk(svg, 'g', { transform: `translate(${f1(sx)} ${f1(sy)}) rotate(-24)` });
+			mk(s, 'path', { class: 'use-cone', d: 'M22 -4L104 -34V34L22 4Z' });
+			mk(s, 'path', { class: 'use-panel', d: 'M-9 -58H9V-19H-9ZM-9 19H9V58H-9ZM0 -58V-19M0 19V58M-9 -45H9M-9 -32H9M-9 32H9M-9 45H9' });
+			mk(s, 'rect', { class: 'zn-metal', x: -15, y: -19, width: 30, height: 38, rx: 3 });
+			mk(s, 'path', { class: 'zn-metal', d: 'M15 -5H24V5H15Z' });
+			label(svg, 'камера', sx + 34, sy + 26, 't-strong t-halo', 'start');
+			// the map of the sky around the bowl of the Dipper
+			mk(svg, 'rect', { class: 'use-map', x: f1(mx), y: f1(my), width: f1(mw), height: f1(mh) });
+			const k = narrow ? 5 : 5.6; // px per degree
+			const mid = [178, 60];
+			const at = (ra: number, dec: number): [number, number] => {
+				// azimuthal around the pole, then moved so that `mid` stands in the middle of the map
+				const p = (a: number, d: number) => [-(90 - d) * Math.sin((a - 150) * RAD), (90 - d) * Math.cos((a - 150) * RAD)];
+				const [q, c] = [p(ra, dec), p(mid[0], mid[1])];
+				return [mx + mw / 2 + (q[0] - c[0]) * k, my + mh / 2 + 4 + (q[1] - c[1]) * k];
+			};
+			const clip = uid('map');
+			mk(mk(svg, 'clipPath', { id: clip }), 'rect', { x: f1(mx), y: f1(my), width: f1(mw), height: f1(mh) });
+			const g = mk(svg, 'g', { 'clip-path': `url(#${clip})` });
+			mk(g, 'path', { class: 'zn-star', d: starPath(NORTH.map(([ra, dec, V]) => [...at(ra, dec), V]), 1.1) });
+			label(svg, 'карта неба', mx + 10, my + 18, 't-halo', 'start');
+			const four = [[165.93, 61.75], [165.46, 56.38], [178.46, 53.7], [183.86, 57.03]].map(([a, d]) => at(a, d));
+			const c = [0, 1].map((i) => four.reduce((v, p) => v + p[i], 0) / 4);
+			const frame = mk(g, 'g');
+			const [fw, fh] = [22 * k * 0.5, 15 * k * 0.5];
+			mk(frame, 'rect', { class: 'use-frame', x: f1(-fw), y: f1(-fh), width: f1(2 * fw), height: f1(2 * fh), rx: 3 });
+			mk(frame, 'path', { class: 'use-fig', d: `${poly(four.map(([x, y]) => [x - c[0], y - c[1]] as [number, number]))}Z` });
+			for (const [x, y] of four) mk(frame, 'circle', { class: 'use-hit', cx: f1(x - c[0]), cy: f1(y - c[1]), r: 3.4 });
+			const name = label(svg, 'кадр', 0, 0, 't-pole t-halo', 'start');
+			const [bx, by] = [mx + fw + (narrow ? 16 : 22), my + mh - fh - 26];
+			return (t) => {
+				const [go, turn] = [ease(part(t, 1.2, 3.6)), ease(part(t, 3.2, 6))];
+				const [x, y] = [bx + (c[0] - bx) * go, by + (c[1] - by) * go];
+				frame.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) rotate(${f1(118 * (1 - turn))})`);
+				frame.setAttribute('opacity', f1(Math.min(part(t, 0, 0.4), 1 - part(t, 8.5, 9))));
+				name.setAttribute('x', f1(x + fw * 0.47 + fh * 0.88 + 8)); // beside the frame turned by 118°
+				name.setAttribute('y', f1(y + 4));
+				name.setAttribute('opacity', f1(1 - part(t, 1, 1.6)));
+			};
+		},
+		birds: (svg, W, H, narrow) => {
+			const [dw, dh] = narrow ? [W, 216] : [W * 0.58, H];
+			const R = Math.min(dw / 2 - 16, dh - 40);
+			const [cx, cy] = [dw / 2, dh - 26];
+			mk(svg, 'path', { class: 'use-dome', d: `M${f1(cx - R)} ${f1(cy)}A${f1(R)} ${f1(R)} 0 0 1 ${f1(cx + R)} ${f1(cy)}Z` });
+			line(svg, `M${f1(cx - R - 8)} ${f1(cy)}H${f1(cx + R + 8)}`, 'zn-line');
+			// the stars on the inner side of the dome, the still point to the right at the height of 42°
+			const LAT = 42;
+			const view = outside(cx, cy, R - 7, 90, 0);
+			const next = rng(11);
+			const stars = Array.from({ length: 120 }, () => ({ dec: Math.asin(2 * next() - 1) / RAD, t: 360 * next(), r: 0.7 + 1.3 * next() ** 3 }));
+			const dots = stars.map((s) => mk(svg, 'circle', { class: 'zn-star', r: s.r.toFixed(2) }));
+			const p = view(onSphere(LAT, 90, 0));
+			mk(svg, 'circle', { cx: f1(p.x), cy: f1(p.y), r: 6, class: 'use-fig' });
+			label(svg, 'неподвижная', p.x - 11, p.y + 1, 't-pole t-halo', 'end');
+			label(svg, 'точка', p.x - 11, p.y + 16, 't-pole t-halo', 'end');
+			// the funnel of paper with a net on top and the bird
+			const f = mk(svg, 'g', { transform: `translate(${f1(cx)} ${f1(cy)})` });
+			mk(f, 'path', { class: 'use-paper', d: 'M-19 -4L-52 -52Q0 -44 52 -52L19 -4Z' });
+			mk(f, 'path', { class: 'use-paper', d: 'M-52 -52Q0 -60 52 -52Q0 -44 -52 -52Z', opacity: 0.85 });
+			mk(f, 'rect', { class: 'use-ink', x: -20, y: -5, width: 40, height: 5, rx: 2 });
+			const bird = mk(f, 'g');
+			mk(bird, 'path', { class: 'use-beak', d: 'M-22 -14L-30 -11L-22 -9Z' });
+			mk(bird, 'path', { class: 'use-bird', d: 'M-23 -12Q-22 -21 -13 -20Q-6 -19 -2 -13Q8 -11 14 -4L30 -1L28 4L12 4Q2 10 -8 5Q-16 1 -17 -5Q-23 -6 -23 -12Z' });
+			mk(bird, 'path', { class: 'use-wing', d: 'M-6 -7Q6 -8 20 1Q6 5 -2 2Q-8 -2 -6 -7Z' });
+			mk(bird, 'circle', { cx: -17, cy: -14, r: 1.5, fill: 'hsl(0, 0%, 8%)' });
+			line(bird, 'M-4 6L-6 15M3 6L2 15', 'zn-line');
+			let net = '';
+			for (let x = -44; x <= 44; x += 8) net += `M${x} ${f1(-52 - 3 * (1 - (x / 52) ** 2))}V${f1(-52 + 3 * (1 - (x / 52) ** 2))}`;
+			mk(f, 'path', { class: 'use-net', d: net });
+			// the paper from above: the marks lie away from the still point (to the left)
+			const [px, py, pr] = narrow ? [W / 2, dh + (H - dh) / 2 - 4, 76] : [W - (W - dw) / 2 - 4, H / 2 - 6, 88];
+			mk(svg, 'circle', { class: 'use-paper', cx: f1(px), cy: f1(py), r: pr });
+			mk(svg, 'circle', { class: 'use-ink', cx: f1(px), cy: f1(py), r: f1(pr * 0.36) });
+			let feet = '';
+			let n = 0;
+			while (n < 46) {
+				const a = Math.PI + (next() + next() + next() - 1.5) * 1.15; // around the left side
+				const r = pr * (0.44 + 0.46 * next());
+				const far = n > 40; // a few strays
+				const b = far ? 2 * Math.PI * next() : a;
+				const [x, y] = [px + r * Math.cos(b), py + r * Math.sin(b)];
+				for (const d of [-0.45, 0, 0.45]) feet += `M${f1(x)} ${f1(y)}l${f1(6 * Math.cos(b + d))} ${f1(6 * Math.sin(b + d))}`;
+				n++;
+			}
+			mk(svg, 'path', { class: 'use-foot', d: feet });
+			label(svg, 'бумага со следами лапок', px, py + pr + 18, 't-halo');
+			arrow(svg, 'var(--zn-pole)', 9, 4.5)(px + pr + 4, py, px + pr + (narrow ? 34 : 28), py);
+			return (t) => {
+				const phase = (360 * t) / 40;
+				stars.forEach((s, i) => {
+					const q = onSphere(LAT, s.dec, s.t + phase);
+					const v = view(q);
+					const on = q[2] > 0.02 && q[0] < 0.9; // the far wall of the dome
+					dots[i].setAttribute('opacity', on && !v.front ? '1' : '0');
+					dots[i].setAttribute('cx', f1(v.x));
+					dots[i].setAttribute('cy', f1(v.y));
+				});
+				const hop = Math.max(0, Math.sin((2 * Math.PI * t) / 2.5)) ** 2;
+				bird.setAttribute('transform', `translate(${f1(-3 - 8 * hop)} ${f1(-19 - 7 * hop)})`);
+			};
+		},
+		kvazar: (svg, W, H, narrow, fig) => {
+			const canvas = fig.querySelector('canvas')!;
+			const box = canvas.parentElement as HTMLElement;
+			const R = H / 2 - 20;
+			const [cx, cy] = [narrow ? W * 0.4 : W * 0.36, H / 2 + 8];
+			box.style.setProperty('--d', `${2 * R}px`);
+			box.style.setProperty('--x', `${cx - R}px`);
+			box.style.setProperty('--y', `${cy - R}px`);
+			const [qx, qy] = [W - 34, 30];
+			const turning = mk(svg, 'g'); // the dishes, their names and the rays fade with the Earth
+			const waves = mk(turning, 'g');
+			mk(svg, 'circle', { cx: f1(qx), cy: f1(qy), r: 13, fill: 'hsla(200, 90%, 70%, 0.22)' });
+			mk(svg, 'circle', { cx: f1(qx), cy: f1(qy), r: 4.5, fill: 'hsl(200, 90%, 88%)' });
+			line(svg, `M${f1(qx - 19)} ${f1(qy + 9)}L${f1(qx + 19)} ${f1(qy - 9)}`, 'use-fig');
+			label(svg, 'квазар', qx - 22, qy - 8, 't-strong t-halo', 'end');
+			const SITES: [string, number, number][] = [['Светлое', 60.5, 29.8], ['Зеленчукская', 43.8, 41.6], ['Бадары', 51.8, 102.2]];
+			const sites = SITES.map(([name, lat, lon]) => {
+				const ray = mk(waves, 'path', { class: 'use-wave', 'stroke-dasharray': '9 7' });
+				const g = mk(turning, 'g');
+				mk(g, 'path', { class: 'zn-metal', d: 'M-5 2L-1.5 -7H1.5L5 2Z' });
+				const dish = mk(g, 'path', { class: 'zn-metal', d: 'M-11 -14Q0 1 11 -14Q0 -8 -11 -14Z' });
+				const t = label(turning, name, 0, 0, 't-strong t-halo', name === 'Бадары' || (narrow && name !== 'Светлое') ? 'middle' : 'end');
+				return { name, lat, lon, g, t, ray, dish };
+			});
+			let was = -1;
+			return (t) => {
+				const lon0 = 88 - (50 * t) / 18; // the middle of the disc moves to the west: the Earth turns eastward
+				const fade = f1(Math.min(1, t / 0.7, (18 - t) / 0.7));
+				canvas.style.opacity = turning.style.opacity = fade;
+				if (Math.abs(t - was) > 0.045 || t < was) {
+					paintGlobe(canvas, 38, lon0, 0.92);
+					was = t;
+				}
+				for (const s of sites) {
+					const p = onGlobe(s.lat, s.lon, 38, lon0);
+					const [x, y] = [cx + R * p.x, cy - R * p.y];
+					s.g.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+					s.t.setAttribute('x', f1(narrow && s.name === 'Зеленчукская' ? Math.max(48, x) : x + (s.name === 'Бадары' ? 0 : -9)));
+					s.t.setAttribute('y', f1(y + (s.name === 'Светлое' ? -12 : narrow && s.name !== 'Бадары' ? 24 : 17)));
+					// the dish looks at the quasar, the ray comes from it
+					const [dx, dy] = [qx - x, qy - (y - 7)];
+					const L = Math.hypot(dx, dy);
+					s.dish.setAttribute('transform', `rotate(${f1(Math.atan2(dx, -dy) / RAD)} 0 -7)`);
+					s.ray.setAttribute('d', `M${f1(qx - (17 * dx) / L)} ${f1(qy - (17 * dy) / L)}L${f1(x + (13 * dx) / L)} ${f1(y - 7 + (13 * dy) / L)}`);
+					s.ray.setAttribute('stroke-dashoffset', f1(-((t * 24) % 16)));
+				}
+			};
+		},
+	};
+	const LONG = { tracker: 9, birds: 40, kvazar: 18 } as Record<string, number>;
+	const START = { tracker: 5.4, birds: 0.6, kvazar: 2 } as Record<string, number>;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-use]')) {
+		const pic = fig.dataset.znUse!;
+		const svg = fig.querySelector<SVGSVGElement>('.zn-draw')!;
+		let paint: Paint = () => {};
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			paint = draws[pic](svg, W, H, narrow, fig);
+			paint(START[pic]);
+		});
+		cycle(fig, LONG[pic], (t) => paint((t + START[pic]) % LONG[pic]));
+	}
+</script>

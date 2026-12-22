@@ -1,0 +1,124 @@
+---
+/**
+ * The way from the Dipper to Polaris on the true northern sky (skydata.ts, NORTH, V < 4,6), azimuthal projection around the pole of the sky, 45° in radius,
+ * turned as on an evening of early autumn, when the Dipper is low. Lines of the figures: sky/constellations.ts; borders of three constellations: BORDERS.
+ * Along the ray Мерак — Дубхе — Полярная five steps of 5,37° are marked; the true distance Дубхе — Полярная is 28,7°, 5,3 steps.
+ */
+import { CONSTELLATIONS } from '@components/sky/constellations';
+import ZnStyles from './ZnStyles.astro';
+const lines = ['ursa-major', 'ursa-minor', 'cassiopeia'].map((id) => {
+	const c = CONSTELLATIONS[id];
+	const at = (s: string) => {
+		const q = c.stars.find((x) => x.id === s)!;
+		return [+(q.ra * 15).toFixed(2), q.dec];
+	};
+	return c.lines.map(([a, b]) => [at(a), at(b)]);
+});
+---
+
+<ZnStyles />
+<figure class="g7 g7--pic zn not-content" style="--h: 330px; --hm: 330px" data-zn-polaris data-lines={JSON.stringify(lines)}>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw zn-dark" role="img" aria-label="Северная часть неба. Внизу ковш Большой Медведицы, прямая через его крайние звёзды Мерак и Дубхе ведёт к Полярной звезде в созвездии Малой Медведицы: до неё пять таких же отрезков. С другой стороны от Полярной — Кассиопея. Пунктирные границы созвездий намного шире фигур из ярких звёзд"></svg>
+	</div>
+	<figcaption class="g7__caption">Пунктиром показаны границы трёх созвездий. Ковш — только самая яркая часть Большой Медведицы.</figcaption>
+</figure>
+
+<style is:global>
+	.zn .pol-border {
+		fill: none;
+		stroke: hsl(215, 45%, 66%);
+		stroke-width: 1.1;
+		stroke-dasharray: 4 4;
+		opacity: 0.85;
+	}
+	.zn .pol-uma {
+		fill: hsla(205, 80%, 62%, 0.13);
+	}
+	.zn .pol-dipper {
+		fill: none;
+		stroke: hsl(205, 90%, 80%);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.zn .pol-ring {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 1.4;
+	}
+	.zn .pol-way {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 1.8;
+	}
+</style>
+
+<script>
+	import { arrow, f1, label, line, mk, poly, scheme, starPath, uid } from './draw';
+	import { BORDERS, NORTH } from './skydata';
+
+	const RAD = Math.PI / 180;
+	const [MERAK, DUBHE, POLARIS] = [[165.46, 56.38], [165.93, 61.75], [37.95, 89.26]];
+	/** The seven stars of the Dipper from the handle on, the bowl closed. */
+	const SEVEN = [[206.88, 49.31], [200.98, 54.93], [193.51, 55.96], [183.86, 57.03], DUBHE, MERAK, [178.46, 53.7], [183.86, 57.03]];
+	const DIPPER = SEVEN.slice(1).map((s, i) => [SEVEN[i], s]);
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-polaris]')) {
+		const svg = fig.querySelector<SVGSVGElement>('.zn-draw')!;
+		const lines: [number, number][][][] = JSON.parse(fig.dataset.lines!);
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const k = narrow ? 3.45 : 5; // px per degree
+			const [cx, cy] = [W * (narrow ? 0.6 : 0.6), H * (narrow ? 0.33 : 0.34)];
+			// seen from inside the right ascension grows clockwise around the north pole; T is the right ascension that points down
+			const T = narrow ? 145 : 121;
+			const at = (ra: number, dec: number): [number, number] => {
+				const [r, a] = [(90 - dec) * k, (ra - T) * RAD];
+				return [cx - r * Math.sin(a), cy + r * Math.cos(a)];
+			};
+			const clip = uid('pol');
+			mk(mk(svg, 'clipPath', { id: clip }), 'rect', { width: W, height: H });
+			const g = mk(svg, 'g', { 'clip-path': `url(#${clip})` });
+			for (const [id, b] of Object.entries(BORDERS)) {
+				// a border runs along circles of equal declination: points between the corners follow them
+				const pts: [number, number][] = [];
+				b.forEach(([ra, dec], i) => {
+					const [ra2, dec2] = b[(i + 1) % b.length];
+					const d = ((ra2 - ra + 540) % 360) - 180;
+					const n = Math.max(1, Math.ceil(Math.abs(d) / 6));
+					for (let j = 0; j < n; j++) pts.push(at(ra + (d * j) / n, dec + ((dec2 - dec) * j) / n));
+				});
+				mk(g, 'path', { class: `pol-border${id === 'ursa-major' ? ' pol-uma' : ''}`, d: `${poly(pts)}Z` });
+			}
+			line(g, lines.flat().map(([a, b]) => poly([at(a[0], a[1]), at(b[0], b[1])])).join(''), 'zn-lines');
+			line(g, DIPPER.map(([a, b]) => poly([at(a[0], a[1]), at(b[0], b[1])])).join(''), 'pol-dipper');
+			mk(g, 'path', { class: 'zn-star', d: starPath(NORTH.map(([ra, dec, V]) => [...at(ra, dec), V]), 1.15) });
+			// the way: from Merak through Dubhe, five equal steps
+			const [m, d, p] = [at(MERAK[0], MERAK[1]), at(DUBHE[0], DUBHE[1]), at(POLARIS[0], POLARIS[1])];
+			const L = Math.hypot(p[0] - d[0], p[1] - d[1]);
+			const [ux, uy] = [(p[0] - d[0]) / L, (p[1] - d[1]) / L];
+			const step = Math.hypot(d[0] - m[0], d[1] - m[1]);
+			mk(g, 'path', { class: 'pol-way zn-dash', d: poly([m, [p[0] - ux * 14, p[1] - uy * 14]]) });
+			arrow(g, 'var(--zn-pole)', 10, 5)(p[0] - ux * 15, p[1] - uy * 15, p[0] - ux * 6, p[1] - uy * 6);
+			let ticks = '';
+			for (let i = 0; i <= 5; i++) {
+				const [x, y] = [d[0] + ux * step * i, d[1] + uy * step * i];
+				if (i < 6) ticks += `M${f1(x - uy * 5)} ${f1(y + ux * 5)}L${f1(x + uy * 5)} ${f1(y - ux * 5)}`;
+			}
+			mk(g, 'path', { class: 'pol-way', d: ticks });
+			mk(g, 'circle', { cx: f1(p[0]), cy: f1(p[1]), r: 5.5, class: 'pol-ring' });
+			label(svg, 'Полярная', p[0] + 10, p[1] - 8, 't-pole t-halo', 'start');
+			label(svg, 'Дубхе', d[0] + 10, d[1] + 4, 't-strong t-halo', 'start');
+			label(svg, 'Мерак', m[0] + 10, m[1] + 6, 't-strong t-halo', 'start');
+			const name = (s: string, ra: number, dec: number, anchor: 'start' | 'middle' | 'end' = 'middle') => {
+				const [x, y] = at(ra, dec);
+				label(svg, s, x, y, 't-halo', anchor);
+			};
+			const [bx, by] = narrow ? [8, 246] : [12, 178];
+			label(svg, 'Большая', bx, by, 't-halo', 'start');
+			label(svg, 'Медведица', bx, by + 15, 't-halo', 'start');
+			const [ux2, uy2] = at(232, 74); // the bowl of the Little Bear, its name over the border
+			label(svg, 'Малая Медведица', ux2 + (narrow ? -6 : -10), uy2 - (narrow ? 44 : 60), 't-halo');
+			name('Кассиопея', narrow ? 12 : 30, narrow ? 52 : 54);
+		});
+	}
+</script>

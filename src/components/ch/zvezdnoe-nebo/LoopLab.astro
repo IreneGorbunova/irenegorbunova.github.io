@@ -1,0 +1,297 @@
+---
+/**
+ * «Видимое движение планет», «Проверим на модели»: one moment in two views. The strip of the sky along the ecliptic, 1° of longitude = 1° of latitude, east to the left, with the
+ * true stars (skydata.ts, BELT, V < 4,8) and the figures of constellations.ts; the planet stands in the middle and draws its track, the backward part in
+ * another shade. The orbits from above, to scale, with the line Earth — planet. Everything from sky.ts, seen(), at 0 ч UT of the date; 100 days last 4 с.
+ * Checks: Марс backward 11.01–1.04.2027 (81 days, 19,5°), opposition 19.02.2027, 0,68 а.е.; Юпитер opposition 11.02.2027, 4,36 а.е., 10°; Сатурн 4.10.2026,
+ * 8,43 а.е., 6,8°; Венера greatest elongation 45,9° 15.08.2026, 47,0° 3.01.2027, inferior conjunction 24.10.2026.
+ */
+import { CONSTELLATIONS } from '@components/sky/constellations';
+import ZnStyles from './ZnStyles.astro';
+import { toEcliptic } from './sky';
+const figs = ['taurus', 'gemini', 'leo', 'virgo', 'libra', 'scorpius', 'sagittarius', 'capricornus', 'orion', 'pegasus', 'aquila'].map((id) => {
+	const c = CONSTELLATIONS[id];
+	const at = (s: string) => {
+		const q = c.stars.find((x) => x.id === s)!;
+		const e = toEcliptic(q.ra * 15, q.dec);
+		return [+e.lon.toFixed(2), +e.lat.toFixed(2)];
+	};
+	return c.lines.map(([a, b]) => [at(a), at(b)]);
+});
+// the names stand at the middle of the constellation's arc of the ecliptic, J2000
+const names = [['Рыбы', 10.5], ['Овен', 41], ['Телец', 72], ['Близнецы', 104], ['Рак', 128], ['Лев', 156], ['Дева', 196], ['Весы', 229.5], ['Скорпион', 244.3], ['Змееносец', 257], ['Стрелец', 283], ['Козерог', 313.5], ['Водолей', 339.5]];
+const PLANETS: [string, string][] = [['mars', 'Марс'], ['jupiter', 'Юпитер'], ['saturn', 'Сатурн'], ['venus', 'Венера']];
+---
+
+<ZnStyles />
+<figure class="g7 g7--wide zn loop fs2 fs2--wide not-content" style="--fs2-pic: 1.7fr" data-zn-loop data-figs={JSON.stringify({ figs, names })}>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw zn-dark zn-first" style="--h: 200px; --hm: 172px; --ar: 3.2" role="img" aria-label="Полоса звёздного неба вдоль эклиптики, восток с левой стороны. Планета смещается среди звёзд и оставляет след, при попятном движении след другого цвета" data-strip></svg>
+		<svg class="g7__svg zn-draw zn-second" style="--h: 246px; --hm: 226px; --ar: 2.05" role="img" aria-label="Орбиты Земли и планеты вокруг Солнца, вид сверху. Линия от Земли к планете показывает, в каком направлении её видно" data-top></svg>
+		<div class="g7__side">
+			<div class="zn-duo" role="group" aria-label="Планета" data-planets>
+				{PLANETS.map(([v, n]) => <button type="button" class="g7__btn" aria-pressed={v === 'mars' ? 'true' : 'false'} data-v={v}>{n}</button>)}
+			</div>
+			<label class="g7__slider"><span>Дата</span><output data-o="day"></output><input type="range" min="0" max="1095" step="1" value="304" data-in="day" /></label>
+			<div class="zn-duo">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-today>Сегодня</button>
+				<button type="button" class="g7__btn" data-step="-1">−1 сутки</button>
+				<button type="button" class="g7__btn" data-step="1">+1 сутки</button>
+			</div>
+		</div>
+		<ul class="g7__read zn-below" data-read aria-live="off"></ul>
+	</div>
+	<figcaption class="g7__caption">Положения планет рассчитаны для показанной даты. Размеры Солнца и планет не в масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.loop .g7__grid > [data-strip] {
+		grid-column: 1 / -1;
+	}
+	.loop .loop-track {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.loop .loop-back {
+		stroke: hsl(0, 0%, 100%);
+		stroke-width: 3.2;
+	}
+	.loop .loop-halo {
+		fill: hsla(0, 0%, 100%, 0.22);
+	}
+	.loop .loop-past {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 3;
+		stroke-linecap: round;
+		opacity: 0.85;
+	}
+	.loop .g7__svg .loop-name {
+		fill: hsl(215, 45%, 72%);
+	}
+	.loop .g7__read b {
+		text-align: right;
+	}
+</style>
+
+<script>
+	import { bodyOf, COLOR as C } from '../solnechnaya-sistema/bodies';
+	import { arrow, body, dateRu, f1, fmt, label, line, loop, mk, poly, press, scheme, slider, starPath, sun, uid } from './draw';
+	import { BELT } from './skydata';
+	import { DAY_MS, events, half, helio, rate, seen, type SkyEvent } from './sky';
+
+	const FROM = Date.UTC(2026, 0, 1);
+	const DAYS = 1096; // to 31 December 2028
+	const SPEED = 25; // days in a second of the screen
+	const NEAR = 3; // days around a configuration in which it is named
+	const WORD: Partial<Record<SkyEvent['kind'], string>> = { opposition: 'противостояние', conjunction: 'соединение', inferior: 'нижнее соединение', superior: 'верхнее соединение', elongation: 'наибольшая элонгация' };
+	type Id = 'mars' | 'jupiter' | 'saturn' | 'venus';
+	const COLORS: Record<Id, string> = { mars: C.mars, jupiter: C.jupiter, saturn: C.saturn, venus: C.venus };
+	const TRAIL = 200; // days of the track that stay visible behind the planet
+
+	/** The places of a planet on every day of the three years, computed once. */
+	const table = (id: Id) => {
+		const lon: number[] = [];
+		const lat: number[] = [];
+		const back: boolean[] = [];
+		for (let d = 0; d < DAYS; d++) {
+			const s = seen(id, FROM + d * DAY_MS);
+			lon.push(d ? lon[d - 1] + half(s.lon - lon[d - 1]) : s.lon); // without jumps at 360°
+			lat.push(s.lat);
+			back.push(rate(id, FROM + d * DAY_MS) < 0);
+		}
+		return { lon, lat, back, ev: events(id, FROM, FROM + DAYS * DAY_MS).filter((e) => WORD[e.kind]) };
+	};
+	const tables = new Map<Id, ReturnType<typeof table>>();
+	const of = (id: Id) => tables.get(id) ?? (tables.set(id, table(id)), tables.get(id)!);
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-loop]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const { figs, names }: { figs: [number, number][][][]; names: [string, number][] } = JSON.parse(fig.dataset.figs!);
+		let id: Id = 'mars';
+		let day = 304;
+		let on = false;
+		let run = day;
+		let paintStrip = () => {};
+		let paintTop = () => {};
+		let buildTop = () => {};
+
+		const strip = q<SVGSVGElement>('[data-strip]');
+		scheme(strip, (W, H, narrow) => {
+			strip.replaceChildren();
+			const k = narrow ? 9.2 : 11; // px per degree, the same on both axes: Венера goes down to a latitude of −7,6°
+			const y0 = H / 2 - 8;
+			const Y = (lat: number) => y0 - lat * k;
+			const clip = uid('strip');
+			mk(mk(strip, 'clipPath', { id: clip }), 'rect', { width: W, height: H });
+			const all = mk(strip, 'g', { 'clip-path': `url(#${clip})` });
+			line(all, `M0 ${f1(y0)}H${f1(W)}`, 'zn-ecl');
+			const sky = mk(all, 'g'); // stars and figures for the longitudes 0 … 360, x = −lon·k; repeated every 360° for the turns of three years
+			const near = (lat: number) => Math.abs(lat) * k < H / 2 + 20;
+			const stars = starPath(BELT.filter((s) => near(s[1])).map(([l, b, V]) => [-l * k, Y(b), V]), narrow ? 1 : 1.15);
+			const fig1 = figs.flat().map(([a, b]) => poly([[-a[0] * k, Y(a[1])], [-(a[0] + half(b[0] - a[0])) * k, Y(b[1])]])).join('');
+			const words: [SVGTextElement, number, number][] = []; // name, its x in the band, half of its width
+			for (const t of [-1, 0, 1, 2, 3, 4]) {
+				const g = mk(sky, 'g', { transform: `translate(${f1(-360 * t * k)} 0)` });
+				mk(g, 'path', { class: 'zn-lines', d: fig1 });
+				mk(g, 'path', { class: 'zn-star', d: stars });
+				for (const [n, l] of names) words.push([label(g, n, -l * k, H - 6, 't-halo loop-name') as SVGTextElement, -(l + 360 * t) * k, n.length * 4 + 4]);
+			}
+			const track = mk(sky, 'path', { class: 'loop-track' });
+			const back = mk(sky, 'path', { class: 'loop-track loop-back' });
+			const dot = mk(all, 'g');
+			mk(dot, 'circle', { class: 'loop-halo', r: 11 });
+			mk(dot, 'circle', { class: 'zn-body', r: 6 });
+			label(strip, '← восток', 10, 18, 't-small t-halo', 'start');
+			label(strip, 'запад →', W - 10, 18, 't-small t-halo', 'end');
+			label(strip, 'эклиптика', W - 10, y0 + 17, 't-sun t-halo', 'end');
+			const dir = mk(strip, 'g');
+			const go = arrow(dir, 'hsl(0, 0%, 100%)', 9, 4.5);
+			paintStrip = () => {
+				const t = of(id);
+				strip.style.setProperty('--c', COLORS[id]);
+				const mid = t.lon[day];
+				sky.setAttribute('transform', `translate(${f1(W / 2 + mid * k)} 0)`);
+				// a name fades out before the edge would cut it
+				for (const [el, x, w] of words) el.setAttribute('opacity', f1(Math.max(0, Math.min(1, (W / 2 - Math.abs(x + mid * k) - w) / 14))));
+				let a = '';
+				let b = '';
+				for (let d = Math.max(1, day - TRAIL); d <= day; d++) {
+					const s = `M${f1(-t.lon[d - 1] * k)} ${f1(Y(t.lat[d - 1]))}L${f1(-t.lon[d] * k)} ${f1(Y(t.lat[d]))}`;
+					if (t.back[d]) b += s;
+					else a += s;
+				}
+				track.setAttribute('d', a);
+				back.setAttribute('d', b);
+				const y = Y(t.lat[day]);
+				dot.setAttribute('transform', `translate(${f1(W / 2)} ${f1(y)})`);
+				const s = t.back[day] ? 1 : -1;
+				go(W / 2 + s * 14, y, W / 2 + s * 40, y);
+			};
+			paintStrip();
+		});
+
+		const top = q<SVGSVGElement>('[data-top]');
+		scheme(top, (W, H) => {
+			buildTop = () => {
+				top.replaceChildren();
+				const p = bodyOf(id);
+				const e = bodyOf('earth');
+				const S = (H / 2 - 12) / (Math.max(p.a * (1 + p.e), e.a * (1 + e.e)) * (id === 'venus' ? 1.06 : 1.02));
+				const [cx, cy] = [W / 2, H / 2];
+				const at = (b: typeof p, ms: number): [number, number] => {
+					const v = helio(b, ms);
+					return [cx + v[0] * S, cy - v[1] * S];
+				};
+				const arcOf = (b: typeof p) => Array.from({ length: 121 }, (_, i) => at(b, FROM + (i / 120) * b.T * 365.25 * DAY_MS));
+				for (const b of [e, p]) mk(top, 'path', { class: 'zn-orbit', style: `--c:${b.color}`, d: `${poly(arcOf(b))}Z` });
+				const past = [e, p].map((b) => mk(top, 'path', { class: 'loop-past', style: `--c:${b.color}` }));
+				const sight = arrow(top, 'var(--sl-color-gray-1)', 9, 4.5);
+				const small = id === 'saturn' || id === 'jupiter';
+				sun(top, cx, cy, small ? 6 : 10);
+				const [be, bp] = [body(top, 'earth', small ? 4.5 : 7, 0), body(top, id, small ? 8 : 7, 0)];
+				const [le, lp] = [label(top, 'Земля', 0, 0, 't-eq t-halo'), label(top, p.name, 0, 0, 't-c t-halo')];
+				lp.setAttribute('style', `--c:${p.color}`);
+				if (!small) label(top, 'Солнце', cx + 17, cy + 5, 't-sun t-halo', 'start');
+				paintTop = () => {
+					const ms = FROM + day * DAY_MS;
+					const [a, b] = [at(e, ms), at(p, ms)];
+					const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+					// the line of sight goes on beyond the planet to the edge of the drawing
+					const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+					sight(a[0], a[1], b[0] + u[0] * 26, b[1] + u[1] * 26);
+					[[be, a], [bp, b]].forEach(([g, c]) => {
+						const [x, y] = c as [number, number];
+						(g as typeof be).setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+						(g as typeof be).light(Math.atan2(cy - y, cx - x));
+					});
+					// a name stands on one of the sides of its body where it covers neither the bodies nor the other names
+					const taken = [a, b].map(([x, y]) => [x, y, 9, 9]).concat([[cx, cy, 16, 16]], small ? [] : [[cx + 45, cy + 1, 30, 8]]);
+					const name = (t: SVGTextElement, [x, y]: [number, number], first: number) => {
+						const half = (t.textContent!.length * 7.6) / 2;
+						const r = Math.hypot(x - cx, y - cy) || 1;
+						const to = [first, -first].map((o) => [x + ((x - cx) / r) * (o + Math.sign(o) * half * Math.abs((x - cx) / r)), y + ((y - cy) / r) * o]);
+						const free = [...to, [x, y - 20], [x, y + 20], [x - half - 13, y], [x + half + 13, y]].filter(([p, q]) => p > half + 2 && p < W - half - 2 && q > 10 && q < H - 10);
+						const cost = ([p, q]: number[]) => taken.reduce((s, [u, v, w, h]) => s + Math.max(0, half + w - Math.abs(p - u)) * Math.max(0, 8 + h - Math.abs(q - v)), 0);
+						const best = free.reduce((m, c) => (cost(c) < cost(m) - 1 ? c : m), free[0]);
+						taken.push([best[0], best[1], half, 8]);
+						t.setAttribute('x', f1(best[0]));
+						t.setAttribute('y', f1(best[1] + 4));
+					};
+					name(le, a, id === 'venus' || small ? 18 : -19);
+					name(lp, b, id === 'venus' ? -18 : 18);
+					[e, p].forEach((o, i) => {
+						const n = 40;
+						const from = Math.max(0, day - 60);
+						past[i].setAttribute('d', day - from < 1 ? '' : poly(Array.from({ length: n + 1 }, (_, j) => at(o, FROM + (from + ((day - from) * j) / n) * DAY_MS))));
+					});
+				};
+				paintTop();
+			};
+			buildTop();
+		}, 620);
+
+		const show = () => {
+			const ms = FROM + day * DAY_MS;
+			const s = seen(id, ms);
+			const t = of(id);
+			q('[data-o="day"]').textContent = dateRu(ms);
+			const ev = t.ev.find((e) => Math.abs(e.ms - ms) <= NEAR * DAY_MS);
+			const row = (a: string, b: string, c = '') => `<li${c ? ` class="${c}"` : ''}><span>${a}</span><b>${b}</b></li>`;
+			q('[data-read]').innerHTML =
+				row('Движение', t.back[day] ? 'попятное' : 'прямое', t.back[day] ? 'is-key' : '') +
+				row('Угол между планетой и Солнцем', `${fmt(s.elong, 0)}°`) +
+				row('Расстояние от Земли', `${fmt(s.dist, 2)} а.е.`) +
+				row('Положение', ev ? WORD[ev.kind]! : '—', ev ? 'is-warm' : '');
+			paintStrip();
+			paintTop();
+		};
+		const inp = slider(fig, 'day', () => {
+			run = day = +inp.value;
+			show();
+		});
+		const play = q<HTMLButtonElement>('[data-play]');
+		const go = (v: boolean) => {
+			on = v;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			if (on) wake();
+		};
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			run = Math.min(DAYS - 1, run + SPEED * dt);
+			if (Math.floor(run) !== day) {
+				day = Math.floor(run);
+				inp.value = String(day);
+				show();
+			}
+			if (day >= DAYS - 1) go(false);
+			return on;
+		});
+		play.addEventListener('click', () => {
+			if (!on && day >= DAYS - 1) run = day = 0;
+			go(!on);
+		});
+		/** Stops at a day of the three years. */
+		const stopAt = (d: number) => {
+			go(false);
+			run = day = Math.min(DAYS - 1, Math.max(0, d));
+			inp.value = String(day);
+			show();
+		};
+		q('[data-today]').addEventListener('click', () => stopAt(Math.floor((Date.now() - FROM) / DAY_MS)));
+		for (const b of fig.querySelectorAll<HTMLButtonElement>('[data-step]')) b.addEventListener('click', () => stopAt(day + Number(b.dataset.step)));
+		q('[data-planets]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			id = b.dataset.v as Id;
+			press(q('[data-planets]'), id);
+			buildTop();
+			show();
+		});
+		show();
+	}
+</script>

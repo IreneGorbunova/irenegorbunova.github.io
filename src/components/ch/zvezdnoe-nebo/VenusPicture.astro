@@ -1,0 +1,98 @@
+---
+/**
+ * The phases of Venus tell around what it moves. First panel: the evening apparition of 2027/28, places of Venus relative to the resting line Earth — Sun computed by sky.ts,
+ * under them its discs in a telescope, all to one scale: 1.10.2027 97 % lit, 10,1″; 20.01.2028 76 %, 14,5″; 23.03 51 %, 23,7″; 1.05 23 %, 40,4″; 20.05.2028 5 %, 53,6″.
+ * Second panel: Venus on a circle around a point that stays between the Earth and the Sun, as Ptolemy thought: the same largest angle to the Sun, 46°; the lit part
+ * from the same geometry (sky.ts, disc) is never more than a crescent. The lit limb looks to the Sun. Dark in both themes, so that the lit part is the bright one.
+ */
+import ZnStyles from './ZnStyles.astro';
+---
+
+<ZnStyles />
+<figure class="g7 g7--pic zn not-content" style="--h: 268px; --hm: 262px" data-zn-venus>
+	<div class="g7__grid is-two">
+		<div>
+			<svg class="g7__svg zn-draw zn-dark" role="img" aria-label="Венера обращается вокруг Солнца. Когда она за Солнцем, виден маленький почти полный диск, а когда она близко к Земле — большой узкий серп" data-of="true"></svg>
+			<p class="zn-cap">Венера обращается вокруг Солнца</p>
+		</div>
+		<div>
+			<svg class="g7__svg zn-draw zn-dark" role="img" aria-label="Если бы Венера всегда находилась между Землёй и Солнцем, в телескоп был бы виден только серп" data-of="false"></svg>
+			<p class="zn-cap">Если бы Венера всегда находилась между Землёй и Солнцем</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Диски Венеры показаны в одном масштабе, рядом подписан их угловой диаметр.</figcaption>
+</figure>
+
+<style is:global>
+	.zn .zn-unlit {
+		fill: color-mix(in oklab, var(--sl-color-gray-4) 55%, var(--g7-paper));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 0.8;
+	}
+</style>
+
+<script>
+	import { bodyOf } from '../solnechnaya-sistema/bodies';
+	import { body, f1, fmt, label, line, mk, phaseDisc, scheme, sun } from './draw';
+	import { disc, helio, seen } from './sky';
+
+	const DATES = ['2027-10-01', '2028-01-20', '2028-03-23', '2028-05-01', '2028-05-20'].map((d) => Date.parse(`${d}T00:00:00Z`));
+	const [V, E] = [bodyOf('venus'), bodyOf('earth')];
+	const r3 = (v: number[]) => Math.hypot(...v);
+	// places relative to the Earth at (0, 0) with the Sun at (0, 1): x to the left as seen from the north, in а.е.
+	const real = DATES.map((ms) => {
+		const s = seen('venus', ms);
+		const a = (s.elong * Math.PI) / 180;
+		return { x: -s.dist * Math.sin(a), y: s.dist * Math.cos(a), ...disc(r3(helio(V, ms)), s.dist, r3(helio(E, ms)), V.R) };
+	});
+	// Ptolemy: a circle around (0, c), c·sin 46° its radius; everything under the Sun
+	const CEN = 0.5;
+	const RAD_ = CEN * Math.sin((46 * Math.PI) / 180);
+	const old = [172, 132, 98, 64, 36].map((deg) => {
+		const t = (deg * Math.PI) / 180;
+		const [x, y] = [-RAD_ * Math.sin(t), CEN - RAD_ * Math.cos(t)];
+		return { x, y, ...disc(Math.hypot(x, 1 - y), Math.hypot(x, y), 1, V.R) };
+	});
+	for (const svg of document.querySelectorAll<SVGSVGElement>('[data-zn-venus] svg')) {
+		const isTrue = svg.dataset.of === 'true';
+		const places = isTrue ? real : old;
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const S = isTrue ? 66 : 117; // px per а.е.
+			const ey = 143;
+			const cx = W / 2;
+			const X = (x: number) => cx + x * S;
+			const Y = (y: number) => ey - y * S;
+			line(svg, `M${f1(cx)} ${ey}V${f1(Y(1))}`, 'zn-thin zn-dash');
+			if (isTrue) {
+				mk(svg, 'circle', { class: 'zn-orbit', style: '--c:var(--zn-eq)', cx: f1(cx), cy: f1(Y(1)), r: S });
+				mk(svg, 'circle', { class: 'zn-orbit', style: `--c:${V.color}`, cx: f1(cx), cy: f1(Y(1)), r: f1(V.a * S) });
+			} else mk(svg, 'circle', { class: 'zn-orbit', style: `--c:${V.color}`, cx: f1(cx), cy: f1(Y(CEN)), r: f1(RAD_ * S) });
+			sun(svg, cx, Y(1), 9);
+			label(svg, 'Солнце', cx + 17, Y(1) + 5, 't-sun t-halo', 'start');
+			const e = body(svg, 'earth', 6, -Math.PI / 2);
+			e.setAttribute('transform', `translate(${f1(cx)} ${ey})`);
+			label(svg, 'Земля', cx + 11, ey + 5, 't-eq t-halo', 'start');
+			// the discs in a row under the picture
+			const k = 1.22; // px per ″
+			const sizes = places.map((p) => p.size * k);
+			const gap = (W - 24 - sizes.reduce((a, b) => a + b, 0)) / 4;
+			let x = 12;
+			places.forEach((p, i) => {
+				const b = body(svg, 'venus', 4.5, Math.atan2(Y(1) - Y(p.y), X(0) - X(p.x)));
+				b.setAttribute('transform', `translate(${f1(X(p.x))} ${f1(Y(p.y))})`);
+				const [ux, uy] = [p.x, p.y - (isTrue ? 1 : CEN)];
+				const L = Math.hypot(ux, uy) || 1;
+				// 4 and 5 stand close together near the Earth, 1 of the second picture stands beside the Sun
+				const [sx, sy] = isTrue ? [i === 4 ? -5 : i === 3 ? -7 : 0, 0] : i === 0 ? [-13, 14] : [i === 4 ? -6 : 0, 0];
+				label(svg, String(i + 1), X(p.x) + (ux / L) * 14 + sx, Y(p.y) - (uy / L) * 13 + 4 + sy, 't-strong t-halo');
+				const r = sizes[i] / 2;
+				const [dx, dy] = [x + r, H - 60];
+				phaseDisc(svg, dx, dy, r, p.phase, 1, V.color);
+				label(svg, `${i + 1}`, dx, H - 60 - 35 - (i > 2 ? 2 : 0), 't-strong');
+				label(svg, `${fmt(p.size, 0)}″`, dx, H - 9, '');
+				x += sizes[i] + gap;
+			});
+		});
+	}
+</script>

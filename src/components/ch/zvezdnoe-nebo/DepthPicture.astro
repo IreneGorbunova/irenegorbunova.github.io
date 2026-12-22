@@ -1,0 +1,132 @@
+---
+/**
+ * The stars of Cassiopeia as seen from the Earth and from the side. Distances from the parallaxes of Hipparcos (van Leeuwen 2007), св. лет = 3261,6/p:
+ * Каф 59,58 мс → 55; Рукба 32,81 → 99; Шедар 14,29 → 228; Сегин 7,92 → 412 (±5 %, «≈410»); γ 5,94 → 549 (±2 %, «≈550»).
+ * Side view: linear scale, the angles between the lines of sight are the true angles along the letter W, 2,5 times enlarged. A mark goes over the
+ * stars in both views at once, 2,2 с for each.
+ */
+import { CONSTELLATIONS, project } from '@components/sky/constellations';
+import ZnStyles from './ZnStyles.astro';
+const c = CONSTELLATIONS.cassiopeia;
+const NAMES: Record<string, [string, number, string]> = { beta: ['Каф', 55, '55'], alpha: ['Шедар', 228, '228'], gamma: ['γ', 549, '≈550'], delta: ['Рукба', 99, '99'], eps: ['Сегин', 412, '≈410'] };
+const stars = c.stars.filter((s) => NAMES[s.id]).map((s) => ({ id: s.id, p: project(c, s.ra, s.dec), V: s.mag, name: NAMES[s.id][0], ly: NAMES[s.id][1], text: NAMES[s.id][2] }));
+const order = ['beta', 'alpha', 'gamma', 'delta', 'eps'].map((id) => stars.find((s) => s.id === id)!);
+---
+
+<ZnStyles />
+<figure class="g7 g7--pic zn dep not-content" data-zn-depth data-stars={JSON.stringify(order)}>
+	<div class="g7__grid">
+		<div>
+			<svg class="g7__svg zn-draw zn-dark" style="--h: 244px; --hm: 200px" role="img" aria-label="Кассиопея на небе: пять звёзд образуют букву W" data-sky></svg>
+			<p class="zn-cap">Вид с Земли</p>
+		</div>
+		<div>
+			<svg class="g7__svg zn-draw zn-dark" style="--h: 244px; --hm: 214px" role="img" aria-label="Те же звёзды со стороны: до Кафа 55 световых лет, до Рукбы 99, до Шедара 228, до Сегина около 410, до гаммы Кассиопеи около 550" data-side></svg>
+			<p class="zn-cap">Вид со стороны, расстояния в световых годах</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Звёзды Кассиопеи стоят на небе рядом, но до самой далёкой в десять раз дальше, чем до самой близкой. Углы на виде со стороны увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.g7--pic.dep .g7__grid {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+		gap: 0.75rem;
+	}
+	@container (max-width: 34rem) {
+		.g7--pic.dep .g7__grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.dep .dep-ray {
+		stroke: hsl(215, 30%, 52%);
+		stroke-width: 1.1;
+		stroke-dasharray: 3 4;
+	}
+	.dep .dep-ring {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 2;
+	}
+	.dep .g7__svg text.is-now {
+		fill: var(--zn-pole);
+		font-weight: 700;
+	}
+</style>
+
+<script>
+	import { body, cycle, f1, label, line, mk, poly, scheme, starR } from './draw';
+
+	interface S { id: string; p: [number, number]; V: number; name: string; ly: number; text: string }
+	const EACH = 2.2;
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-depth]')) {
+		const stars: S[] = JSON.parse(fig.dataset.stars!);
+		type Mark = (i: number) => void;
+		const marks: Record<string, Mark> = {};
+		// the mark: a ring that glides from star to star, the names light up
+		const marker = (key: string, svg: SVGSVGElement, pts: [number, number][], texts: SVGTextElement[]) => {
+			const ring = mk(svg, 'circle', { class: 'dep-ring', r: 10 });
+			marks[key] = (i) => {
+				ring.setAttribute('cx', f1(pts[i][0]));
+				ring.setAttribute('cy', f1(pts[i][1]));
+				texts.forEach((t, j) => t.classList.toggle('is-now', j === i));
+			};
+		};
+		const byDistance = [...stars].sort((a, b) => a.ly - b.ly).map((s) => stars.indexOf(s));
+		let now = 0;
+		const show = () => Object.values(marks).forEach((m) => m(byDistance[now]));
+		const sky = fig.querySelector<SVGSVGElement>('[data-sky]')!;
+		scheme(sky, (W, H) => {
+			sky.replaceChildren();
+			const xs = stars.map((s) => s.p[0]);
+			const ys = stars.map((s) => s.p[1]);
+			const k = Math.min((W - 84) / (Math.max(...xs) - Math.min(...xs)), (H - 84) / (Math.max(...ys) - Math.min(...ys)));
+			const mid = (a: number[]) => (Math.max(...a) + Math.min(...a)) / 2;
+			const pts = stars.map((s) => [W / 2 + (s.p[0] - mid(xs)) * k, H / 2 + (s.p[1] - mid(ys)) * k] as [number, number]);
+			line(sky, poly(pts), 'zn-lines');
+			const texts = stars.map((s, i) => {
+				mk(sky, 'circle', { class: 'zn-star', cx: f1(pts[i][0]), cy: f1(pts[i][1]), r: (starR(s.V) * 1.7).toFixed(1) });
+				const below = pts[i][1] > H / 2;
+				return label(sky, s.name, pts[i][0], pts[i][1] + (below ? 24 : -15), 't-halo');
+			});
+			marker('sky', sky, pts, texts);
+			show();
+		});
+		const side = fig.querySelector<SVGSVGElement>('[data-side]')!;
+		scheme(side, (W, H, narrow) => {
+			side.replaceChildren();
+			const [x0, x1, y0] = [22, W - 34, (H - 22) / 2];
+			const X = (ly: number) => x0 + ((x1 - x0) * ly) / 600;
+			let ax = `M${x0} ${H - 24}H${f1(X(600))}`;
+			for (let v = 0; v <= 600; v += 100) {
+				ax += `M${f1(X(v))} ${H - 24}v5`;
+				if (!narrow || v % 200 === 0) label(side, String(v), X(v), H - 6, 't-small');
+			}
+			line(side, ax, 'zn-thin');
+			// the height on the sky along the letter W stands for the angle; true angles, 2,5 times enlarged
+			const mid = (Math.max(...stars.map((s) => s.p[0])) + Math.min(...stars.map((s) => s.p[0]))) / 2;
+			const pts = stars.map((s) => {
+				return [X(s.ly), y0 + (X(s.ly) - x0) * Math.tan(2.5 * Math.atan(s.p[0] - mid))] as [number, number];
+			});
+			for (const p of pts) mk(side, 'path', { class: 'dep-ray', d: poly([[x0, y0], p]) });
+			const earth = body(side, 'earth', 7);
+			earth.setAttribute('transform', `translate(${x0} ${f1(y0)})`);
+			label(side, 'Земля', x0 - 12, y0 - 14, 't-halo', 'start');
+			const texts = stars.map((s, i) => {
+				mk(side, 'circle', { class: 'zn-star', cx: f1(pts[i][0]), cy: f1(pts[i][1]), r: 3.6 });
+				// the name of Рукба stands over the line to Сегин
+				const y = s.id === 'delta' ? y0 - 31 : pts[i][1] + (pts[i][1] > y0 ? 23 : -14);
+				return label(side, `${s.name}, ${s.text}`, pts[i][0], y, 't-halo');
+			});
+			marker('side', side, pts, texts);
+			show();
+		});
+		cycle(fig, EACH * stars.length, (t) => {
+			const i = Math.min(stars.length - 1, Math.floor(t / EACH));
+			if (i !== now) {
+				now = i;
+				show();
+			}
+		});
+	}
+</script>

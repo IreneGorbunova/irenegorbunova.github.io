@@ -1,0 +1,164 @@
+---
+/**
+ * «Эклиптика и зодиакальные созвездия», «Проверим на модели»: the Earth on its orbit seen from the north, around it the ring of the 13 constellations of the
+ * ecliptic with their true arcs (sky.ts, ZODIAC). One line runs from the Earth over the Sun to the ring, the other one away from the Sun: the constellation that
+ * stands in the south at midnight. Longitude of the Sun: sunLon(), taken at the midnight that ends the day. A year lasts 24 с. Distances not to scale.
+ * Checks: 15.01 Стрелец, Близнецы; 15.04 Рыбы, Дева; 15.07 Близнецы, Стрелец; 15.10 Дева, Рыбы; 25.02 Водолей, Лев (its middle); 30.11–17.12 Змееносец.
+ */
+import ZnStyles from './ZnStyles.astro';
+const SEASONS: [string, number][] = [['Зима', 14], ['Весна', 104], ['Лето', 195], ['Осень', 287]]; // days from 1 January to the 15th of Jan, Apr, Jul, Oct
+---
+
+<ZnStyles />
+<figure class="g7 g7--wide zn zod fs2 fs2--wide not-content" style="--h: 372px; --hm: 330px; --ar: 1.02; --fs2-pic: 1.25fr" data-zn-zodiac>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw" role="img" aria-label="Земля движется вокруг Солнца против часовой стрелки, вокруг — кольцо из тринадцати созвездий. Жёлтая линия от Земли через Солнце показывает созвездие, в котором видно Солнце, голубая линия в другую сторону — созвездие, которое в полночь стоит на юге"></svg>
+		<div class="g7__side">
+			<div class="g7__row"><button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button></div>
+			<label class="g7__slider"><span>Дата</span><output data-o="day"></output><input type="range" min="0" max="364" step="1" value="355" data-in="day" /></label>
+			<div class="zn-duo" role="group" aria-label="Время года" data-seasons>
+				{SEASONS.map(([n, d]) => <button type="button" class="g7__btn" aria-pressed="false" data-v={d}>{n}</button>)}
+			</div>
+		</div>
+		<ul class="g7__read zn-below" data-read aria-live="off"></ul>
+	</div>
+	<figcaption class="g7__caption">Расстояния показаны не в масштабе: до звёзд в сотни тысяч раз дальше, чем до Солнца.</figcaption>
+</figure>
+
+<style is:global>
+	.zod .zod-arc {
+		fill: color-mix(in oklab, var(--sl-color-gray-5) 60%, var(--g7-paper));
+		stroke: var(--g7-paper);
+		stroke-width: 2;
+	}
+	.zod .zod-arc.is-sun {
+		fill: color-mix(in oklab, var(--zn-sun) 55%, var(--g7-paper));
+	}
+	.zod .zod-arc.is-night {
+		fill: color-mix(in oklab, var(--ig-vx) 50%, var(--g7-paper));
+	}
+	.zod .g7__svg .zod-n {
+		font-size: 12px;
+	}
+	.zod .g7__svg .zod-n.is-on {
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.zod .zod-day {
+		fill: none;
+		stroke: var(--zn-sun);
+		stroke-width: 2.2;
+	}
+	.zod .zod-night {
+		fill: none;
+		stroke: var(--ig-vx);
+		stroke-width: 2.2;
+	}
+</style>
+
+<script>
+	import { arrow, body, dayRu, f1, label, loop, mk, press, scheme, slider, sun } from './draw';
+	import { DAY_MS, RAD, sunLon, turn, ZODIAC, zodiacAt } from './sky';
+
+	const YEAR = 24; // с of the screen
+	const FROM = Date.UTC(2026, 0, 1);
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-zodiac]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.zn-draw');
+		let day = 355;
+		let on = false;
+		let paint = () => {};
+		const lonNow = () => sunLon(FROM + (day + 1) * DAY_MS);
+		scheme(svg, (W, H, narrow) => {
+			svg.replaceChildren();
+			const R = Math.min(W, H) / 2 - 4;
+			const [cx, cy] = [W / 2, H / 2];
+			const inner = R * 0.585;
+			const re = R * 0.36;
+			const at = (r: number, lon: number) => [cx + r * Math.cos(lon * RAD), cy - r * Math.sin(lon * RAD)];
+			const arcs = ZODIAC.map((z, i) => {
+				const [a, b] = [z.from, ZODIAC[(i + 1) % ZODIAC.length].from];
+				const w = turn(b - a);
+				const p = [at(R, a), at(R, a + w), at(inner, a + w), at(inner, a)].map(([x, y]) => `${f1(x)} ${f1(y)}`);
+				const path = mk(svg, 'path', { class: 'zod-arc', d: `M${p[0]}A${f1(R)} ${f1(R)} 0 0 0 ${p[1]}L${p[2]}A${f1(inner)} ${f1(inner)} 0 0 1 ${p[3]}Z` });
+				const m = turn(a + w / 2);
+				const flip = m > 90 && m < 270;
+				const [x, y] = at((R + inner) / 2, m);
+				const text = mk(svg, 'text', { class: 'zod-n', x: 0, y: 4, 'text-anchor': 'middle', transform: `translate(${f1(x)} ${f1(y)}) rotate(${f1(flip ? 180 - m : -m)})`, style: narrow ? 'font-size:11.3px' : '' }, z.name);
+				return { path, text };
+			});
+			mk(svg, 'circle', { class: 'zn-orbit', cx: f1(cx), cy: f1(cy), r: f1(re), style: '--c:var(--ig-vx)' });
+			const toSun = arrow(svg, 'var(--zn-sun)', 9, 4.5);
+			const toNight = arrow(svg, 'var(--ig-vx)', 9, 4.5);
+			sun(svg, cx, cy, 14);
+			const earth = body(svg, 'earth', 10, 0);
+			const [le, ls] = [label(svg, 'Земля', 0, 0, 't-eq t-halo'), label(svg, 'Солнце', 0, 0, 't-sun t-halo')];
+			paint = () => {
+				const lon = lonNow();
+				const [x, y] = at(re, lon + 180);
+				const [sx, sy] = at(inner - 3, lon);
+				const [nx, ny] = at(inner - 3, lon + 180);
+				toSun(x, y, sx, sy);
+				toNight(x, y, nx, ny);
+				earth.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
+				earth.light(Math.atan2(cy - y, cx - x));
+				// the labels stand beside the line, on the side of the turning
+				const [px, py] = [Math.sin(lon * RAD), Math.cos(lon * RAD)];
+				const side = px >= 0 ? 1 : -1;
+				le.setAttribute('x', f1(x + side * (px * 34)));
+				le.setAttribute('y', f1(y + side * py * 22 + 4));
+				ls.setAttribute('x', f1(cx + side * (px * 42)));
+				ls.setAttribute('y', f1(cy + side * py * 28 + 4));
+				const [i, j] = [zodiacAt(lon), zodiacAt(lon + 180)];
+				arcs.forEach(({ path, text }, k) => {
+					path.classList.toggle('is-sun', k === i);
+					path.classList.toggle('is-night', k === j);
+					text.classList.toggle('is-on', k === i || k === j);
+				});
+			};
+			paint();
+		}, 520);
+		const show = () => {
+			q('[data-o="day"]').textContent = dayRu(FROM + day * DAY_MS);
+			const lon = lonNow();
+			q('[data-read]').innerHTML = `<li class="is-warm"><span>Солнце в созвездии</span><b>${ZODIAC[zodiacAt(lon)].name}</b></li><li class="is-key"><span>В полночь на юге</span><b>${ZODIAC[zodiacAt(lon + 180)].name}</b></li>`;
+			press(q('[data-seasons]'), String(day));
+			paint();
+		};
+		const inp = slider(fig, 'day', () => {
+			day = +inp.value;
+			show();
+		});
+		const play = q<HTMLButtonElement>('[data-play]');
+		const go = (v: boolean) => {
+			on = v;
+			play.textContent = on ? 'Пауза' : 'Пуск';
+			if (on) wake();
+		};
+		let run = 0;
+		const wake = loop(fig, (dt) => {
+			if (!on) return false;
+			run = (run + (365 * dt) / YEAR) % 365;
+			if (Math.floor(run) !== day) {
+				day = Math.floor(run);
+				inp.value = String(day);
+				show();
+			}
+			return true;
+		});
+		play.addEventListener('click', () => {
+			run = day;
+			go(!on);
+		});
+		inp.addEventListener('input', () => (run = day));
+		q('[data-seasons]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			go(false);
+			day = +b.dataset.v!;
+			inp.value = String(day);
+			show();
+		});
+		show();
+	}
+</script>

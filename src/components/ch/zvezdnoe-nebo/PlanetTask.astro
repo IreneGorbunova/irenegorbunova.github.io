@@ -1,0 +1,279 @@
+---
+/**
+ * «Найдите планету»: two shots of one field of the sky some weeks apart (skydata.ts, FIELDS: true stars and planets, JPL Horizons), one frame that flips.
+ * The pupil taps the point that moved, tells the direction, measures the shift by the grid of 5° and names the planet by its speed.
+ * Projection: azimuthal equidistant around the middle of the field, north up, east left, so a cell of the grid is 5° everywhere.
+ * Shift per day: Марс 0,37° back; Юпитер 0,14° forward; Сатурн 0,08° back; Венера 1,12° forward; Марс 0,64° forward.
+ */
+import ZnStyles from './ZnStyles.astro';
+const PLANETS: [string, string][] = [['venus', 'Венера'], ['mars', 'Марс'], ['jupiter', 'Юпитер'], ['saturn', 'Сатурн']];
+---
+
+<ZnStyles />
+<figure class="g7 g7--wide zn plt fs2 fs2--wide not-content" style="--ar: 1.5; --fs2-pic: 1.75fr" data-zn-planet>
+	<div class="g7__grid">
+		<svg class="g7__svg zn-draw zn-dark" role="img" aria-label="Снимок участка звёздного неба с сеткой, сторона клетки 5 градусов, восток с левой стороны"></svg>
+		<div class="g7__side">
+			<p class="plt-q"><b data-no></b> <span data-dates></span></p>
+			<button type="button" class="g7__btn g7__btn--go plt-flip" data-flip></button>
+			<div class="plt-step" data-step="1"><span class="g7__label">Движение планеты</span>
+				<div class="zn-duo" role="group" aria-label="Движение планеты" data-dir><button type="button" class="g7__btn" data-v="1">прямое</button><button type="button" class="g7__btn" data-v="-1">попятное</button></div>
+			</div>
+			<div class="plt-step" data-step="2"><span class="g7__label">Планета</span>
+				<div class="zn-duo" role="group" aria-label="Планета" data-name>{PLANETS.map(([v, n]) => <button type="button" class="g7__btn" data-v={v}>{n}</button>)}</div>
+			</div>
+		</div>
+		<div class="plt-foot">
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-next>Другая планета</button>
+				<button type="button" class="g7__btn" data-show>Показать решение</button>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Положения звёзд и планет настоящие. Сторона клетки — 5°.</figcaption>
+</figure>
+
+<style is:global>
+	.g7.plt .zn-draw {
+		height: auto;
+		aspect-ratio: 1.5;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+	.plt .plt-q {
+		margin: 0;
+		min-height: 4lh;
+		font-size: var(--sl-text-sm);
+		line-height: 1.45;
+		color: var(--sl-color-gray-1);
+	}
+	.plt .plt-flip {
+		min-height: 2.7rem;
+	}
+	.plt .plt-step {
+		display: grid;
+		gap: 0.3rem;
+	}
+	.plt .plt-step.is-off {
+		opacity: 0.45;
+	}
+	.plt .plt-foot {
+		grid-column: 1 / -1;
+		display: grid;
+		gap: 0.6rem;
+	}
+	.plt .g7__msg {
+		min-height: calc(2lh + 0.9rem);
+	}
+	.plt .g7__btn.is-right {
+		background: color-mix(in oklab, var(--g7-green) 34%, var(--sl-color-gray-6));
+		border-color: var(--g7-green);
+		opacity: 1;
+	}
+	.plt .plt-grid {
+		fill: none;
+		stroke: hsl(215, 40%, 60%);
+		stroke-width: 1;
+		opacity: 0.34;
+	}
+	.plt .plt-ring {
+		fill: none;
+		stroke: var(--zn-pole);
+		stroke-width: 2;
+	}
+	.plt .plt-ring.is-old {
+		stroke-dasharray: 3 3;
+		stroke-width: 1.6;
+	}
+	@container (max-width: 36rem) {
+		.plt .plt-q {
+			min-height: 3lh;
+		}
+		.plt .g7__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.plt {
+			grid-template-rows: auto auto 1fr;
+		}
+		.igf-view__holder > .g7.fs2--wide.plt > .g7__grid > .plt-foot {
+			grid-column: 2;
+			grid-row: 2;
+		}
+		.igf-view__holder > .g7.fs2--wide.plt > .g7__caption {
+			grid-row: 3;
+		}
+		.igf-view__holder .plt .g7__msg {
+			min-height: calc(4lh + 0.9rem);
+		}
+	}
+</style>
+
+<script>
+	import { dayRu, f1, fmt, label, line, mk, scheme, starPath, starR, svgPoint } from './draw';
+	import { FIELDS } from './skydata';
+	import { bodyOf } from '../solnechnaya-sistema/bodies';
+
+	const RAD = Math.PI / 180;
+	/** Speed on the sky, °/сут, as in the table of the text: forward at 45 … 80° from the Sun, backward near the opposition (sky.ts, 2000–2050). */
+	const RANGE: Record<string, { 1: string; '-1'?: string }> = {
+		venus: { 1: '0,8–1,2' },
+		mars: { 1: '0,5–0,8', '-1': '0,2–0,4' },
+		jupiter: { 1: '0,10–0,20', '-1': '0,10–0,14' },
+		saturn: { 1: '0,05–0,10', '-1': '0,06–0,08' },
+	};
+	const DAY = 86400e3;
+	/** (ra, dec) on the plane, degrees: x to the right (west), y down (south). */
+	const plane = (ra: number, dec: number, [a0, d0]: [number, number]) => {
+		const [d, c, h] = [dec * RAD, d0 * RAD, (ra - a0) * RAD];
+		const cosr = Math.sin(c) * Math.sin(d) + Math.cos(c) * Math.cos(d) * Math.cos(h);
+		const r = Math.acos(Math.min(1, cosr));
+		const k = r < 1e-9 ? 1 : r / Math.sin(r);
+		return [(-k * Math.cos(d) * Math.sin(h)) / RAD, (-k * (Math.cos(c) * Math.sin(d) - Math.sin(c) * Math.cos(d) * Math.cos(h))) / RAD];
+	};
+	const CASES = FIELDS.map((f) => {
+		const [p, q] = [plane(f.a.ra, f.a.dec, f.center), plane(f.b.ra, f.b.dec, f.center)];
+		const [ta, tb] = [Date.parse(`${f.a.date}T00:00:00Z`), Date.parse(`${f.b.date}T00:00:00Z`)];
+		return { ...f, p, q, ta, tb, days: Math.round((tb - ta) / DAY), dir: q[0] < p[0] ? 1 : -1, shift: Math.hypot(q[0] - p[0], q[1] - p[1]), pts: f.stars.map(([ra, dec, V]) => [...plane(ra, dec, f.center), V]) };
+	});
+	const year = (ms: number) => new Date(ms).getUTCFullYear();
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-zn-planet]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const svg = q<SVGSVGElement>('.zn-draw');
+		const msg = q<HTMLElement>('[data-msg]');
+		let k = 0;
+		let shot = 0; // 0 the first shot, 1 the second one
+		let step = 0; // 0 the point, 1 the direction, 2 the planet, 3 done
+		let S = 10; // px per degree
+		let [W, H] = [400, 267];
+		let build = () => {};
+		const say = (html: string, cls = '') => {
+			msg.className = `g7__msg ${cls}`;
+			msg.innerHTML = html;
+		};
+		const at = ([x, y]: number[]) => [W / 2 + x * S, H / 2 + y * S];
+		const draw = () => {
+			const c = CASES[k];
+			svg.replaceChildren();
+			S = W / 36;
+			let g = '';
+			for (let v = -15; v <= 15; v += 5) g += `M${f1(W / 2 + v * S)} 0V${f1(H)}`;
+			for (let v = -10; v <= 10; v += 5) g += `M0 ${f1(H / 2 + v * S)}H${f1(W)}`;
+			line(svg, g, 'plt-grid');
+			const seen = c.pts.filter(([x, y]) => Math.abs(x) < 18 && Math.abs(y) < 12);
+			mk(svg, 'path', { class: 'zn-star', d: starPath(seen.map(([x, y, V]) => [...at([x, y]), V] as [number, number, number]), 1.1) });
+			const now = shot ? c.q : c.p;
+			const [x, y] = at(now);
+			mk(svg, 'circle', { class: 'zn-star', cx: f1(x), cy: f1(y), r: Math.min(3.4, starR(shot ? c.b.V : c.a.V) * 1.1).toFixed(2), 'data-planet-dot': '' });
+			if (step > 0) {
+				const [ox, oy] = at(shot ? c.p : c.q);
+				mk(svg, 'circle', { class: 'plt-ring is-old', cx: f1(ox), cy: f1(oy), r: 9 });
+				mk(svg, 'circle', { class: 'plt-ring', cx: f1(x), cy: f1(y), r: 9 });
+				for (const [px, py, n] of [[x, y, shot ? 2 : 1], [ox, oy, shot ? 1 : 2]]) label(svg, String(n), px, py < 30 ? py + 24 : py - 14, 't-pole t-halo');
+			}
+			label(svg, '← восток', 8, 17, 't-small t-halo', 'start');
+			label(svg, 'запад →', W - 8, 17, 't-small t-halo', 'end');
+		};
+		scheme(svg, (w, h) => {
+			[W, H] = [w, h];
+			build = draw;
+			draw();
+		}, 640);
+		const flipText = () => (q('[data-flip]').textContent = shot ? 'Показать первый снимок' : 'Показать второй снимок');
+		const steps = () => {
+			for (const e of fig.querySelectorAll<HTMLElement>('[data-step]')) {
+				const n = +e.dataset.step!;
+				e.classList.toggle('is-off', step < n);
+				for (const b of e.querySelectorAll('button')) b.disabled = step !== n;
+			}
+		};
+		const say0 = () => say('Переключайте снимки и найдите точку, которая сместилась. Нажмите на неё.');
+		const start = () => {
+			const c = CASES[k];
+			shot = step = 0;
+			q('[data-no]').textContent = `Планета ${k + 1} из ${CASES.length}.`;
+			for (const b of fig.querySelectorAll('.is-right')) b.classList.remove('is-right');
+			q('[data-dates]').innerHTML = shotText(c);
+			flipText();
+			steps();
+			say0();
+			build();
+		};
+		const shotText = (c: (typeof CASES)[number]) => {
+			const s = shot ? c.b : c.a;
+			const t = shot ? c.tb : c.ta;
+			return `${shot ? 'Второй' : 'Первый'} снимок: ${dayRu(t)} ${year(t)}&nbsp;г. Между снимками ${c.days}&nbsp;${c.days === 21 ? 'сутки' : 'суток'}. Угол между точкой и Солнцем ${s.elong}°.`;
+		};
+		const flip = (v: number) => {
+			shot = v;
+			q('[data-dates]').innerHTML = shotText(CASES[k]);
+			flipText();
+			build();
+		};
+		const found = () => {
+			step = 1;
+			steps();
+			build();
+		};
+		const mark = (sel: string, v: string) => q(`${sel} [data-v="${v}"]`).classList.add('is-right');
+		const solved = () => {
+			const c = CASES[k];
+			return `Смещение ${fmt(c.shift, 1)}° за ${c.days}&nbsp;${c.days === 21 ? 'сутки' : 'суток'}, то есть ${fmt(c.shift / c.days, 2)}° в сутки`;
+		};
+		const why = () => {
+			const c = CASES[k];
+			return `Скорость ${c.dir > 0 ? 'вперёд' : 'назад'} ${RANGE[c.planet][c.dir > 0 ? 1 : '-1']}° в сутки только у одной планеты: это ${bodyOf(c.planet).name}`;
+		};
+		q('[data-flip]').addEventListener('click', () => flip(1 - shot));
+		svg.addEventListener('click', (e) => {
+			if (step) return;
+			const c = CASES[k];
+			const p = svgPoint(svg, e);
+			const [x, y] = at(shot ? c.q : c.p);
+			if (Math.hypot(p.x - x, p.y - y) <= 14) {
+				found();
+				say('Верно! Цифры 1 и 2 — место точки на первом и на втором снимке. Теперь определите направление движения.', 'is-right');
+			} else say('Эта точка осталась на месте. Переключите снимок ещё раз и следите за одним участком.', 'is-wrong');
+		});
+		q('[data-dir]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b || step !== 1) return;
+			const c = CASES[k];
+			if (+b.dataset.v! !== c.dir) return say('Подумайте ещё. Восток на снимке — с левой стороны.', 'is-wrong');
+			mark('[data-dir]', b.dataset.v!);
+			step = 2;
+			steps();
+			say(`Верно: точка сместилась ${c.dir > 0 ? 'на восток, движение прямое' : 'на запад, движение попятное'}. Измерьте смещение по сетке, найдите скорость и назовите планету.`, 'is-right');
+		});
+		q('[data-name]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b || step !== 2) return;
+			const c = CASES[k];
+			if (b.dataset.v !== c.planet) {
+				const far = b.dataset.v === 'venus' && c.a.elong > 47;
+				return say(far || (b.dataset.v === 'venus' && c.b.elong > 47) ? 'Подумайте ещё. Венера не отходит от Солнца дальше 47°.' : 'Подумайте ещё. Измерьте смещение по сетке, разделите на число суток и найдите в таблице промежуток, в который попадает эта скорость.', 'is-wrong');
+			}
+			mark('[data-name]', c.planet);
+			step = 3;
+			steps();
+			say(`Верно! ${solved()}. ${why()}.`, 'is-right');
+		});
+		q('[data-next]').addEventListener('click', () => {
+			k = (k + 1) % CASES.length;
+			start();
+		});
+		q('[data-show]').addEventListener('click', () => {
+			const c = CASES[k];
+			step = 3;
+			mark('[data-dir]', String(c.dir));
+			mark('[data-name]', c.planet);
+			steps();
+			flip(1);
+			say(`${solved()} на ${c.dir > 0 ? 'восток: движение прямое' : 'запад: движение попятное'}. ${why()}.`);
+		});
+		start();
+	}
+</script>
