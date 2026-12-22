@@ -31,7 +31,7 @@ const zem = 'uchebnik/8-klass/elektromagnitnye-yavleniya/magnitnoe-pole-zemli';
 const orp = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-i-prelomlenie';
 const otr = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-sveta';
 const pre = 'uchebnik/8-klass/svetovye-yavleniya/prelomlenie-sveta';
-assert.equal(Object.keys(MOVED).length, 62);
+assert.equal(Object.keys(MOVED).length, 63);
 const ed = 'uchebnik/11-klass/elektrodinamika/';
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-lorenca-11`], `${ed}sila-lorenca/sila-lorenca-11`);
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-ampera-11`], undefined); // stays in «Магнитное поле. Сила Ампера»
@@ -45,6 +45,7 @@ assert.equal(MOVED[`${kv}elektromagnitnye-kolebaniya/formula-tomsona`], undefine
 const vs = 'uchebnik/11-klass/stroenie-vselennoy/';
 assert.equal(MOVED[`${vs}vselennaya/kepler-3`], `${vs}solnechnaya-sistema/kepler-3`);
 assert.equal(MOVED[`${vs}vselennaya/hr`], `${vs}zvezdy/hr`);
+assert.equal(MOVED[`${vs}zemlya/rozhdenie`], `${vs}solnechnaya-sistema/rozhdenie`);
 assert.equal(MOVED[`${vs}vselennaya/hubble`], undefined); // stays in «Галактики и Вселенная»
 assert.equal(MOVED[`${orp}/zakon-otrazheniya`], `${otr}/zakon-otrazheniya`);
 assert.equal(MOVED[`${orp}/ugol-padeniya`], `${otr}/ugol-padeniya`);

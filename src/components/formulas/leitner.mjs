@@ -56,6 +56,12 @@ export const order = (keys, states, day) => {
  * Each move: the old chapter, the new chapter and the ids of the cards that went there.
  */
 const MOVES = [
+	// 22 Dec 2026: «Как родились Солнце, Земля и Луна» moved to «Солнечная система»
+	{
+		from: 'uchebnik/11-klass/stroenie-vselennoy/zemlya',
+		to: 'uchebnik/11-klass/stroenie-vselennoy/solnechnaya-sistema',
+		ids: ['rozhdenie'],
+	},
 	// 15 Nov 2026: «Солнечная система. Звёзды. Галактики» was split in three; «Галактики и Вселенная» keeps the address.
 	{
 		from: 'uchebnik/11-klass/stroenie-vselennoy/vselennaya',

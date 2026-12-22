@@ -108,7 +108,7 @@ export default defineConfig({
 					section('Колебания и волны', '11-klass/kolebaniya-i-volny', ['mehanicheskie-kolebaniya', 'energiya-kolebaniy', 'elektromagnitnye-kolebaniya', 'peremennyy-tok', 'mehanicheskie-volny', 'interferenciya-voln', 'elektromagnitnye-volny', 'radiosvyaz']),
 					section('Оптика', '11-klass/optika', ['zakony-otrazheniya-i-prelomleniya', 'opticheskie-pribory', 'interferenciya-sveta', 'difrakciya-sveta', 'teoriya-otnositelnosti', 'izluchenie-i-spektry']),
 					section('Квантовая физика', '11-klass/kvantovaya-fizika', ['fotoeffekt', 'postulaty-bora', 'fizika-atomnogo-yadra', 'energiya-yadernyh-reakciy', 'elementarnye-chasticy']),
-					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
+					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zvezdnoe-nebo', 'zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
 				]),
 				{ label: 'Формулы', slug: 'uchebnik/formuly' },
 				{ label: 'Справочные материалы', slug: 'uchebnik/spravochnik' },

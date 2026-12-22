@@ -35,6 +35,11 @@ const MOMENT = {
 	'interferenciya-sveta': 8.5, // the colored bands of the soap bubble at their brightest
 	'difrakciya-sveta': 5, // the phone turned on its side is black through the sunglasses
 	'teoriya-otnositelnosti': 5, // the clocks in their seats, the sunset in the windows
+	'zvezdnoe-nebo': 7, // the lights are out, the sky is full of stars, the girl points up
+	zemlya: 9, // December: the long shadow on the snow
+	luna: 7.6, // seven Moons over the lake
+	'solnechnaya-sistema': 7.6, // the sunbeam comes down to the table
+	zvezdy: 8.3, // the nail is almost white
 	'izluchenie-i-spektry': 6.2, // the flame is yellow, the hand reaches for the knob
 	fotoeffekt: 8.2, // the skin has darkened in the Sun and stayed pale by the stove
 	'postulaty-bora': 6, // the red line of the laser level lies along the edge of the shelf
