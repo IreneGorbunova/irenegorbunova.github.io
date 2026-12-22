@@ -5,6 +5,10 @@
     python3 scripts/fetch_portrait.py "File:Emil_Lenz.jpg" lenz "Эмилий Ленц" "неизвестен"   # override a messy author
     python3 scripts/fetch_portrait.py "File:Rudolf Clausius 01.jpg" clausius "Рудольф Клаузиус" --file ~/Clausius.jpg
 
+    python3 scripts/fetch_portrait.py "File:Igor_Tamm.jpg" tamm "Игорь Тамм" --top 0.5      # the square starts lower
+
+--top moves the square crop of a tall portrait down: 0 keeps the top edge (the default), 1 the bottom edge.
+
 --file takes the picture from a local copy of that same Commons file (when upload.wikimedia.org refuses the download);
 the source, author and license still come from Commons.
 
@@ -52,6 +56,11 @@ def main() -> None:
         i = argv.index('--file')
         local = Path(argv[i + 1]).expanduser()
         del argv[i:i + 2]
+    top_share = 0.0
+    if '--top' in argv:
+        i = argv.index('--top')
+        top_share = float(argv[i + 1])
+        del argv[i:i + 2]
     if len(argv) not in (3, 4):
         sys.exit(__doc__)
     title, slug, person = argv[0], argv[1], argv[2]
@@ -90,7 +99,7 @@ def main() -> None:
     img = Image.open(io.BytesIO(raw)).convert('RGB')
     w, h = img.size
     side = min(w, h)
-    top = 0  # tall portraits: keep the top part, where the face is
+    top = round((h - side) * top_share)  # tall portraits: the face is in the top part
     left = (w - side) // 2
     img = img.crop((left, top, left + side, top + side)).resize((SIZE, SIZE), Image.LANCZOS)
     out = ROOT / 'public' / 'portraits' / f'{slug}.jpg'
