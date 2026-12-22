@@ -1,0 +1,140 @@
+---
+/**
+ * «Толщина волоса» (grade 11), an interactive task: a hair in a laser beam gives the pattern of a wire (df.ts, wireShare; the exposure as in
+ * SlitLab). The pupil puts the mark on a dark place, reads x and finds a = kλL/x; the answer is right within 5 %.
+ * Four hairs, a in мм; the first dark places x₁, x₂, x₃ in мм: 0,054 (633 нм, 2 м) 23,4; 46,9; 0,068 (532 нм, 2,5 м) 19,6; 39,1; 58,7;
+ * 0,083 (633 нм, 3 м) 22,9; 45,8; 0,097 (405 нм, 2 м) 8,4; 16,7; 25,1.
+ */
+import DfStyles from './DfStyles.astro';
+import { screenHeight } from '../interferenciya-sveta/screen';
+---
+
+<DfStyles />
+<figure class="g7 g7--stack mk11 df hrt fs2 fs2--wide not-content" style="--fs2-pic: 1.45fr" data-df-hair>
+	<div class="g7__grid">
+		<div class="mk-pics">
+			<div class="g7__row hrt__given">
+				<b data-n></b>
+				<span data-given></span>
+			</div>
+			<div data-screen style={`height: ${screenHeight({ marks: 1, graph: 0, strip: 60 })}px`}></div>
+			<p class="df-note">Расстояние визира от середины узора: <b class="hrt__x" data-x></b></p>
+		</div>
+		<div class="g7__side">
+			<form class="g7__row df-full hrt__form" data-form>
+				<label class="hrt__in"><span>Толщина волоса <i>a</i></span><input type="text" inputmode="decimal" autocomplete="off" size="6" data-a /><span>мм</span></label>
+				<button type="submit" class="g7__btn g7__btn--go">Проверить</button>
+				<button type="button" class="g7__btn" data-next>Другой волос</button>
+			</form>
+			<p class="g7__msg df-full hrt__msg" aria-live="polite" data-msg></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Волос в луче лазера. Середину узора закрывает яркое пятно самого луча.</figcaption>
+</figure>
+
+<style is:global>
+	.df .hrt__given {
+		justify-content: center;
+		gap: 0.2rem 1rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.df .hrt__x {
+		display: inline-block;
+		min-width: 4.6rem;
+		color: var(--df-x);
+		font-variant-numeric: tabular-nums;
+	}
+	.df .hrt__form {
+		justify-content: center;
+		margin: 0;
+	}
+	.df .hrt__in {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.45rem;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.df .hrt__in span {
+		white-space: nowrap;
+	}
+	.df .hrt__in input {
+		width: 5.2rem;
+		padding: 0.38rem 0.55rem;
+		font: inherit;
+		font-weight: 700;
+		border: 1px solid var(--sl-color-gray-3);
+		border-radius: 0.6rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-white);
+	}
+	.df .hrt__msg {
+		min-height: 5.6em;
+	}
+</style>
+
+<script>
+	import { newScreen } from '../interferenciya-sveta/screen';
+	import { WIRE_EXPOSURE, laserLight, slitMin, wireShare } from './df';
+	import { num } from './ui';
+	const CASES = [
+		{ a: 0.054, nm: 633, L: 2 },
+		{ a: 0.068, nm: 532, L: 2.5 },
+		{ a: 0.083, nm: 633, L: 3 },
+		{ a: 0.097, nm: 405, L: 2 },
+	];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-df-hair]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const input = q<HTMLInputElement>('[data-a]');
+		const msg = q<HTMLElement>('[data-msg]');
+		const START = 'Наведите визир на тёмное место, найдите толщину волоса и проверьте ответ.';
+		let i = 0;
+		const screen = newScreen(q<HTMLElement>('[data-screen]'), {
+			range: [-60, 60],
+			marks: 1,
+			at: [35],
+			markColor: 'var(--df-x)',
+			graph: 0,
+			strip: 60,
+			onMarks: ([x]) => (q('[data-x]').textContent = `${num(Math.abs(x), 1)} мм`),
+		});
+		const show = () => {
+			const c = CASES[i];
+			q('[data-n]').textContent = `Волос ${i + 1} из ${CASES.length}`;
+			q('[data-given]').innerHTML = `<i>λ</i> = ${c.nm} нм,&nbsp; <i>L</i> = ${num(c.L, 1)} м`;
+			screen.show({ light: (x) => laserLight(c.nm, WIRE_EXPOSURE * wireShare(x, c.a, c.nm, c.L)) });
+			screen.setMarks([35]);
+			input.value = '';
+			msg.classList.remove('is-right');
+			msg.textContent = START;
+		};
+		q('[data-form]').addEventListener('submit', (e) => {
+			e.preventDefault();
+			const c = CASES[i];
+			const v = Number(input.value.trim().replace(',', '.').replace(/\s*мм$/, ''));
+			msg.classList.remove('is-right');
+			if (!input.value.trim() || !(v > 0)) {
+				msg.textContent = 'Введите толщину в миллиметрах, например 0,05.';
+				return;
+			}
+			const r = v / c.a;
+			const near = (q0: number) => Math.abs(r / q0 - 1) <= 0.05;
+			if (near(1)) {
+				msg.classList.add('is-right');
+				const x1 = slitMin(1, c.a, c.nm, c.L);
+				msg.innerHTML = `Верно: <i>a</i> = <i>kλL</i>/<i>x</i> = <span class="nw">1 · ${c.nm}·10<sup>−9</sup> м · ${num(c.L, 1)} м</span> / <span class="nw">(${num(x1, 1)}·10<sup>−3</sup> м)</span> = <span class="nw">${num(c.a * 100, 1)}·10<sup>−5</sup> м</span> = <span class="nw">${num(c.a, 3)} мм</span>.`;
+				return;
+			}
+			const p = Math.round(Math.log10(r));
+			if (p !== 0 && Math.abs(r / 10 ** p - 1) <= 0.12) msg.innerHTML = 'Проверьте единицы: <i>λ</i> и <i>x</i> — в метрах, потом ответ переведите в миллиметры.';
+			else if ([0.5, 2, 1 / 3, 3, 2 / 3, 1.5].some((w) => Math.abs(r / w - 1) <= 0.08)) msg.innerHTML = 'Расстояние <i>x</i> отсчитывают от середины узора до тёмного места, а <i>k</i> — номер этого тёмного места.';
+			else msg.innerHTML = 'Пока неверно. Наведите визир на первое тёмное место: <i>a</i> = <i>λL</i>/<i>x</i><sub>1</sub>.';
+		});
+		q('[data-next]').addEventListener('click', () => {
+			i = (i + 1) % CASES.length;
+			show();
+		});
+		show();
+	}
+</script>

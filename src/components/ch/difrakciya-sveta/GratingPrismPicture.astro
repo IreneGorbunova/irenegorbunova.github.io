@@ -1,0 +1,103 @@
+---
+/**
+ * «Решётка и призма» (grade 11): the same white beam, both spectra with their true angles (400–700 нм).
+ *   Grating, 600 lines per мм: k = 0 stays white, k = 1 from 13,9° (400 нм) to 24,8° (700 нм) on both sides alike.
+ *   Prism: flint, refracting angle 60°, angle of incidence 50° as in «Призма Ньютона» (grade 9); every ray is traced by Snell's law with
+ *     n(λ) of light.ts: deviation 47,8° (700 нм) to 52,0° (400 нм). The dashed line is the direction of the incoming beam.
+ * The colors are those of single wavelengths; the brightness of the spectra is not compared.
+ */
+import DfStyles from './DfStyles.astro';
+import { css, index, ofWave } from '../interferenciya-sveta/light';
+type V = [number, number];
+const f = (v: number) => v.toFixed(1);
+const P = (p: V) => `${f(p[0])} ${f(p[1])}`;
+const RAD = Math.PI / 180;
+const waves = Array.from({ length: 51 }, (_, i) => 400 + 6 * i);
+// ---- the grating: rays go down from G at the angle φ, sin φ = λ/d
+const G: V = [96, 98];
+const FAR = 216; // px, the length of the drawn rays
+const dir = (deg: number, r: number): V => [G[0] + r * Math.cos(deg * RAD), G[1] + r * Math.sin(deg * RAD)];
+const grating = (nm: number) => Math.asin((nm * 600) / 1e6) / RAD;
+const wedge = (sign: number) => waves.slice(1).map((nm, i) => ({ d: `M${P(G)}L${P(dir(sign * grating(waves[i]), FAR))}L${P(dir(sign * grating(nm), FAR))}Z`, c: css(ofWave(nm - 3)) }));
+// ---- the prism, turned so that the beam is horizontal and meets the first face at 50°
+const side = 104;
+const E: V = [92, 62]; // where the beam enters
+const turn = 20 * RAD; // clockwise from the upright prism
+const rot = ([x, y]: V): V => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+const up = (side * Math.sqrt(3)) / 2;
+// corners relative to the point of entry, which is 0,42 of the side below the top corner
+const top: V = [0.42 * side * 0.5, -0.42 * up];
+const corners = [top, [top[0] - side / 2, top[1] + up] as V, [top[0] + side / 2, top[1] + up] as V].map(rot).map(([x, y]): V => [E[0] + x, E[1] + y]);
+const trace = (nm: number) => {
+	const n = index('flint', nm);
+	const snell = ([dx, dy]: V, [nx, ny]: V, k: number): V => {
+		// d refracted at a face with the unit normal n against d; k = n₁/n₂
+		const c1 = -(dx * nx + dy * ny);
+		const c2 = Math.sqrt(1 - k * k * (1 - c1 * c1));
+		return [k * dx + (k * c1 - c2) * nx, k * dy + (k * c1 - c2) * ny];
+	};
+	const n1 = rot([-Math.cos(30 * RAD), -Math.sin(30 * RAD)]);
+	const d1 = snell([1, 0], n1, 1 / n);
+	const [a, , c] = corners;
+	const [ex, ey] = [c[0] - a[0], c[1] - a[1]];
+	const det = d1[0] * -ey + d1[1] * ex;
+	const s = ((a[0] - E[0]) * -ey + (a[1] - E[1]) * ex) / det;
+	const out: V = [E[0] + d1[0] * s, E[1] + d1[1] * s];
+	const n2 = rot([Math.cos(30 * RAD), -Math.sin(30 * RAD)]);
+	const d2 = snell(d1, [-n2[0], -n2[1]], n);
+	return { out, end: [out[0] + 128 * d2[0], out[1] + 128 * d2[1]] as V, dev: Math.atan2(d2[1], d2[0]) / RAD };
+};
+const rays = waves.map(trace);
+const fan = rays.slice(1).map((r, i) => ({ d: `M${P(rays[i].out)}L${P(rays[i].end)}L${P(r.end)}L${P(r.out)}Z`, c: css(ofWave(waves[i] + 3)) }));
+const last = rays[rays.length - 1];
+---
+
+<DfStyles />
+<figure class="g7 g7--pic mk11 df not-content" data-dev={`${f(rays[0].dev)} ${f(last.dev)}`}>
+	<div class="g7__grid is-two">
+		<div class="df-pan">
+			<p class="df-ttl">Решётка</p>
+			<svg class="g7__svg" viewBox="0 0 360 196" role="img" aria-label="Белый пучок за решёткой: часть света идёт прямо и остаётся белой, по обе стороны от неё одинаковые спектры, фиолетовый край ближе к середине, красный дальше">
+				<rect class="df-room" width="360" height="196"></rect>
+				{[...wedge(-1), ...wedge(1)].map((s) => <path d={s.d} fill={s.c} />)}
+				<path d={`M8 ${G[1] - 2.5}H336V${G[1] + 2.5}H8Z`} fill="#fff"></path>
+				<rect class="df-board" x={G[0] - 4} y={G[1] - 40} width="8" height="80" rx="1"></rect>
+				<path stroke="#05070c" stroke-width="2" stroke-dasharray="1.4 3" d={`M${G[0]} ${G[1] - 38}v76`}></path>
+				<text class="t-small on-dark" x="336" y="90" text-anchor="end">белый</text>
+				<text class="t-small on-dark" x="354" y="134" text-anchor="end">фиолетовый</text>
+				<text class="t-small on-dark" x="222" y="186" text-anchor="middle">красный</text>
+			</svg>
+		</div>
+		<div class="df-pan">
+			<p class="df-ttl">Призма</p>
+			<svg class="g7__svg" viewBox="0 0 360 196" role="img" aria-label="Белый пучок за призмой: весь свет отклонён к основанию, фиолетовый сильнее, красный слабее">
+				<rect class="df-room" width="360" height="196"></rect>
+				<path class="df-pale" stroke-dasharray="5 5" d={`M${E[0]} ${E[1]}H336`}></path>
+				<path class="gpr-glass" d={`M${corners.map(P).join('L')}Z`}></path>
+				{fan.map((s) => <path d={s.d} fill={s.c} stroke={s.c} stroke-width="0.6" />)}
+				<path class="gpr-in" d={`M${P(E)}L${P(rays[0].out)}L${P(last.out)}Z`}></path>
+				<path d={`M8 ${E[1] - 2.5}H${E[0]}V${E[1] + 2.5}H8Z`} fill="#fff"></path>
+				<path class="df-pale" d={`M${corners.map(P).join('L')}Z`}></path>
+				<text class="t-small on-dark" x="336" y="54" text-anchor="end">без призмы</text>
+				<text class="t-small on-dark" x={f(last.end[0] + 6)} y={f(last.end[1] + 2)}>красный</text>
+				<text class="t-small on-dark" x={f(rays[0].end[0] - 10)} y={f(rays[0].end[1] + 6)} text-anchor="end">фиолетовый</text>
+			</svg>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Решётка сильнее всего отклоняет красный свет, призма — фиолетовый.</figcaption>
+</figure>
+
+<style is:global>
+	/* inside the glass the colors are less than 2 px apart */
+	.df .g7__svg .gpr-in {
+		fill: #fff;
+		stroke: #fff;
+		stroke-width: 2.4;
+		stroke-linejoin: round;
+		opacity: 0.85;
+	}
+	.df .g7__svg .gpr-glass {
+		fill: hsl(200, 45%, 72%);
+		opacity: 0.22;
+	}
+</style>

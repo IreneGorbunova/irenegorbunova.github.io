@@ -1,0 +1,317 @@
+---
+/**
+ * «Два поляроида, три поляроида» (grade 11), «Проверим на модели». A lamp, the first polaroid (axis vertical, fixed), the
+ * last one (turned by the slider or by dragging it) and a light meter; in the second tab the last axis is horizontal and a
+ * polaroid between them can be put in and turned.
+ *   Behind the first polaroid the light is plane-polarized, E₀ and I₀ belong to it. Every next polaroid passes the component
+ *   along its axis: E = E₀cos α, I = I₀cos²α (df.ts: passed, malus); three: I = I₀cos²α·cos²(90° − α) (malusThree).
+ * The polaroids are ideal. The vectors are drawn in proportion to E, the wave is slowed; the disc of the meter shows I with its true
+ * brightness (the sRGB curve of light.ts), a ring around it stays visible in the dark. The graph is empty until the pupil marks
+ * points; after five different ones the curve can be shown. The tabs keep their own points.
+ * Checks: cos²α 0° 100; 30° 75; 45° 50; 60° 25; 75° 6,7; 90° 0 %; three: 15° 6,25; 30° 18,75; 45° 25 %.
+ */
+import DfStyles from './DfStyles.astro';
+---
+
+<DfStyles />
+<figure class="g7 g7--stack mk11 df plr fs2 fs2--wide not-content" style="--fs2-pic: 1.9fr" data-df-plr>
+	<div class="g7__grid">
+		<div class="mk-pics">
+			<svg class="g7__svg df-draw" style="--df-h: 172px; --df-hm: 170px; --df-ar: 2.95" role="img" aria-label="Лампа, поляроиды на пути света и прибор, который измеряет интенсивность. Поляроид можно повернуть" data-bench></svg>
+			<svg class="g7__svg df-draw" style="--df-h: 150px; --df-hm: 150px; --df-ar: 2.25" role="img" aria-label="График: доля света в зависимости от угла между осями, отмеченные точки" data-graph></svg>
+		</div>
+		<div class="g7__side">
+			<div class="g7__seg df-full" role="group" aria-label="Сколько поляроидов" data-tabs>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="two">Два поляроида</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="three">Три поляроида</button>
+			</div>
+			<div class="plr__turn">
+				<label class="g7__slider"><span data-name></span><output data-al-out></output><input type="range" min="0" max="180" step="5" value="0" data-al aria-label="Угол между осями, градусы" /></label>
+				<button type="button" class="g7__btn g7__btn--go" data-mid>Вставить средний</button>
+			</div>
+			<div class="g7__row plr__btns">
+				<button type="button" class="g7__btn" data-mark>Отметить точку</button>
+				<button type="button" class="g7__btn" data-curve disabled aria-pressed="false">Показать кривую</button>
+				<button type="button" class="g7__btn" data-clear disabled>Стереть</button>
+			</div>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">Поляроиды идеальные. <i>E</i><sub>0</sub> и <i>I</i><sub>0</sub> — амплитуда и интенсивность света за первым поляроидом.</figcaption>
+</figure>
+
+<style is:global>
+	.df.plr .mk-calc {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	}
+	.df.plr .plr__turn {
+		display: grid;
+		gap: 0.6rem;
+		justify-items: start;
+	}
+	.df.plr .plr__turn .g7__slider {
+		width: 100%;
+	}
+	.df.plr .plr__btns {
+		gap: 0.4rem;
+	}
+	.df.plr .plr__btns .g7__btn {
+		padding-inline: 0.65rem;
+	}
+	.df.plr [data-curve],
+	.df.plr [data-mid] {
+		min-width: 10.2rem;
+	}
+	.df.plr:not(.is-three) [data-mid] {
+		visibility: hidden;
+	}
+	.df .g7__svg .plr-rest {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+		stroke-dasharray: 4 4;
+	}
+	.df .g7__svg .plr-knob {
+		fill: var(--df-a);
+		stroke: var(--g7-paper);
+		stroke-width: 1.6;
+	}
+	.df .g7__svg .plr-curve {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 2;
+	}
+	.df .g7__svg .plr-now {
+		stroke: var(--df-a);
+		stroke-width: 1.2;
+		stroke-dasharray: 3 4;
+	}
+	.df .g7__svg .plr-pt {
+		fill: var(--g7-gold);
+		stroke: var(--g7-paper);
+		stroke-width: 1.2;
+	}
+</style>
+
+<script>
+	import { code } from '../interferenciya-sveta/light';
+	import { malus, malusThree, passed } from './df';
+	import { axisLines, crestLine, disc, f1, lamp, loop, mk, natural, num, numT, oblique, plane, poly, press, ray, span, stage, svgPoint, turned, vectors } from './ui';
+
+		interface Tab {
+		max: number;
+		al: number;
+		pts: Map<number, number>;
+		curve: boolean;
+	}
+	for (const root of document.querySelectorAll<HTMLElement>('[data-df-plr]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const input = q<HTMLInputElement>('[data-al]');
+		const tabs: Record<string, Tab> = { two: { max: 180, al: 0, pts: new Map(), curve: false }, three: { max: 90, al: 30, pts: new Map(), curve: false } };
+		let tab = 'two';
+		let mid = false; // the middle polaroid of the second tab stands in its place
+		let t = 0;
+		const T = () => tabs[tab];
+		const three = () => tab === 'three';
+		const share = (al: number) => (three() ? (mid ? malusThree(al) : 0) : malus(al));
+		let wave = () => {};
+		let still = () => {};
+		let graph = () => {};
+
+		const bench = q<SVGSVGElement>('[data-bench]');
+		/** Turning the polaroid: the axis follows the pointer; an arrow key turns it by 5°. */
+		let held: number | null = null;
+		const turnTo = (al: number) => {
+			T().al = Math.min(T().max, Math.max(0, Math.round(al / 5) * 5));
+			input.value = String(T().al);
+			update();
+		};
+		const at = (e: PointerEvent, x: number, y: number) => {
+			const p = svgPoint(bench, e);
+			// the oblique view backward: p.x = −0,5·out, p.y = −up + 0,3·out; the top of the axis turns to negative `out`
+			const out = -(p.x - x) / 0.5;
+			const up = 0.3 * out - (p.y - y);
+			return (Math.atan2(-out, up) * 180) / Math.PI;
+		};
+		let place: [number, number] = [0, 0];
+		const grab = (g: SVGGElement, x: number, y: number) => {
+			place = [x, y];
+			g.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+			g.addEventListener('pointerdown', (e) => {
+				e.preventDefault();
+				held = T().al - at(e, x, y);
+				bench.setPointerCapture(e.pointerId);
+			});
+			g.addEventListener('keydown', (e) => {
+				const d = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[e.key];
+				if (!d) return;
+				e.preventDefault();
+				turnTo(T().al + d);
+				bench.querySelector<SVGGElement>('.drag')?.focus({ preventScroll: true });
+			});
+		};
+		bench.addEventListener('pointermove', (e) => {
+			if (held === null) return;
+			let al = at(e, ...place) + held;
+			while (al < T().al - 180) al += 360;
+			while (al > T().al + 180) al -= 360;
+			turnTo(al);
+		});
+		for (const s of ['pointerup', 'pointercancel'] as const) bench.addEventListener(s, () => (held = null));
+
+		// ---------------- the bench
+		stage(bench, (W, H) => {
+			const small = W < 480;
+			const k = small ? 1 : H / 172; // 1 on the page, larger in «Полный экран»
+			const R = 52 * k;
+			const y0 = small ? 74 : 76 * k;
+			const A = small ? 34 : 40 * k;
+			const xm = W - (small ? 36 : 52); // the meter
+			const rm = small ? 24 : 32 * k;
+			const x1 = small ? 84 : 138;
+			const xEnd = xm - rm - 12;
+			const pos = () => (three() ? [x1, x1 + (xEnd - x1) * 0.4, x1 + (xEnd - x1) * 0.79] : [x1, x1 + (xEnd - x1) * 0.56]);
+			still = () => {
+				bench.replaceChildren();
+				const xs = pos();
+				const turns = three() ? [0, T().al, 90] : [0, T().al];
+				const inn = three() ? [true, mid, true] : [true, true];
+				ray(bench, 30, xEnd, y0);
+				lamp(bench, 30, y0);
+				const nat = mk(bench, 'path', { class: 'df-ew', opacity: 0.8 });
+				const legs: { a: number; b: number; amp: number; deg: number; v: SVGPathElement; c: SVGPathElement }[] = [];
+				let amp = 1;
+				let last = 0;
+				xs.forEach((x, i) => {
+					if (!inn[i]) {
+						// the empty place of the middle polaroid
+						mk(bench, 'path', { class: 'plr-rest', d: disc(R), transform: `translate(${f1(x)} ${y0})` });
+						return;
+					}
+					amp *= passed(turns[i] - last);
+					last = turns[i];
+					const move = i === (three() ? 1 : xs.length - 1);
+					const g = mk(bench, 'g', { transform: `translate(${f1(x)} ${y0})`, ...(move ? { class: 'drag', tabindex: 0, role: 'slider', 'aria-label': 'Поляроид: поворачивайте мышью, пальцем или стрелками', 'aria-valuemin': 0, 'aria-valuemax': T().max, 'aria-valuenow': turns[i] } : {}) });
+					mk(g, 'path', { class: 'df-pol', d: disc(R) });
+					if (move && turns[i]) mk(g, 'path', { class: 'plr-rest', d: `M0 ${-R}V${R}` });
+					mk(g, 'path', { class: 'df-axis', d: axisLines(R, turns[i]) });
+					if (move) {
+						const u = turned(turns[i]);
+						const [kx, ky] = oblique(0, 0, [u[0] * R, u[1] * R]);
+						mk(g, 'circle', { class: 'plr-knob', r: 7, cx: f1(kx), cy: f1(ky) });
+						mk(g, 'circle', { class: 'df-halo', r: 17, cx: f1(kx), cy: f1(ky) });
+						if (turns[i]) {
+							const arc = span(0, turns[i], 5).map((d): [number, number] => oblique(0, 0, [22 * turned(d)[0], 22 * turned(d)[1]]));
+							mk(g, 'path', { class: 'df-ln df-ink df-thin', d: poly(arc) });
+						}
+						grab(g, x, y0);
+					}
+					const [cap, cls] = move ? [`α = ${turns[i]}°`, 't-b'] : [i ? '90°' : small ? '1-й' : 'первый', 't-small'];
+					const tx = mk(bench, 'text', { class: cls, x: f1(x), y: y0 + R + 22, 'text-anchor': 'middle' });
+					if (move) tx.innerHTML = cap.replace('α', '<tspan class="t-i">α</tspan>');
+					else tx.textContent = cap;
+					const next = xs.find((v, j) => j > i && inn[j]) ?? xEnd + 6;
+					const c = mk(bench, 'path', { class: 'df-ew', opacity: 0.7 });
+					legs.push({ a: x + 6, b: next - 10, amp: Math.abs(amp) < 1e-6 ? 0 : amp, deg: turns[i], v: mk(bench, 'path', { class: 'df-ew' }), c });
+				});
+				// ---- the meter
+				const v = Math.round(255 * code(share(T().al)));
+				mk(bench, 'rect', { class: 'df-body', x: f1(xm - rm - 6), y: y0 - rm - 6, width: 2 * rm + 12, height: 2 * rm + 42, rx: 7 });
+				mk(bench, 'circle', { cx: f1(xm), cy: y0, r: rm, fill: `rgb(${v}, ${v}, ${Math.round(v * 0.92)})`, stroke: 'hsl(215, 15%, 72%)', 'stroke-width': 1.6 });
+				mk(bench, 'rect', { x: f1(xm - rm), y: y0 + rm + 7, width: 2 * rm, height: 22, rx: 3, fill: '#0b1510' });
+				mk(bench, 'text', { x: f1(xm), y: y0 + rm + 23, 'text-anchor': 'middle', class: 't-num t-b', style: `fill: hsl(140, 80%, 70%); font-size: ${small ? 12 : 14}px` }, `${numT(100 * share(T().al) + 1e-9, 1)} %`);
+				const free = span(46, xs[0] - 14, 6);
+				wave = () => {
+					nat.setAttribute('d', vectors(free, y0, natural(A, t)));
+					for (const l of legs) {
+						const f = plane(A * l.amp, l.deg, t);
+						const on = Math.abs(l.amp) > 0.01;
+						l.v.setAttribute('d', on ? vectors(span(l.a, l.b, 6), y0, f) : '');
+						l.c.setAttribute('d', on ? crestLine(l.a, l.b, y0, f) : '');
+					}
+				};
+				wave();
+			};
+			still();
+		});
+		// ---------------- the graph
+		const gsvg = q<SVGSVGElement>('[data-graph]');
+		stage(gsvg, (W, H) => {
+			const [x0, x1, yb, yt] = [46, W - 18, H - 26, 24];
+			graph = () => {
+				gsvg.replaceChildren();
+				const { max, pts, curve, al } = T();
+				const X = (a: number) => x0 + ((x1 - x0) * a) / max;
+				const Y = (v: number) => yb - (yb - yt) * v;
+				let grid = '';
+				const step = max === 180 ? 30 : 15;
+				for (let a = 0; a <= max; a += step) grid += `M${f1(X(a))} ${yb}V${yt}`;
+				for (const v of [0.25, 0.5, 0.75, 1]) grid += `M${x0} ${f1(Y(v))}H${x1}`;
+				mk(gsvg, 'path', { class: 'mk-grid', d: grid });
+				mk(gsvg, 'path', { class: 'mk-axis', d: `M${x0} ${yt - 6}V${yb}H${x1}` });
+				for (let a = 0; a <= max; a += step) mk(gsvg, 'text', { class: 't-small', x: f1(X(a)), y: H - 8, 'text-anchor': 'middle' }, `${a}°`);
+				for (const v of [0, 50, 100]) mk(gsvg, 'text', { class: 't-small', x: x0 - 6, y: f1(Y(v / 100) + 4), 'text-anchor': 'end' }, `${v}`);
+				mk(gsvg, 'text', { class: 't-small', x: 6, y: 13 }).innerHTML = '<tspan class="t-i">I</tspan>/<tspan class="t-i">I</tspan><tspan dy="3" font-size="0.75em">0</tspan><tspan dy="-3">, %</tspan>';
+				mk(gsvg, 'path', { class: 'plr-now', d: `M${f1(X(al))} ${yb}V${yt}` });
+				if (curve) mk(gsvg, 'path', { class: 'plr-curve', d: poly(span(0, max, 1).map((a): [number, number] => [X(a), Y(three() ? malusThree(a) : malus(a))])) });
+				for (const [a, v] of pts) mk(gsvg, 'circle', { class: 'plr-pt', cx: f1(X(a)), cy: f1(Y(v)), r: 4.6 });
+			};
+			graph();
+		});
+
+		// ---------------- the controls
+		const [bMid, bMark, bCurve, bClear] = ['mid', 'mark', 'curve', 'clear'].map((s) => q<HTMLButtonElement>(`[data-${s}]`));
+		const update = () => {
+			const { al, pts, curve } = T();
+			root.classList.toggle('is-three', three());
+			input.disabled = three() && !mid;
+			q('[data-name]').innerHTML = three() ? 'Поворот среднего поляроида <i>α</i>' : 'Угол между осями <i>α</i>';
+			q('[data-al-out]').textContent = `${al}°`;
+			bMid.textContent = mid ? 'Убрать средний' : 'Вставить средний';
+			bMark.disabled = three() && !mid;
+			bCurve.disabled = pts.size < 5;
+			bCurve.setAttribute('aria-pressed', String(curve));
+			bCurve.textContent = curve ? 'Скрыть кривую' : 'Показать кривую';
+			bClear.disabled = !pts.size;
+			const E = three() ? (mid ? passed(al) * passed(90 - al) : 0) : passed(al);
+			const li = (n: string, v: string, key = '') => `<li${key ? ` class="${key}"` : ''}><span>${n}</span><b>${v}</b></li>`;
+			q('[data-read]').innerHTML =
+				li('<i>α</i>', three() && !mid ? '—' : `${al}°`) + li('cos <i>α</i>', three() && !mid ? '—' : num(passed(al), 2)) + li('<i>E</i>/<i>E</i><sub>0</sub>', num(Math.abs(E), 2)) + li('<i>I</i>/<i>I</i><sub>0</sub>', `${numT(100 * share(al) + 1e-9, 1)} %`, 'is-warm');
+			still();
+			graph();
+		};
+		q('[data-tabs]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			tab = b.dataset.v!;
+			press(q('[data-tabs]'), tab);
+			input.max = String(T().max);
+			input.value = String(T().al);
+			update();
+		});
+		input.addEventListener('input', () => turnTo(Number(input.value)));
+		bMid.addEventListener('click', () => {
+			mid = !mid;
+			update();
+		});
+		bMark.addEventListener('click', () => {
+			T().pts.set(T().al, share(T().al));
+			update();
+		});
+		bCurve.addEventListener('click', () => {
+			T().curve = !T().curve;
+			update();
+		});
+		bClear.addEventListener('click', () => {
+			T().pts.clear();
+			T().curve = false;
+			update();
+		});
+		loop(root, (dt) => {
+			t += dt * 0.7;
+			wave();
+			return true;
+		});
+		update();
+	}
+</script>

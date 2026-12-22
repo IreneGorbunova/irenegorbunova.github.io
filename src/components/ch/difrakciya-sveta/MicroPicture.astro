@@ -1,0 +1,148 @@
+---
+/**
+ * «Предел микроскопа» (grade 11), two fields of 3 × 3 мкм. Left, a drawing to scale: a rod-shaped bacterium 2,0 × 0,6 мкм with two flagella
+ * 20 нм thick, three round viruses 0,1 мкм across, two of them 0,15 мкм apart. Right, the same objects as sources of green light
+ * 550 нм, blurred by the diffraction of an objective with the aperture A = 1,4: every point becomes [2J₁(z)/z]² (df.ts, airy) with the first
+ * dark ring at 0,61λ/A = 0,24 мкм. A place shines in proportion to its thickness, so the flagella give almost nothing; the
+ * viruses carry more dye, else they would be lost beside the bacterium. Linear exposure.
+ */
+import DfStyles from './DfStyles.astro';
+const panels = ['На самом деле', 'В световой микроскоп'];
+---
+
+<DfStyles />
+<figure class="g7 g7--pic mk11 df mcr not-content" data-df-micro>
+	<div class="g7__grid is-two">
+		{
+			panels.map((p, i) => (
+				<div class="df-pan">
+					<p class="df-ttl">{p}</p>
+					<div class="mcr-f">
+						{i === 1 && <canvas width="150" height="150" />}
+						<svg viewBox="0 0 300 300" role="img" aria-label={i ? 'Размытое изображение: у бактерии мягкие края, жгутиков не видно, два соседних вируса слились в одно пятно' : 'Бактерия с двумя жгутиками, два вируса рядом и один отдельно'} data-real={i === 0 ? '' : undefined}>
+							<path class="mcr-bar" d="M24 276h50"></path>
+							<text x="24" y="266">0,5 мкм</text>
+						</svg>
+					</div>
+				</div>
+			))
+		}
+	</div>
+	<figcaption class="g7__caption">Бактерия длиной 2&nbsp;мкм и три вируса по 0,1&nbsp;мкм. Детали мельче 0,2&nbsp;мкм в световом микроскопе сливаются при любом увеличении.</figcaption>
+</figure>
+
+<style is:global>
+	.df.mcr .df-pan {
+		max-width: 14rem;
+		width: 100%;
+		margin-inline: auto;
+	}
+	.df .mcr-f {
+		position: relative;
+		aspect-ratio: 1;
+		background: #000;
+		border-radius: 0.6rem;
+		overflow: hidden;
+	}
+	.df .mcr-f > * {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	.df .mcr-f text {
+		font-size: 15px;
+		fill: hsl(215, 20%, 86%);
+	}
+	.df .mcr-bar {
+		stroke: hsl(215, 20%, 86%);
+		stroke-width: 3;
+	}
+	.df .mcr-cell {
+		fill: hsl(100, 45%, 42%);
+		stroke: hsl(95, 70%, 72%);
+		stroke-width: 2;
+	}
+	.df .mcr-tail {
+		fill: none;
+		stroke: hsl(95, 70%, 72%);
+		stroke-width: 2;
+	}
+	.df .mcr-virus {
+		fill: hsl(80, 90%, 72%);
+	}
+</style>
+
+<script>
+	import { bytes, ofWave, times } from '../interferenciya-sveta/light';
+	import { airy } from './df';
+	import { f1, mk } from './ui';
+	// мкм, the origin in the middle of the field, y down; the bacterium lies along (cos β, −sin β)
+	const BETA = (24 * Math.PI) / 180;
+	const [CX, CY, LEN, WID] = [-0.02, -0.3, 2, 0.6];
+	const VIRUS = [[-0.1, 0.72], [0.05, 0.72], [0.86, 0.68]];
+	const RV = 0.05;
+	const tails = [-0.12, 0.12].map((o, j) => (u: number): [number, number] => {
+		// a flagellum from the lower left end of the bacterium
+		const [a, b] = [-(LEN / 2 - 0.08) - 0.62 * u, o + (j ? 0.24 : -0.05) * u + 0.07 * Math.sin(2 * Math.PI * 1.7 * u) * Math.min(1, 4 * u)];
+		return [CX + a * Math.cos(BETA) + b * Math.sin(BETA), CY - a * Math.sin(BETA) + b * Math.cos(BETA)];
+	});
+	/** Distance from the axis of the bacterium. */
+	const axisDist = (x: number, y: number) => {
+		const [dx, dy] = [x - CX, y - CY];
+		const a = dx * Math.cos(BETA) - dy * Math.sin(BETA);
+		const b = dx * Math.sin(BETA) + dy * Math.cos(BETA);
+		return Math.hypot(Math.max(0, Math.abs(a) - (LEN - WID) / 2), b);
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-df-micro]')) {
+		const svg = root.querySelector('[data-real]')!;
+		const X = (v: number) => f1(150 + 100 * v);
+		for (const tl of tails) mk(svg, 'path', { class: 'mcr-tail', d: Array.from({ length: 41 }, (_, i) => tl(i / 40)).map(([x, y], i) => `${i ? 'L' : 'M'}${X(x)} ${X(y)}`).join('') });
+		mk(svg, 'rect', { class: 'mcr-cell', x: -100, y: -30, width: 200, height: 60, rx: 30, transform: `translate(${X(CX)} ${X(CY)}) rotate(${-24})` });
+		for (const [x, y] of VIRUS) mk(svg, 'circle', { class: 'mcr-virus', cx: X(x), cy: X(y), r: 5 });
+
+		const c = root.querySelector<HTMLCanvasElement>('canvas')!;
+		const N = c.width;
+		const px = 3 / N; // мкм per cell
+		const src = new Float32Array(N * N);
+		for (let j = 0; j < N; j++)
+			for (let i = 0; i < N; i++) {
+				let v = 0;
+				for (let s = 0; s < 9; s++) {
+					const x = -1.5 + (i + ((s % 3) + 0.5) / 3) * px;
+					const y = -1.5 + (j + (Math.floor(s / 3) + 0.5) / 3) * px;
+					const r = axisDist(x, y);
+					if (r < WID / 2) v += Math.sqrt(1 - ((2 * r) / WID) ** 2) / 9;
+					for (const [vx, vy] of VIRUS) if (Math.hypot(x - vx, y - vy) < RV) v += 4.5 / 9;
+				}
+				src[j * N + i] = v;
+			}
+		for (const tl of tails)
+			for (let i = 0; i <= 80; i++) {
+				const [x, y] = tl(i / 80);
+				const k = Math.floor((y + 1.5) / px) * N + Math.floor((x + 1.5) / px);
+				if (k >= 0 && k < N * N) src[k] += (0.02 / WID) * 0.6;
+			}
+		const HALF = 26;
+		const psf: number[] = [];
+		let sum = 0;
+		for (let b = -HALF; b <= HALF; b++)
+			for (let a = -HALF; a <= HALF; a++) {
+				const v = airy((2 * Math.PI * 1.4 * Math.hypot(a, b) * px) / 0.55);
+				psf.push(v);
+				sum += v;
+			}
+		const out = new Float32Array(N * N);
+		for (let j = 0; j < N; j++)
+			for (let i = 0; i < N; i++) {
+				const v = src[j * N + i] / sum;
+				if (!v) continue;
+				for (let b = -HALF, n = 0; b <= HALF; b++)
+					for (let a = -HALF; a <= HALF; a++, n++) if (j + b >= 0 && j + b < N && i + a >= 0 && i + a < N) out[(j + b) * N + i + a] += v * psf[n];
+			}
+		const ctx = c.getContext('2d')!;
+		const img = ctx.createImageData(N, N);
+		out.forEach((v, k) => img.data.set([...bytes(times(ofWave(550), v * 0.9)), 255], 4 * k));
+		ctx.putImageData(img, 0, 0);
+	}
+</script>

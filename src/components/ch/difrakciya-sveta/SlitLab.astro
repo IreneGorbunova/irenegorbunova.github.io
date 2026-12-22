@@ -1,0 +1,159 @@
+---
+/**
+ * «Щель и проволока в луче лазера» (grade 11), «Проверим на модели». A laser, a vertical slit or wire of the width a, a screen L м away.
+ *   Above, the scheme seen from above: 1 м along is the same length for every L; across, the light is stretched about 6 times;
+ *     the gold ray goes to the movable mark.
+ *   Below, the screen from the front, ±60 мм to scale, and the graph of the intensity over the same axis (screen.ts of «Интерференция
+ *     света»); the mark crosses both.
+ * df.ts: slitShare (far field), wireShare (the pattern of the slit and the direct beam). Behind the wire the exposure is 3 times longer, so that
+ * the side bands are seen; the direct beam is overexposed, and the graph, in the same scale as for the slit, cuts it off at the top.
+ * Checks, first dark place, мм: 633 нм, 2 м: a 0,04 31,65; 0,1 12,66 (25,32; 37,99); 0,3 4,22; a 0,1, 532 нм 10,64; 405 нм 8,10; 633 нм, 1 м 6,33; 3 м 18,99.
+ */
+import DfStyles from './DfStyles.astro';
+import { LASERS } from './df';
+import { screenHeight } from '../interferenciya-sveta/screen';
+import { css, ofWave } from '../interferenciya-sveta/light';
+---
+
+<DfStyles />
+<figure class="g7 g7--stack mk11 df slt fs2 fs2--wide not-content" style="--fs2-pic: 1.75fr" data-df-slit>
+	<div class="g7__grid">
+		<div class="mk-pics">
+			<svg class="g7__svg df-draw df-dark" style="--df-h: 142px; --df-hm: 138px; --df-ar: 4.3" role="img" aria-label="Схема сверху: лазер, преграда со щелью или проволока, веер света и экран" data-scheme></svg>
+			<div class="slt__screen">
+				<div data-screen style={`height: ${screenHeight({ marks: 1, graph: 84, strip: 46 })}px`}></div>
+				<span class="slt__beam" data-beam hidden>луч лазера</span>
+			</div>
+		</div>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Что стоит в луче" data-kind>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="slit">Щель</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="wire">Проволока</button>
+			</div>
+			<div class="g7__seg" role="group" aria-label="Лазер" data-laser>
+				{LASERS.map((l, i) => <button type="button" class="g7__btn" aria-pressed={i === 0 ? 'true' : 'false'} aria-label={`${l.name}, ${l.nm} нм`} data-v={l.nm}><span class="df-dot" style={`--c: ${css(ofWave(l.nm))}`}></span>{l.nm} нм</button>)}
+			</div>
+			<label class="g7__slider slt__a"><span data-aname>Ширина щели <i>a</i></span><output data-o="a"></output><input type="range" min="0.04" max="0.3" step="0.01" value="0.1" data-in="a" /></label>
+			<label class="g7__slider"><span>Расстояние до экрана <i>L</i></span><output data-o="L"></output><input type="range" min="1" max="3" step="0.5" value="2" data-in="L" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">Узор на экране — в настоящих миллиметрах. Схема сверху не в масштабе, боковые полосы показаны ярче, чем в опыте.</figcaption>
+</figure>
+
+<style is:global>
+	.df .slt__a {
+		--ig-range-c: var(--df-a);
+	}
+	.df .slt__screen {
+		position: relative;
+	}
+	.df .slt__beam {
+		position: absolute;
+		top: 0;
+		left: 50%;
+		transform: translateX(-50%);
+		font-size: 12px;
+		line-height: 1.2;
+		color: var(--sl-color-gray-2);
+	}
+	.df.slt .mk-calc {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
+	}
+	.df.slt .mk-calc .is-warm {
+		flex-wrap: nowrap;
+		grid-column: 1 / -1;
+	}
+</style>
+
+<script>
+	import { css, ofWave, times } from '../interferenciya-sveta/light';
+	import { newScreen } from '../interferenciya-sveta/screen';
+	import { WIRE_EXPOSURE, boost, laserLight, slitMin, slitShare, wireShare } from './df';
+	import { f1, mk, num, press, slider, stage } from './ui';
+	const HALF = 60; // мм of the screen on each side
+	for (const root of document.querySelectorAll<HTMLElement>('[data-df-slit]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let wire = false;
+		let nm = 633;
+		let scheme = () => {};
+		const inA = slider(root, 'a', () => update());
+		const inL = slider(root, 'L', () => update());
+		const a = () => Number(inA.value);
+		const L = () => Number(inL.value);
+		const screen = newScreen(q<HTMLElement>('[data-screen]'), { range: [-HALF, HALF], marks: 1, at: [20], markColor: 'var(--df-x)', graph: 84, strip: 46, top: 1.25, label: 'Интенсивность', onMarks: () => readouts() });
+		const x = () => screen.marks()[0];
+
+		const svg = q<SVGSVGElement>('[data-scheme]');
+		stage(svg, (W, H) => {
+			const y0 = 62;
+			const x0 = W < 480 ? 66 : 96; // the card
+			const m = (W - x0 - 26) / 3; // px per м
+			const k = 52 / HALF; // px per мм across
+			scheme = () => {
+				svg.replaceChildren();
+				mk(svg, 'rect', { class: 'df-room', width: W, height: H });
+				const xs = x0 + m * L();
+				const red = ofWave(nm);
+				const n = 150;
+				for (let i = 0; i < n; i++) {
+					const u = -HALF + (2 * HALF * (i + 0.5)) / n;
+					const s = slitShare(u, a(), nm, L());
+					if (s < 0.0015) continue;
+					mk(svg, 'path', { d: `M${f1(x0)} ${y0}L${f1(xs)} ${f1(y0 + (u - 0.45) * k)}V${f1(y0 + (u + 0.45) * k)}Z`, fill: css(times(red, boost(s) * (wire ? 0.7 : 1))) });
+				}
+				mk(svg, 'rect', { x: 44, y: y0 - 3, width: f1((wire ? xs : x0) - 44), height: 6, fill: css(red) });
+				mk(svg, 'path', { class: 'df-ln df-x', d: `M${f1(x0)} ${y0}L${f1(xs)} ${f1(y0 + x() * k)}`, 'stroke-dasharray': '5 4' });
+				mk(svg, 'path', { class: 'df-body', d: `M8 ${y0 - 10}H46V${y0 + 10}H8Z` });
+				const g = Math.max(2.4, a() * 22) / 2;
+				if (wire) mk(svg, 'circle', { cx: f1(x0), cy: y0, r: f1(g + 0.6), fill: 'hsl(215, 10%, 62%)', stroke: '#fff', 'stroke-width': 0.8 });
+				else mk(svg, 'path', { class: 'df-board', d: `M${f1(x0 - 3)} 8h6V${f1(y0 - g)}h-6ZM${f1(x0 - 3)} ${f1(y0 + g)}h6V116h-6Z` });
+				mk(svg, 'rect', { class: 'df-board', x: f1(xs), y: 6, width: 5, height: 112 });
+				mk(svg, 'circle', { cx: f1(xs), cy: f1(y0 + x() * k), r: 4, class: 'df-fx' });
+				const yl = H - 13;
+				mk(svg, 'path', { class: 'df-pale', d: `M${f1(x0)} ${yl}H${f1(xs)}M${f1(x0)} ${yl - 4}v8M${f1(xs)} ${yl - 4}v8` });
+				const mid = (x0 + xs) / 2;
+				mk(svg, 'rect', { class: 'df-room', x: f1(mid - 32), y: yl - 9, width: 64, height: 18 });
+				mk(svg, 'text', { class: 't-small on-dark', x: f1(mid), y: yl + 4, 'text-anchor': 'middle' }).innerHTML = `<tspan class="t-i">L</tspan> = ${num(L(), 1)} м`;
+				mk(svg, 'text', { class: 't-small on-dark', x: 27, y: y0 + 25, 'text-anchor': 'middle' }, 'лазер');
+				mk(svg, 'text', { class: 't-small on-dark', x: f1(xs - 6), y: 16, 'text-anchor': 'end' }, 'экран');
+			};
+			if (screen) scheme();
+		});
+		const readouts = () => {
+			const li = (h: string, v: string, key = false) => `<li${key ? ' class="is-warm"' : ''}><span>${h}</span><b>${v}</b></li>`;
+			q('[data-read]').innerHTML =
+				li('<i>a</i>', `${num(a(), 2)} мм`) + li('<i>λ</i>', `${nm} нм`) + li('<i>L</i>', `${num(L(), 1)} м`) + li('<i>x</i>', `${num(x(), 1)} мм`) + li('Ширина средней светлой полосы', wire ? '—' : `${num(2 * slitMin(1, a(), nm, L()), 1)} мм`, true);
+			scheme();
+		};
+		const update = () => {
+			q('[data-o="a"]').textContent = `${num(a(), 2)} мм`;
+			q('[data-o="L"]').textContent = `${num(L(), 1)} м`;
+			q('[data-aname]').innerHTML = wire ? 'Толщина проволоки <i>a</i>' : 'Ширина щели <i>a</i>';
+			q<HTMLElement>('[data-beam]').hidden = !wire;
+			const [w, l, n] = [a(), L(), nm];
+			const share = wire ? (v: number) => wireShare(v, w, n, l) : (v: number) => slitShare(v, w, n, l);
+			screen.show({
+				light: (v) => laserLight(n, share(v) * (wire ? WIRE_EXPOSURE : 1)),
+				curves: [{ f: share, color: 'var(--sl-color-white)' }],
+			});
+			readouts();
+		};
+		q('[data-kind]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			wire = b.dataset.v === 'wire';
+			press(q('[data-kind]'), b.dataset.v!);
+			inA.max = wire ? '0.15' : '0.3';
+			update();
+		});
+		q('[data-laser]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('button');
+			if (!b) return;
+			nm = Number(b.dataset.v);
+			press(q('[data-laser]'), b.dataset.v!);
+			update();
+		});
+		update();
+	}
+</script>

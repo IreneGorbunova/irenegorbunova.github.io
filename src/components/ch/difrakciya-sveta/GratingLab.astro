@@ -1,0 +1,198 @@
+---
+/**
+ * «Дифракционная решётка» (grade 11), the laboratory work as a model. A laser or a lamp, a grating, a screen with a ruler.
+ *   Above, the scheme seen from above, true to scale: the distances L and x and so the angles (one scale for every L). The rays lead to the
+ *     maxima, their numbers k stand beside the screen where there is room; in white light every order is a fan from violet to red.
+ *   Below, the screen from the front, ±400 мм, for L up to 0,3 м ±250 мм (screen.ts), with the movable mark.
+ * df.ts: maxima d·sin φ = kλ, x = L·tg φ; shares sinc²(0,15k); a line is 3 мм wide, on a phone at least 2 px; white light is the sum
+ * over 380–760 нм with one exposure for the screen, where the middle is overexposed (whiteGrating).
+ * Checks, L = 1 м, мм: 100 lines per мм, 633 нм 63,4; 127,6; 193,4; 300 per мм 193,4; 600 per мм 410,6 (k ≤ 2); white, 300 per мм, 0,5 м:
+ * k = 1 from 57,4 to 117,1; k = 2 from 117,1; k = 3 from 182.
+ */
+import DfStyles from './DfStyles.astro';
+import { LASERS } from './df';
+import { screenHeight } from '../interferenciya-sveta/screen';
+import { css, ofWave } from '../interferenciya-sveta/light';
+---
+
+<DfStyles />
+<figure class="g7 g7--stack mk11 df grl fs2 fs2--wide not-content" style="--fs2-pic: 2fr" data-df-grating>
+	<div class="g7__grid">
+		<div class="mk-pics">
+			<svg class="g7__svg df-draw df-dark" style="--df-h: 236px; --df-hm: 156px; --df-ar: 2.65" role="img" aria-label="Схема сверху: источник света, решётка, лучи к максимумам и экран" data-scheme></svg>
+			<div data-screen style={`height: ${screenHeight({ marks: 1, graph: 0, strip: 46 })}px`}></div>
+		</div>
+		<div class="g7__side">
+			<div class="grl__ctl">
+				<span class="g7__label">Решётка, штрихов на 1&nbsp;мм</span>
+				<div class="g7__seg" role="group" aria-label="Число штрихов на 1 мм" data-n>
+					{[50, 100, 300, 600].map((n) => <button type="button" class="g7__btn" aria-pressed={n === 100 ? 'true' : 'false'} data-v={n}>{n}</button>)}
+				</div>
+			</div>
+			<div class="grl__ctl">
+				<span class="g7__label">Свет</span>
+				<div class="g7__seg" role="group" aria-label="Свет" data-light>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="0">Белый</button>
+					{LASERS.map((l, i) => <button type="button" class="g7__btn" aria-pressed={i === 0 ? 'true' : 'false'} aria-label={`${l.name}, ${l.nm} нм`} data-v={l.nm}><span class="df-dot" style={`--c: ${css(ofWave(l.nm))}`}></span>{l.nm}</button>)}
+				</div>
+			</div>
+			<label class="g7__slider df-full"><span>Расстояние до экрана <i>L</i></span><output data-o="L"></output><input type="range" min="0.2" max="2" step="0.1" value="1" data-in="L" /></label>
+		</div>
+	</div>
+	<ul class="g7__read mk-calc" aria-live="off" data-read></ul>
+	<figcaption class="g7__caption">Углы и расстояния на схеме в масштабе. Яркость боковых максимумов меньше, чем среднего: щели сами светят в стороны слабее.</figcaption>
+</figure>
+
+<style is:global>
+	.df .grl__ctl {
+		display: grid;
+		gap: 0.3rem;
+	}
+	.df .grl__ctl .g7__btn {
+		padding-inline: 0.5rem;
+	}
+	.df .g7__svg .grl__phi {
+		paint-order: stroke fill;
+		stroke: #05070c;
+		stroke-width: 4px;
+	}
+	.df.grl .mk-calc {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.4rem), 1fr));
+	}
+	.df.grl .mk-calc .is-key {
+		grid-column: 1 / -1;
+		box-shadow: inset 3px 0 0 var(--df-p);
+		background: color-mix(in oklab, var(--df-p) 16%, var(--sl-color-gray-6));
+		font-size: var(--sl-text-base);
+	}
+</style>
+
+<script>
+	import { css, ofWave, times, type Rgb } from '../interferenciya-sveta/light';
+	import { newScreen } from '../interferenciya-sveta/screen';
+	import { LINE, gratingShare, maximum, orderShare, period, sinTo, whiteGrating } from './df';
+	import { f1, mk, num, press, slider, stage } from './ui';
+	for (const root of document.querySelectorAll<HTMLElement>('[data-df-grating]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let n = 100;
+		let nm = 633; // 0 is white light
+		const inL = slider(root, 'L', () => update());
+		const L = () => Number(inL.value);
+		const reach = () => (L() < 0.35 ? 250 : 400);
+		const host = q<HTMLElement>('[data-screen]');
+		const screen = newScreen(host, { range: [-400, 400], marks: 1, at: [150], step: 0.5, markColor: 'var(--df-x)', graph: 0, strip: 46, over: 6, onMarks: () => readouts() });
+		const x = () => screen.marks()[0];
+		let scheme = () => {};
+
+		const svg = q<SVGSVGElement>('[data-scheme]');
+		stage(svg, (W, H) => {
+			const small = W < 480;
+			const x0 = small ? 52 : 78; // the grating
+			const s = Math.min((W - x0 - (small ? 40 : 52)) / 2000, (H - 20) / 800); // px per мм
+			const y0 = H / 2;
+			scheme = () => {
+				svg.replaceChildren();
+				mk(svg, 'rect', { class: 'df-room', width: W, height: H });
+				const xs = x0 + s * 1000 * L();
+				const X = reach();
+				const d = period(n);
+				const place = (k: number, w: number) => maximum(k, d, w, L());
+				// a ray to the place u мм of the screen; beyond the edge of the screen it leaves the drawing
+				const end = (u: number) => {
+					const v = Math.sign(u) * Math.min(Math.abs(u), 1e5);
+					const t = Math.abs(v) > X ? Math.max(1.6, 1) : 1;
+					return `${f1(x0 + (xs - x0) * t)} ${f1(y0 + v * s * t)}`;
+				};
+				const kmax = nm ? 60 : 3;
+				for (let k = kmax; k >= 1; k--) {
+					for (const sign of [1, -1]) {
+						if (nm) {
+							const u = place(k, nm);
+							if (!Number.isFinite(u)) continue;
+							const v = orderShare(k);
+							if (v > 0.03) mk(svg, 'path', { d: `M${f1(x0)} ${f1(y0)}L${end(sign * u)}`, stroke: css(times(ofWave(nm), Math.max(0.08, v))), 'stroke-width': 1.8, fill: 'none' });
+						} else {
+							const N = 26;
+							for (let i = 0; i < N; i++) {
+								const [w1, w2] = [390 + (350 * i) / N, 390 + (350 * (i + 1)) / N];
+								const [u1, u2] = [place(k, w1), place(k, w2)];
+								if (!Number.isFinite(u2)) continue;
+								mk(svg, 'path', { d: `M${f1(x0)} ${f1(y0)}L${end(sign * u1)}L${end(sign * u2)}Z`, fill: css(times(ofWave((w1 + w2) / 2), orderShare(k))), opacity: k === 1 ? 1 : 0.6, style: 'mix-blend-mode: screen' });
+							}
+						}
+					}
+				}
+				const color = nm ? css(ofWave(nm)) : '#fff';
+				mk(svg, 'rect', { x: 34, y: f1(y0 - 1.6), width: f1(xs - 34), height: 3.2, fill: color });
+				// the mark: its ray and the angle φ
+				const yv = y0 + x() * s;
+				mk(svg, 'path', { class: 'df-ln df-x', 'stroke-dasharray': '6 4', d: `M${f1(x0)} ${f1(y0)}L${f1(xs)} ${f1(yv)}` });
+				const phi = Math.atan2(yv - y0, xs - x0);
+				const r = Math.min(small ? 46 : 84, 0.62 * (xs - x0));
+				if (Math.abs(phi) > 0.03) {
+					mk(svg, 'path', { class: 'df-pale', d: `M${f1(x0 + r)} ${f1(y0)}A${f1(r)} ${f1(r)} 0 0 ${phi > 0 ? 1 : 0} ${f1(x0 + r * Math.cos(phi))} ${f1(y0 + r * Math.sin(phi))}` });
+					if (Math.abs(phi) > 0.09 && r > 40) mk(svg, 'text', { class: 'on-dark grl__phi', x: f1(x0 + (r + 11) * Math.cos(phi / 2)), y: f1(y0 + (r + 11) * Math.sin(phi / 2) + 4), 'text-anchor': 'middle' }).innerHTML = '<tspan class="t-i">φ</tspan>';
+				}
+				// screen, grating, source
+				mk(svg, 'rect', { class: 'df-board', x: f1(xs), y: f1(y0 - X * s), width: 5, height: f1(2 * X * s) });
+				mk(svg, 'circle', { class: 'df-fx', cx: f1(xs + 1), cy: f1(yv), r: 4.4 });
+				mk(svg, 'rect', { class: 'df-board', x: x0 - 3, y: f1(y0 - 22), width: 6, height: 44 });
+				mk(svg, 'path', { stroke: '#05070c', 'stroke-width': 2, 'stroke-dasharray': '1.6 2.4', d: `M${x0} ${f1(y0 - 20)}V${f1(y0 + 20)}` });
+				mk(svg, 'path', { class: 'df-body', d: `M6 ${f1(y0 - 9)}H34V${f1(y0 + 9)}H6Z` });
+				const near = xs - x0 < 50; // a close screen: the word keeps clear of it
+				mk(svg, 'text', { class: 't-small on-dark', x: near ? x0 + 8 : x0, y: f1(y0 - 29), 'text-anchor': near ? 'end' : 'middle' }, 'решётка');
+				// the numbers of the maxima, as many as fit
+				const w = nm || 560;
+				const first = place(1, w) * s;
+				const every = Math.max(1, Math.ceil(14 / first));
+				for (let k = 0; k <= 12; k += every)
+					for (const sign of k ? [1, -1] : [1]) {
+						const u = place(k, w);
+						if (!(u <= X) || (!nm && k > 3) || orderShare(k) < 0.01) continue;
+						const near = Math.abs(u * sign * s - x() * s) < 1; // the gold point does not cover a number
+						mk(svg, 'text', { class: 't-small on-dark', x: f1(xs + (near ? 12 : 10)), y: f1(y0 + sign * u * s + 4) }).innerHTML = k === 0 ? '<tspan class="t-i">k</tspan> = 0' : String(k);
+					}
+			};
+			if (screen) scheme();
+		});
+		const readouts = () => {
+			const d = period(n);
+			const sin = sinTo(x(), L());
+			const li = (h: string, v: string, key = false) => `<li${key ? ' class="is-key"' : ''}><span>${h}</span><b>${v}</b></li>`;
+			const um = d * 1e3;
+			q('[data-read]').innerHTML =
+				li('<i>d</i>', `${num(um, um >= 10 ? 0 : 2)} мкм`) +
+				li('<i>L</i>', `${num(L(), 1)} м`) +
+				li('<i>x</i>', `${num(x(), 1)} мм`) +
+				li('tg <i>φ</i> = <i>x</i>/<i>L</i>', num(x() / (L() * 1e3), 4)) +
+				li('<i>φ</i>', `${num((Math.asin(sin) * 180) / Math.PI, 1)}°`) +
+				li('sin <i>φ</i>', num(sin, 4)) +
+				li('<i>d</i> · sin <i>φ</i>', `${num(d * 1e6 * sin, 0)} нм`, true);
+			scheme();
+		};
+		let range = 400;
+		const update = () => {
+			q('[data-o="L"]').textContent = `${num(L(), 1)} м`;
+			if (range !== reach()) {
+				range = reach();
+				screen.setRange([-range, range]);
+			}
+			const d = period(n);
+			const [l, w0] = [L(), nm];
+			const px = (2 * range) / Math.max(200, host.clientWidth - 32); // мм per px
+			const w = Math.max(LINE, 2 * px);
+			const light: (v: number) => Rgb = w0 ? (v) => times(ofWave(w0), gratingShare(v, d, w0, l, w)) : whiteGrating(d, l, range);
+			screen.show({ light });
+			readouts();
+		};
+		for (const [s, set] of [['[data-n]', (v: number) => (n = v)], ['[data-light]', (v: number) => (nm = v)]] as const)
+			q(s).addEventListener('click', (e) => {
+				const b = (e.target as Element).closest<HTMLButtonElement>('button');
+				if (!b) return;
+				set(Number(b.dataset.v));
+				press(q(s), b.dataset.v!);
+				update();
+			});
+		update();
+	}
+</script>
