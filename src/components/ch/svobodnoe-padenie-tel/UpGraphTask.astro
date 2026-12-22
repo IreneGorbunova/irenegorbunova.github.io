@@ -1,0 +1,330 @@
+---
+/**
+ * «Прочитайте график υ(t)», the interactive task of «Движение тела, брошенного вертикально вверх» (frame: itask/Itask.astro). The axis Oy points up, g = 10 м/с²
+ * on the Earth; every value stands on a grid line. Five cases, each with the body itself on the left (upScenes.ts):
+ *   1 a ball, 12 м/с up, 2,4 с of flight: the initial velocity; the top is where υ_y = 0, not the highest point of the line; υ_y < 0 and growing in modulus;
+ *   2 a drop of a fountain, 16 м/с, 1,6 с up: the height is the area of the triangle, 12,8 м;
+ *   3 three throws, two on the Earth (8 and 4 м/с) and one on the Moon (6 м/с, slope 1,6 м/с²); then a throw on the Moon, 8 м/с, 5 с up: g = 1,6 м/с²;
+ *   4 a ball let go from 1,25 м: υ_y = −5 → 4, −4 → 3, −3 → 2 м/с at the blows (0,5; 1,3; 1,9 с); three blows, then 0,8 м up after the first;
+ *   5 a stone thrown up from a bridge, 5 м/с, falls into the water after 2 с with 15 м/с: at 1 с it passes the place of the throw, the bridge is 10 м high.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case } from '@components/itask/spec';
+import VectorStyles from '../g9/VectorStyles.astro';
+import VelocityGraph from './VelocityGraph.astro';
+import { scale } from './velocityGraph';
+import { graphs } from './upData';
+
+const V = '<i>υ<sub>y</sub></i>';
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Мяч бросили вертикально вверх. С какой скоростью его бросили?',
+				answer: {
+					kind: 'number',
+					value: 12,
+					unit: 'м/с',
+					traps: [
+						{ value: 2.4, hint: 'Это время полёта: его отсчитывают по горизонтальной оси. А скорость?' },
+						{ value: -12, hint: 'Такой стала проекция скорости в конце полёта. А в момент броска?' },
+						{ value: 0, hint: 'Скорость обращается в нуль позже. А какой она была в момент броска?' },
+					],
+				},
+				hint: 'Момент броска — это <i>t</i> = 0. Найдите эту точку графика.',
+				why: 'В момент <i>t</i> = 0 проекция скорости равна 12&nbsp;м/с.',
+			},
+			{
+				ask: 'Отметьте на графике точку, которая соответствует <b>самому высокому</b> положению мяча.',
+				answer: {
+					kind: 'pick',
+					right: ['b'],
+					exact: true,
+					wrong: {
+						a: 'Здесь выше всего линия графика, а не мяч. По вертикальной оси отложена скорость.',
+						m: 'Здесь скорость ещё направлена вверх. Мяч продолжает подниматься?',
+						c: 'Это конец полёта: мяч вернулся туда, откуда его бросили.',
+					},
+				},
+				hint: 'Какова скорость мяча в верхней точке?',
+				why: 'В верхней точке мяч на миг останавливается: проекция скорости равна нулю.',
+			},
+			{
+				ask: 'Как движется мяч в момент <i>t</i> = 2&nbsp;с?',
+				answer: {
+					kind: 'choice',
+					right: 1,
+					options: [
+						{ text: 'вверх, всё медленнее', hint: `Так было в начале полёта. Какой знак у ${V} при <i>t</i> = 2&nbsp;с?` },
+						{ text: 'вниз, всё быстрее' },
+						{ text: 'вниз, всё медленнее', hint: `Направление верное. А ${V} меняется от 0 до −12&nbsp;м/с: что происходит с модулем скорости?` },
+					],
+				},
+				why: `Проекция ${V} отрицательна: скорость направлена вниз. Её модуль растёт от 0 до 12&nbsp;м/с.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Капля воды вылетает из фонтана вверх и падает обратно. Найдите по графику, <b>на какую высоту</b> она поднимается.',
+				answer: {
+					kind: 'number',
+					value: 12.8,
+					unit: 'м',
+					traps: [
+						{ value: 25.6, hint: 'Так далеко капля улетела бы с постоянной скоростью 16&nbsp;м/с. А её скорость убывает до нуля.' },
+						{ value: 1.6, hint: 'Это время подъёма. А как по графику скорости найти путь?' },
+						{ value: 16, hint: 'Это начальная скорость. А как по графику скорости найти путь?' },
+						{ value: 10, hint: 'Это модуль ускорения капли. А нужна высота.' },
+						{ value: 51.2, hint: 'Капля поднимается не всё время полёта. Когда её скорость стала равна нулю?' },
+					],
+				},
+				hint: 'Путь численно равен площади под графиком скорости. До какого момента капля поднимается?',
+				why: 'Высота равна площади треугольника: 16&nbsp;м/с · 1,6&nbsp;с : 2 = 12,8&nbsp;м.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Два броска вверх сделали на Земле, один — на Луне, где тела падают медленнее. Отметьте график броска <b>на Луне</b>.',
+				answer: {
+					kind: 'pick',
+					right: ['moon'],
+					exact: true,
+					wrong: {
+						fast: 'Здесь больше начальная скорость. А за секунду она меняется так же, как у одного из других тел.',
+						slow: 'Здесь меньше начальная скорость. А за секунду она меняется так же, как у одного из других тел.',
+					},
+				},
+				hint: 'Начальная скорость зависит от броска. А что на графике зависит от ускорения свободного падения?',
+				why: 'Чем меньше ускорение, тем меньше наклон графика. Два графика бросков на Земле параллельны.',
+			},
+			{
+				ask: 'Это график другого броска на Луне. Найдите по нему модуль <b>ускорения свободного падения</b> на Луне.',
+				answer: {
+					kind: 'number',
+					value: 1.6,
+					unit: 'м/с²',
+					traps: [
+						{ value: 8, hint: 'Это начальная скорость. А ускорение показывает, на сколько скорость меняется за 1&nbsp;с.' },
+						{ value: 9.8, hint: 'Это ускорение свободного падения на Земле. А на Луне оно другое.' },
+						{ value: 10, hint: 'На Земле — да, примерно столько. А на Луне ускорение другое.' },
+						{ value: 40, hint: 'Ускорение — это изменение скорости, <i>делённое</i> на время.' },
+						{ value: 0.625, hint: 'Вы разделили время на скорость, а нужно наоборот.' },
+						{ value: 0.8, hint: 'За 10&nbsp;с скорость изменилась не на 8&nbsp;м/с: сначала она была направлена вверх, а в конце — вниз.' },
+					],
+				},
+				hint: 'Выберите промежуток времени и найдите, на сколько за него изменилась скорость.',
+				why: 'За 5&nbsp;с скорость уменьшилась на 8&nbsp;м/с: 8&nbsp;м/с : 5&nbsp;с = 1,6&nbsp;м/с², примерно в 6&nbsp;раз меньше, чем на Земле.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Мяч отпустили, и он прыгает по полу. <b>Сколько раз</b> он ударился о пол за время, показанное на графике?',
+				answer: {
+					kind: 'number',
+					value: 3,
+					unit: 'раза',
+					traps: [
+						{ value: 4, hint: 'Там, где линия пересекает ось времени или касается её, скорость равна нулю: мяч только что отпустили или он в верхней точке. А что бывает со скоростью при ударе?' },
+						{ value: 2, hint: 'Удар меняет направление скорости почти мгновенно. Найдите на графике все такие места.' },
+						{ value: 6, hint: 'За один удар скорость меняется один раз: была направлена вниз, стала направлена вверх.' },
+					],
+				},
+				hint: 'Перед ударом мяч летит вниз, сразу после удара — вверх. Как это видно на графике?',
+				why: `При каждом ударе ${V} скачком меняет знак. Таких скачков три: в моменты 0,5, 1,3 и 1,9&nbsp;с.`,
+			},
+			{
+				ask: 'На какую высоту мяч подпрыгнул <b>после первого</b> удара?',
+				answer: {
+					kind: 'number',
+					value: 0.8,
+					unit: 'м',
+					traps: [
+						{ value: 1.25, hint: 'С такой высоты мяч упал. А после удара он подпрыгнул ниже.' },
+						{ value: 1.6, hint: 'Вы нашли площадь прямоугольника. А какая фигура под линией, пока мяч поднимается?' },
+						{ value: 0.45, hint: 'Так высоко мяч подпрыгнул после второго удара.' },
+						{ value: 4, hint: 'Это скорость мяча сразу после удара. А нужна высота.' },
+					],
+				},
+				hint: 'Найдите участок графика, где мяч поднимается после первого удара. Высота равна площади под ним.',
+				why: 'Мяч отскочил со скоростью 4&nbsp;м/с и поднимался 0,4&nbsp;с: 4&nbsp;м/с · 0,4&nbsp;с : 2 = 0,8&nbsp;м.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'С моста бросили вверх камень, и он упал в реку. Через сколько секунд после броска камень, <b>падая, пролетел мимо моста</b>?',
+				answer: {
+					kind: 'number',
+					value: 1,
+					unit: 'с',
+					traps: [
+						{ value: 0.5, hint: 'В этот момент камень был в самой высокой точке. До моста он ещё не опустился.' },
+						{ value: 2, hint: 'В этот момент камень упал в воду. А мимо моста он пролетел раньше.' },
+						{ value: 1.5, hint: 'Сколько времени камень поднимался? Спуск до того же места длится столько же.' },
+					],
+				},
+				hint: 'С какой по модулю скоростью камень возвращается в точку броска?',
+				why: 'Подъём длился 0,5&nbsp;с, спуск до моста — столько же. Скорость там снова 5&nbsp;м/с, но направлена вниз.',
+			},
+			{
+				ask: 'На какой <b>высоте над водой</b> бросили камень?',
+				answer: {
+					kind: 'number',
+					value: 10,
+					unit: 'м',
+					traps: [
+						{ value: 11.25, hint: 'Столько камень пролетел вниз от самой высокой точки. А мост ниже этой точки.' },
+						{ value: 12.5, hint: 'Это весь путь камня, вверх и вниз. А нужна высота моста.' },
+						{ value: 1.25, hint: 'На столько камень поднялся над мостом.' },
+						{ value: 20, hint: 'Так получилось бы при падении без начальной скорости. А камень бросили вверх.' },
+						{ value: -10, hint: 'Это координата воды, если отсчитывать её от точки броска. А какова высота моста?' },
+						{ value: 15, hint: 'Это скорость камня у воды. А нужна высота.' },
+					],
+				},
+				hint: 'Что пролетел камень с 1-й по 2-ю секунду? Найдите площадь между графиком и осью за это время.',
+				why: 'С 1 до 2&nbsp;с камень летел от моста до воды. Площадь трапеции: (5 + 15) : 2 · 1 = 10&nbsp;м.',
+			},
+		],
+	},
+];
+const at = scale(graphs[0]);
+const three = scale(graphs[5]);
+const caption = 'Ось <i>Oy</i> направлена вверх. Синяя стрелка — скорость. Сопротивление воздуха не учитываем, на Земле <i>g</i> = 10&nbsp;м/с².';
+---
+
+<VectorStyles />
+<Itask id="g9-up-graph" label="Прочитайте график" cases={cases} caption={caption}>
+	<svg class="g7__svg tsk upg" viewBox="0 0 340 270" role="group" data-upg="0" aria-label="График проекции скорости мяча: прямая от 12 метров в секунду в момент 0 через ноль в момент 1,2 секунды до −12 метров в секунду в момент 2,4 секунды">
+		<g data-column></g>
+		<VelocityGraph
+			{...graphs[0]}
+			marks={[
+				{ when: '2.hint', kind: 'drop', at: [2, -8] },
+				{ when: '2', kind: 'text', at: [2, 1.9], text: '2 с' },
+			]}
+		/>
+		<g data-when="1">
+			{([['a', 0, 12, 'начало линии, 0 секунд'], ['m', 0.6, 6, 'точка 0,6 секунды'], ['b', 1.2, 0, 'точка на оси времени, 1,2 секунды'], ['c', 2.4, -12, 'конец линии, 2,4 секунды']] as [string, number, number, string][]).map(([id, t, v, name]) => <Item id={id} name={name} x={at.X(t)} y={at.Y(v)} />)}
+		</g>
+	</svg>
+	<svg class="g7__svg tsk upg" viewBox="0 0 340 270" role="img" data-upg="1" aria-label="График проекции скорости капли: прямая от 16 метров в секунду через ноль в момент 1,6 секунды до −16 метров в секунду в момент 3,2 секунды">
+		<g data-column></g>
+		<VelocityGraph {...graphs[1]} marks={[{ when: '0.hint', kind: 'area', pts: [[0, 0], [0, 16], [1.6, 0]] }, { when: '0.done', kind: 'text', at: [0.52, 4], text: '12,8 м' }]} />
+	</svg>
+	<svg class="g7__svg tsk upg" viewBox="0 0 340 270" role="group" data-upg="2" aria-label="Сначала три графика проекции скорости: от 8 до −8 метров в секунду за 1,6 секунды, от 4 до −8 за 1,2 секунды, от 6 до 2,8 за 2 секунды. Потом один график: от 8 через ноль в момент 5 секунд до −8 в момент 10 секунд">
+		<g data-column></g>
+		<g data-when="0">
+			<VelocityGraph {...graphs[5]} colors={['gold', 'gold', 'gold']} marks={[{ when: '0.done', kind: 'text', at: [1.62, 5], text: 'Луна' }]} />
+			<Item id="fast" name="график от 8 метров в секунду" x={three.X(0.4)} y={three.Y(4)} />
+			<Item id="slow" name="график от 4 метров в секунду" x={three.X(0.8)} y={three.Y(-4)} />
+			<Item id="moon" name="график от 6 метров в секунду" x={three.X(1.25)} y={three.Y(4)} />
+		</g>
+		<g data-when="1">
+			<VelocityGraph {...graphs[2]} marks={[{ when: '1.hint', kind: 'drop', at: [5, 0] }, { when: '1.hint', kind: 'area', pts: [[0, 8], [5, 8], [5, 0]] }, { when: '1.done', kind: 'text', at: [6.8, 4], text: '1,6 м/с²' }]} />
+		</g>
+	</svg>
+	<svg class="g7__svg tsk upg" viewBox="0 0 340 270" role="img" data-upg="3" aria-label="График проекции скорости прыгающего мяча из четырёх наклонных участков: от 0 до −5 за 0,5 секунды, от 4 до −4 с 0,5 до 1,3 секунды, от 3 до −3 с 1,3 до 1,9 секунды, от 2 до 0 с 1,9 до 2,1 секунды">
+		<g data-column></g>
+		<VelocityGraph {...graphs[3]} marks={[{ when: '1.hint', kind: 'area', pts: [[0.5, 0], [0.5, 4], [0.9, 0]] }, { when: '1.done', kind: 'text', at: [0.98, 3], text: '0,8 м' }]} />
+	</svg>
+	<svg class="g7__svg tsk upg" viewBox="0 0 340 270" role="img" data-upg="4" aria-label="График проекции скорости камня: прямая от 5 метров в секунду через ноль в момент 0,5 секунды до −15 метров в секунду в момент 2 секунды">
+		<g data-column></g>
+		<VelocityGraph
+			{...graphs[4]}
+			marks={[
+				{ when: '0.done', kind: 'drop', at: [1, -5] },
+				{ when: '1.hint', kind: 'area', pts: [[1, 0], [1, -5], [2, -15], [2, 0]] },
+				{ when: '1.done', kind: 'text', at: [1.6, -5], text: '10 м' },
+			]}
+		/>
+	</svg>
+</Itask>
+
+<style is:global>
+	.upg-sky {
+		fill: color-mix(in oklab, var(--ig-vx) 14%, var(--g7-paper));
+	}
+	.upg-grass {
+		fill: color-mix(in oklab, var(--g7-green) 45%, var(--g7-ground));
+	}
+	.upg-water {
+		fill: color-mix(in oklab, var(--ig-vx) 48%, var(--g7-paper));
+	}
+	.upg-wave {
+		fill: none;
+		stroke: var(--g7-water-edge);
+		stroke-width: 1.4;
+	}
+	.upg-jet {
+		fill: color-mix(in srgb, var(--ig-vx) 34%, transparent);
+	}
+	.upg-stone {
+		fill: var(--g7-steel);
+		stroke: var(--g7-ink);
+		stroke-width: 0.8;
+	}
+	.upg-steel {
+		fill: var(--g7-steel-dark);
+	}
+	.upg-rail {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.6;
+	}
+	.upg-space {
+		fill: hsl(230, 35%, 11%);
+	}
+	.upg-star {
+		fill: hsl(220, 20%, 78%);
+	}
+	.upg-moon {
+		fill: hsl(45, 5%, 58%);
+	}
+	.upg-crater {
+		fill: hsl(45, 5%, 44%);
+	}
+	.upg-wall {
+		fill: var(--sl-color-gray-6);
+	}
+	.upg-wood {
+		fill: var(--g7-wood);
+	}
+	.upg-slat {
+		fill: none;
+		stroke: var(--g7-wood-dark);
+		stroke-width: 1.2;
+	}
+	.upg-body {
+		fill: color-mix(in oklab, var(--ig-v) 75%, var(--sl-color-gray-4));
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+	}
+	.upg-body--fountain {
+		fill: var(--g7-water-edge);
+	}
+	.upg-body--moon,
+	.upg-body--bridge {
+		fill: hsl(30, 8%, 62%);
+	}
+	.upg-dot {
+		fill: var(--g7-red);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+		pointer-events: none;
+	}
+</style>
+
+<script>
+	import { play } from '../g7/taskScenes';
+	import { graphs, setups } from './upData';
+	import { scene } from './upScenes';
+	play('[data-upg]', setups.map((s, i) => scene(s, graphs[i])));
+</script>
