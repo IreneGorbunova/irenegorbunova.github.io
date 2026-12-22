@@ -1,0 +1,163 @@
+---
+/**
+ * «Телевидение»: an image sent line by line. The camera's picture of 12 lines of 16 cells in four shades (0 black … 3
+ * white); a bright frame runs along the lines from the top, the graph shows the signal of the current line (the
+ * brightness of the cells one after another), the screen lights its cells in the same order. One frame lasts 6 с (0,5 с a
+ * line), then 1 с of the full picture. Slowed: the old television sent 625 lines 25 times a second.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--pic emk rs tvs not-content" style="--rs-h: 196px; --rs-hm: 312px" data-tv-scan>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Слева изображение в камере, по которому строка за строкой бежит отметка; в середине график сигнала одной строки; справа экран, на котором строки появляются в том же порядке"></svg>
+	</div>
+	<figcaption class="g7__caption">Изображение передают строка за строкой. В старом телевидении в нашей стране было 625 строк, и за секунду передавали 25 кадров: здесь всё замедлено.</figcaption>
+</figure>
+
+<style is:global>
+	.tvs .tvs-frame {
+		fill: hsl(220, 12%, 22%);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.tvs rect[class^='tvs-'] {
+		shape-rendering: crispEdges;
+	}
+	.tvs .tvs-off {
+		fill: hsl(220, 15%, 8%);
+	}
+	.tvs .tvs-0 {
+		fill: hsl(215, 12%, 12%);
+	}
+	.tvs .tvs-1 {
+		fill: hsl(215, 7%, 38%);
+	}
+	.tvs .tvs-2 {
+		fill: hsl(210, 10%, 68%);
+	}
+	.tvs .tvs-3 {
+		fill: hsl(48, 30%, 97%);
+	}
+	.tvs .tvs-spot {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 2.4;
+	}
+	.tvs .tvs-row {
+		fill: none;
+		stroke: var(--rs-s);
+		stroke-width: 1.4;
+	}
+	.tvs .tvs-pale {
+		fill: none;
+		stroke: var(--rs-s);
+		stroke-width: 1.6;
+		opacity: 0.3;
+	}
+	.tvs .tvs-dot {
+		fill: var(--g7-red);
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { stage, mk, f1 } from './ui';
+
+	const IMG = [
+		'2222222222222332',
+		'2222202222222332',
+		'2222000222222222',
+		'2220000022221122',
+		'2200000002211112',
+		'2211111112211112',
+		'2213311312211112',
+		'2213311312221122',
+		'2211111112222022',
+		'2211100112222022',
+		'1111100111111011',
+		'1111111111111111',
+	].map((r) => [...r].map(Number));
+	const NR = IMG.length;
+	const NC = IMG[0].length;
+	const FRAME = 6; // s
+	const HOLD = 1; // s
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-tv-scan]')) {
+		let t = 0;
+		let draw = () => {};
+		const svg = root.querySelector<SVGSVGElement>('.rs-draw')!;
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const small = W < 480;
+			const c = small ? Math.min(9, (W - 58) / 2 / NC) : 10.5; // px per cell
+			const pw = NC * c;
+			const ph = NR * c;
+			const top = 30;
+			const xa = small ? 26 : 30; // room for the lens at the left
+			const xb = W - pw - (small ? 10 : 12);
+			const panel = (x: number, name: string) => {
+				mk(svg, 'text', { class: 't-title', x: f1(x + pw / 2), y: 16, 'text-anchor': 'middle' }, name);
+				mk(svg, 'rect', { class: 'tvs-frame', x: f1(x - 7), y: top - 7, width: f1(pw + 14), height: f1(ph + 14), rx: 6 });
+			};
+			panel(xa, 'Камера');
+			panel(xb, 'Экран');
+			mk(svg, 'path', { class: 'rs-line', style: 'stroke-width:3', d: `M${f1(xb + pw / 2 - 18)} ${f1(top + ph + 15)} h36 M${f1(xb + pw / 2)} ${f1(top + ph + 8)} v7` });
+			mk(svg, 'path', { class: 'rs-line', style: 'stroke-width:3', d: `M${f1(xa + pw / 2 - 16)} ${f1(top + ph + 17)} l10 -10 h12 l10 10` });
+			mk(svg, 'path', { class: 'tvs-frame', d: `M${f1(xa - 7)} ${f1(top + ph / 2 - 13)} L${f1(xa - 19)} ${f1(top + ph / 2 - 20)} V${f1(top + ph / 2 + 20)} L${f1(xa - 7)} ${f1(top + ph / 2 + 13)} Z` });
+			const cells: SVGRectElement[] = [];
+			for (let r = 0; r < NR; r++)
+				for (let k = 0; k < NC; k++) {
+					const at = { y: f1(top + r * c), width: f1(c + 0.3), height: f1(c + 0.3) };
+					mk(svg, 'rect', { class: `tvs-${IMG[r][k]}`, x: f1(xa + k * c), ...at });
+					cells.push(mk(svg, 'rect', { class: 'tvs-off', x: f1(xb + k * c), ...at }));
+				}
+			const rows = [xa, xb].map((x) => mk(svg, 'rect', { class: 'tvs-row', x: f1(x), width: f1(pw), height: f1(c) }));
+			const spots = [xa, xb].map(() => mk(svg, 'rect', { class: 'tvs-spot', width: f1(c), height: f1(c) }));
+			// the signal of the current line
+			const g = small ? { x: 58, y: top + ph + 52, w: W - 58 - 14, h: 62 } : { x: xa + pw + 62, y: top + 22, w: xb - xa - pw - 62 - 26, h: ph - 40 };
+			mk(svg, 'text', { class: 't-title', x: f1(g.x + g.w / 2), y: f1(g.y - 14), 'text-anchor': 'middle' }, 'Сигнал одной строки');
+			mk(svg, 'path', { class: 'emk-axis', d: `M${f1(g.x)} ${f1(g.y - 4)} V${f1(g.y + g.h + 6)} H${f1(g.x + g.w + 6)}` });
+			mk(svg, 'text', { class: 't-small', x: f1(g.x - 5), y: f1(g.y + 5), 'text-anchor': 'end' }, 'белое');
+			mk(svg, 'text', { class: 't-small', x: f1(g.x - 5), y: f1(g.y + g.h + 3), 'text-anchor': 'end' }, 'чёрное');
+			mk(svg, 'text', { class: 't-small', x: f1(g.x + g.w), y: f1(g.y + g.h + 22), 'text-anchor': 'end' }, 'время');
+			const pale = mk(svg, 'path', { class: 'tvs-pale' });
+			const line = mk(svg, 'path', { class: 'rs-sound' });
+			const dot = mk(svg, 'circle', { class: 'tvs-dot', r: 4 });
+			const X = (k: number) => g.x + (g.w * k) / NC;
+			const Y = (v: number) => g.y + g.h * (1 - v / 3);
+			const steps = (r: number, to: number) => {
+				let d = `M${f1(X(0))} ${f1(Y(IMG[r][0]))}`;
+				for (let k = 0; k < NC && k < to; k++) d += ` V${f1(Y(IMG[r][k]))} H${f1(X(Math.min(k + 1, to)))}`;
+				return d;
+			};
+			draw = () => {
+				const p = Math.min(NR * NC - 1e-6, (t / FRAME) * NR * NC); // cells sent so far
+				const done = t >= FRAME;
+				const r = Math.floor(p / NC);
+				const u = p - r * NC;
+				cells.forEach((e, i) => e.setAttribute('class', done || i <= p ? `tvs-${IMG[Math.floor(i / NC)][i % NC]}` : 'tvs-off'));
+				rows.forEach((e) => {
+					e.setAttribute('y', f1(top + r * c));
+					e.setAttribute('opacity', done ? '0' : '1');
+				});
+				spots.forEach((e, i) => {
+					e.setAttribute('x', f1((i ? xb : xa) + Math.floor(u) * c));
+					e.setAttribute('y', f1(top + r * c));
+					e.setAttribute('opacity', done ? '0' : '1');
+				});
+				pale.setAttribute('d', steps(r, NC));
+				line.setAttribute('d', steps(r, u));
+				dot.setAttribute('cx', f1(X(u)));
+				dot.setAttribute('cy', f1(Y(IMG[r][Math.min(NC - 1, Math.floor(u))])));
+			};
+			draw();
+		});
+		loop(root, (dt) => {
+			t = (t + dt) % (FRAME + HOLD);
+			draw();
+			return true;
+		});
+	}
+</script>

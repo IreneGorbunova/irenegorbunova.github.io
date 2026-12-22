@@ -1,0 +1,173 @@
+---
+/**
+ * «Скорость цели»: a road radar, the wave it sends and the wave a moving car returns.
+ *
+ * Numbers: ν = 24,15 ГГц, Δν = 2υν/c (rs.ts, dopplerShift): 60 км/ч 2683 Гц, 90 км/ч 4025 Гц, 150 км/ч 6708 Гц, about one
+ * ten-millionth of ν. The drawing exaggerates it: its waves run only 600 км/ч fast, and everything else follows from the
+ * motion: a crest sent at t′ meets the car at the place x and comes back, so the returned crests stand
+ * (1 − β)/(1 + β) times as far apart, β = υ/600 км/ч (60 км/ч: 0,82; 150 км/ч: 0,6; a car that leaves: 1,22 and 1,67).
+ * The two waves are drawn one above the other. The car drives through its stretch, fades and starts again.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--stack emk rs spl fs2 fs2--wide not-content" style="--rs-h: 176px; --rs-hm: 170px; --rs-ar: 1.4; --fs2-pic: 2fr" data-speed-radar>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Радар на столбе посылает волны к машине, отражённые волны возвращаются; у приближающейся машины они идут чаще"></svg>
+		<div class="g7__side">
+			<label class="g7__slider"><span>Скорость машины <i>υ</i></span><output data-o="v"></output><input type="range" min="0" max="150" step="10" value="60" data-in="v" /></label>
+			<div class="g7__row" role="group" aria-label="Направление движения">
+				<span class="g7__seg" data-dir>
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="1">Едет к радару</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="-1">Едет от радара</button>
+				</span>
+			</div>
+			<ul class="g7__lines rs-full spl-lines" aria-live="polite">
+				<li class="rs-frac" data-r="dn"></li>
+				<li class="is-key" data-r="w"></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Настоящий сдвиг частоты — около одной десятимиллионной части частоты, на рисунке он сильно увеличен.</figcaption>
+</figure>
+
+<style is:global>
+	.spl .spl-sky {
+		fill: var(--g7-sky);
+	}
+	.spl .spl-road {
+		fill: color-mix(in oklab, var(--sl-color-gray-4) 80%, var(--g7-paper));
+	}
+	.spl .spl-dash {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 2;
+		stroke-dasharray: 14 12;
+	}
+	.spl .spl-car {
+		fill: hsl(205, 60%, 48%);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.spl .spl-glass {
+		fill: hsl(200, 40%, 82%);
+	}
+	.spl .spl-tyre {
+		fill: hsl(220, 15%, 12%);
+		stroke: hsl(215, 10%, 70%);
+		stroke-width: 2.4;
+	}
+	.spl .spl-lines li {
+		min-height: 2.2em;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.3rem;
+		align-items: center;
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.spl .spl-lines li:first-child {
+			min-height: 7em;
+		}
+		.igf-view__holder > .g7.fs2--wide.spl .spl-lines li + li {
+			min-height: calc(3lh + 0.65rem);
+		}
+	}
+	.spl .spl-lines {
+		grid-template-columns: minmax(0, 1fr);
+	}
+</style>
+
+<script>
+	import { loop, segment, fmtInt, k, tex, clamp } from '../g7/kit';
+	import { dopplerShift } from './rs';
+	import { stage, mk, f1, slider, crest } from './ui';
+
+	const NU = 24.15e9; // Гц
+	const CS = 100; // px/s, the waves on the drawing
+	const VS = 600; // км/ч that this speed stands for
+	const LAM = 25; // px between the sent crests
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-speed-radar]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let dir = 1; // 1 toward the radar
+		let t = 0;
+		let u = 0; // the part of the stretch the car has passed
+		let draw = (_dt: number) => {};
+		const iv = slider(root, 'v', () => text());
+		stage(q<SVGSVGElement>('.rs-draw'), (W, H) => {
+			const svg = q<SVGSVGElement>('.rs-draw');
+			svg.replaceChildren();
+			const small = W < 480;
+			const ry = H - 38; // the road's upper edge
+			const xr = small ? 26 : 40; // the radar's window
+			const cy = ry - 34;
+			const near = W * (small ? 0.52 : 0.5);
+			const far = W - (small ? 74 : 100);
+			mk(svg, 'rect', { class: 'spl-sky', width: W, height: H });
+			mk(svg, 'rect', { class: 'spl-road', y: ry, width: W, height: H - ry });
+			mk(svg, 'path', { class: 'spl-dash', d: `M0 ${ry + 12} H${W}` });
+			const out = mk(svg, 'g');
+			const back = mk(svg, 'g');
+			const car = mk(svg, 'g');
+			const body = mk(car, 'g');
+			mk(body, 'path', { class: 'spl-car', d: 'M0 -12 Q1 -21 14 -23 L25 -36 H50 L60 -23 Q68 -22 68 -12 V-6 H0 Z' });
+			mk(body, 'path', { class: 'spl-glass', d: 'M19 -24 L27 -33 H36 V-24 Z M39 -24 V-33 H48.5 L55 -24 Z' });
+			for (const x of [14, 53]) mk(body, 'circle', { class: 'spl-tyre', cx: x, cy: -6, r: 6.5 });
+			mk(svg, 'path', { class: 'rs-line', style: 'stroke-width:4', d: `M${xr - 12} ${ry} V${cy}` });
+			mk(svg, 'rect', { class: 'rs-metal', x: xr - 22, y: cy - 20, width: 22, height: 40, rx: 4 });
+			mk(svg, 'text', { class: 't-small t-w t-halo', x: xr + 6, y: cy - 34 }, 'посланная волна');
+			mk(svg, 'text', { class: 't-small t-e t-halo', x: xr + 6, y: H - 8 }, 'отражённая волна');
+			mk(svg, 'text', { class: 't-small', x: xr - 22, y: cy - 50 }, 'радар');
+
+			draw = (dt) => {
+				const v = (+iv.value / VS) * CS * dir; // px/s toward the radar
+				const len = far - near;
+				if (v) u += (Math.abs(v) * dt) / len;
+				if (u >= 1) u = 0;
+				t += dt;
+				// the reflecting side of the car: its front when it comes, its back when it leaves
+				const x = dir > 0 ? far - len * u : near + len * u;
+				body.setAttribute('transform', `translate(${f1(dir > 0 ? x : x + 68)} ${ry + 6}) scale(${dir} 1)`);
+				const fade = +iv.value ? clamp(Math.min(u, 1 - u) / 0.04) : 1;
+				car.setAttribute('opacity', fade.toFixed(2));
+				out.replaceChildren();
+				back.replaceChildren();
+				for (let r = (t * CS) % LAM; r < x - xr - 2; r += LAM) {
+					if (r < 6) continue;
+					mk(out, 'path', { class: 'rs-wave', d: crest(xr + r - 40, cy - 12, 40, 0, 0.26) });
+				}
+				// a crest that is s from the car now met it s/c ago, when the car was at x + v·s/c; sent crests keep LAM
+				const n0 = Math.ceil((t * CS - (x - xr)) / LAM); // the last crest that has reached the car
+				for (let k = n0 - 1; k > n0 - 40; k--) {
+					// crest k left the radar when t·CS = k·LAM; it met the car after tm: xr + CS·a = x + v·(now − t_meet)
+					const age = t - (k * LAM) / CS;
+					const a = (x - xr + v * age) / (CS + v); // its way time to the car
+					const xm = xr + CS * a;
+					const xb = xm - CS * (age - a);
+					if (xb < xr + 6) break;
+					if (xb > x) continue;
+					mk(back, 'path', { class: 'rs-echo', d: crest(xb + 40, cy + 12, 40, Math.PI, 0.26), opacity: fade.toFixed(2) });
+				}
+			};
+			draw(0);
+		}, 345);
+		const text = () => {
+			const v = +iv.value;
+			q('[data-o="v"]').textContent = `${v} км/ч`;
+			const dn = dopplerShift(NU, v / 3.6);
+			q('[data-r="dn"]').innerHTML = k('\\Delta\\nu=\\dfrac{2\\upsilon\\nu}{c}') + k(`=\\dfrac{2\\cdot\\frac{${v}}{3{,}6}\\cdot24{,}15\\cdot10^9}{3\\cdot10^8}${v ? '\\approx' : '='}${tex(fmtInt(dn))}~\\text{Гц}`);
+			q('[data-r="w"]').textContent = v === 0 ? 'Машина стоит: частота отражённой волны та же.' : dir > 0 ? 'Машина приближается: частота отражённой волны больше.' : 'Машина удаляется: частота отражённой волны меньше.';
+		};
+		text();
+		loop(root, (dt) => {
+			draw(dt);
+			return true;
+		});
+		segment(q('[data-dir]'), (b) => {
+			dir = +b.dataset.v!;
+			u = 0;
+			text();
+		});
+	}
+</script>

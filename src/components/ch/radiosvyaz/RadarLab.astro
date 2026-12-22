@@ -1,0 +1,475 @@
+---
+/**
+ * «Радиолокация», the main model: a pulse radar and its screen.
+ *
+ * Above, the side view with a ruler 0–240 км: the pulse (gold) runs to the plane at c, its echo (orange, dashed) back; the
+ * packets have their true length cτ (3 or 30 км; never drawn shorter than 10 px). Below, the screen: the time from
+ * the last pulse, a bright dot in step with the pulse. 1 мс lasts 4 с, 4000 times slower; the plane stands still
+ * meanwhile (in 1 мс it flies 25 см). The plane and the radar are drawn enlarged, the echo's height is not to scale.
+ *
+ * Rules in rs.ts: t = 2R/c, R_max = cT/2, R_min = cτ/2, onScreen (an echo later than T stands at t − T; one that comes
+ * while the transmitter works cannot be told apart). Checks: 90 км 600 мкс; 180 км, T = 1 мс: 1200 мкс, at 200 мкс, «30 км»;
+ * 12 км, τ = 100 мкс: 80 мкс, merged.
+ * «Измерить»: six hidden targets, t = 300, 480, 700, 180, 840, 620 мкс (45, 72, 105, 27, 126, 93 км), accepted ±2 км.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--stack emk rs rdl fs2 fs2--wide not-content" style="--rs-h: 274px; --rs-hm: 280px; --rs-ar: 1.36; --fs2-pic: 1.9fr" data-radar data-mode="a">
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Вверху радиолокатор на холме, самолёт и бегущий импульс с эхом; внизу экран с отметками посланного импульса и эха на шкале времени"></svg>
+		<div class="g7__side">
+			<div class="g7__row rs-full" role="group" aria-label="Режим">
+				<span class="g7__seg" data-modeb>
+					<button type="button" class="g7__btn" aria-pressed="true" data-v="a">Исследовать</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-v="b">Измерить расстояние</button>
+				</span>
+			</div>
+			<div class="rdl-panels rs-full">
+				<div class="rdl-panel rdl-a">
+					<label class="g7__slider rdl-wide"><span>Расстояние до самолёта <i>R</i></span><output data-o="R"></output><input type="range" min="6" max="240" step="6" value="90" data-in="R" /></label>
+					<div class="g7__row" role="group" aria-label="Период импульсов">
+						<span class="g7__label">Период импульсов <i>T</i>:</span>
+						<span class="g7__seg" data-tb>
+							<button type="button" class="g7__btn" aria-pressed="true" data-v="1e-3">1&nbsp;мс</button>
+							<button type="button" class="g7__btn" aria-pressed="false" data-v="2e-3">2&nbsp;мс</button>
+						</span>
+					</div>
+					<div class="g7__row" role="group" aria-label="Длительность импульса">
+						<span class="g7__label">Длительность <i>τ</i>:</span>
+						<span class="g7__seg" data-taub>
+							<button type="button" class="g7__btn" aria-pressed="true" data-v="1e-5">10&nbsp;мкс</button>
+							<button type="button" class="g7__btn" aria-pressed="false" data-v="1e-4">100&nbsp;мкс</button>
+						</span>
+					</div>
+					<ul class="g7__lines rdl-wide" aria-live="polite">
+						<li data-r="t"></li>
+						<li data-r="max"></li>
+						<li data-r="min"></li>
+						<li class="is-key rdl-says rs-3l" data-r="says"></li>
+					</ul>
+				</div>
+				<div class="rdl-panel rdl-b">
+					<p class="rdl-task rdl-wide">Самолёт скрыт облаками. Пошлите импульс, отсчитайте на экране время эха и найдите расстояние.</p>
+					<div class="g7__row rdl-wide">
+						<button type="button" class="g7__btn g7__btn--go" data-pulse>Импульс</button>
+						<label class="rdl-in"><i>R</i> = <input type="text" inputmode="decimal" autocomplete="off" size="5" data-ans aria-label="Расстояние, км" /> км</label>
+						<button type="button" class="g7__btn" data-check>Проверить</button>
+						<button type="button" class="g7__btn" data-show>Показать ответ</button>
+						<button type="button" class="g7__btn" data-next>Новая цель</button>
+					</div>
+					<p class="g7__msg rdl-msg rdl-wide" data-msg aria-live="polite"></p>
+				</div>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Время замедлено в 4000&nbsp;раз. Размеры самолёта и радиолокатора увеличены.</figcaption>
+</figure>
+
+<style is:global>
+	.rdl .rdl-panels {
+		display: grid;
+	}
+	.rdl .rdl-panel {
+		grid-area: 1 / 1;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+		gap: 0.6rem 1.2rem;
+		align-content: start;
+		min-width: 0;
+	}
+	.rdl .rdl-wide {
+		grid-column: 1 / -1;
+	}
+	.rdl[data-mode='a'] .rdl-b,
+	.rdl[data-mode='b'] .rdl-a {
+		visibility: hidden;
+	}
+	.rdl .g7__lines {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+	}
+	.rdl .g7__lines li:first-child,
+	.rdl .rdl-says {
+		grid-column: 1 / -1;
+	}
+	.rdl .rdl-says {
+		min-height: 2.1em;
+	}
+	@container (max-width: 34rem) {
+		.rdl .rdl-says {
+			min-height: calc(2lh + 0.65rem);
+		}
+	}
+	@container igf-model (min-width: 40rem) {
+		.igf-view__holder > .g7.fs2--wide.rdl .rdl-says {
+			min-height: calc(2lh + 0.65rem);
+		}
+	}
+	.rdl .rdl-task {
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.rdl .rdl-in {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-1);
+	}
+	.rdl .rdl-in input {
+		font: inherit;
+		font-size: 1rem;
+		width: 4.5rem;
+		padding: 0.3rem 0.5rem;
+		border: 1px solid var(--sl-color-gray-3);
+		border-radius: 0.5rem;
+		background: var(--g7-paper);
+		color: var(--sl-color-white);
+	}
+	.rdl .rdl-msg {
+		min-height: 4.6em;
+	}
+	.rdl .rdl-msg.is-wrong {
+		background: color-mix(in oklab, var(--g7-red) 22%, var(--sl-color-gray-6));
+	}
+	.rdl .rdl-sky {
+		fill: var(--g7-sky);
+	}
+	.rdl .rdl-scr {
+		fill: hsl(155, 40%, 7%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.5;
+	}
+	.rdl .rdl-tick {
+		fill: none;
+		stroke: hsl(145, 35%, 52%);
+		stroke-width: 1;
+	}
+	.rdl .rdl-grid {
+		fill: none;
+		stroke: hsl(145, 35%, 52%);
+		stroke-width: 0.6;
+		opacity: 0.35;
+	}
+	.rdl .rs-draw .rdl-st {
+		fill: hsl(145, 40%, 78%);
+	}
+	.rdl .rs-draw .rdl-se {
+		fill: hsl(24, 100%, 70%);
+	}
+	.rdl .rdl-trace {
+		fill: none;
+		stroke: hsl(140, 90%, 62%);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+	.rdl .rdl-blip {
+		fill: none;
+		stroke: hsl(24, 100%, 65%);
+		stroke-width: 2.4;
+		stroke-linejoin: round;
+	}
+	.rdl .rdl-dot {
+		fill: hsl(120, 100%, 88%);
+	}
+	.rdl .rdl-glow {
+		fill: hsl(140, 90%, 62%);
+		opacity: 0.35;
+	}
+	.rdl .rdl-pulse {
+		fill: none;
+		stroke: var(--rs-w);
+		stroke-width: 6;
+		stroke-linecap: butt;
+	}
+	.rdl .rdl-back {
+		fill: none;
+		stroke: var(--rs-e);
+		stroke-width: 4.5;
+		stroke-dasharray: 3.5 1.8;
+	}
+	.rdl .rdl-ray {
+		fill: none;
+		stroke: var(--rs-w);
+		stroke-width: 1;
+		opacity: 0.35;
+		stroke-dasharray: 2 4;
+	}
+	.rdl .rdl-plane {
+		fill: var(--sl-color-gray-2);
+		stroke: var(--sl-color-white);
+		stroke-width: 1;
+		stroke-linejoin: round;
+	}
+	.rdl .rdl-cloud {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 55%, var(--g7-sky));
+	}
+	.rdl .rdl-c1 {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 64%, var(--g7-sky));
+	}
+	.rdl .rdl-c2 {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 73%, var(--g7-sky));
+	}
+	.rdl .rdl-clouds {
+		transition: opacity 0.6s;
+	}
+</style>
+
+<script>
+	import { loop, segment, fmtTrim, fmtInt, k, tex } from '../g7/kit';
+	import { C0, echoTime, echoRange, onScreen } from './rs';
+	import { stage, mk, f1, slider } from './ui';
+
+	const SLOW = 4000;
+	const RMAX = 240e3; // м, the end of the ruler
+	const CASES = [300, 480, 700, 180, 840, 620].map((us) => echoRange(us * 1e-6));
+	const HELLO = 'Время отсчитывают от начала импульса до начала эха.';
+	const parse = (s: string) => Number(s.replace(',', '.').trim() || NaN);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-radar]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let mode: 'a' | 'b' = 'a';
+		let T = 1e-3;
+		let tau = 1e-5;
+		let t = 0; // с of the model since the first pulse
+		let ci = 0;
+		let fired = false; // «Измерить»: a pulse has been sent
+		let shown = false; // the plane is uncovered
+		let build = () => {};
+		let paint = () => {};
+		const iR = slider(root, 'R', () => {
+			build();
+			wake();
+		});
+		const now = () => (mode === 'a' ? { R: +iR.value * 1e3, T, tau } : { R: CASES[ci], T: 1e-3, tau: 1e-5 });
+
+		stage(q<SVGSVGElement>('.rs-draw'), (W, H) => {
+			const svg = q<SVGSVGElement>('.rs-draw');
+			const small = W < 480;
+			const sceneH = H - 124; // the screen below keeps its height
+			const gy = sceneH - 30; // the ground
+			const x0 = small ? 26 : 38;
+			const sx = (W - x0 - (small ? 20 : 26)) / RMAX;
+			const X = (r: number) => x0 + r * sx;
+			const dish = { x: x0, y: gy - 44 };
+			const py = 34; // the plane's height on the picture
+			const scr = { x: 4, y: sceneH + 2, w: W - 8, h: 120 };
+			const S0 = scr.x + 14;
+			const S1 = scr.x + scr.w - 22;
+			const base = scr.y + 80;
+
+			build = () => {
+				svg.replaceChildren();
+				const { R, T, tau } = now();
+				const e = onScreen(R, T, tau);
+				const plane = { x: X(R), y: py };
+				const on = (r: number) => ({ x: X(r), y: dish.y + ((plane.y - dish.y) * r) / R });
+				mk(svg, 'rect', { class: 'rdl-sky', width: W, height: sceneH, rx: 8 });
+				mk(svg, 'path', { class: 'rs-earth', d: `M0 ${gy} H${W} V${sceneH} H0 Z` });
+				mk(svg, 'path', { class: 'rs-earth', d: `M0 ${gy + 1} V${gy - 6} Q${x0} ${gy - 34} ${x0 + 34} ${gy} V${gy + 1} Z` });
+				mk(svg, 'path', { class: 'rs-earth-edge', d: `M0 ${gy - 6} Q${x0} ${gy - 34} ${x0 + 34} ${gy} H${W}` });
+				// the ruler
+				let d = '';
+				for (let r = 0; r <= 240; r += 10) d += `M${f1(X(r * 1e3))} ${gy + 3} v${r % 20 ? 4 : 7}`;
+				mk(svg, 'path', { class: 'rs-thin', d });
+				const lab = small ? 80 : 40;
+				for (let r = 0; r <= 240; r += lab) mk(svg, 'text', { class: 't-small', x: f1(r === 240 ? W - 4 : X(r * 1e3)), y: gy + 23, 'text-anchor': r === 240 ? 'end' : 'middle' }, r === 240 ? '240 км' : String(r));
+				mk(svg, 'path', { class: 'rdl-ray', d: `M${f1(dish.x)} ${f1(dish.y)} L${f1(plane.x)} ${f1(plane.y)}` });
+				const packs = mk(svg, 'g');
+				// the plane, nose to the radar
+				const pl = mk(svg, 'g', { transform: `translate(${f1(plane.x)} ${f1(plane.y)}) scale(${small ? 0.8 : 1})` });
+				mk(pl, 'path', { class: 'rdl-plane', d: 'M-19 1 Q-15 -4 -7 -4 H12 L18 -13 H22 L20 -1 Q20 3 15 3 H-12 Q-18 3 -19 1 Z' });
+				mk(pl, 'path', { class: 'rdl-plane', d: 'M-4 0 L8 0 L12 9 H8 Z' });
+				// the radar: a mast on the hill and a dish turned to the plane
+				mk(svg, 'path', { class: 'rs-line', style: 'stroke-width:3', d: `M${x0 - 6} ${gy - 18} L${x0} ${f1(dish.y)} L${x0 + 6} ${gy - 18}` });
+				const deg = (Math.atan2(plane.y - dish.y, Math.max(12, plane.x - dish.x)) * 180) / Math.PI;
+				const dg = mk(svg, 'g', { transform: `translate(${f1(dish.x)} ${f1(dish.y)}) rotate(${f1(deg)})` });
+				mk(dg, 'path', { class: 'rs-metal', d: 'M7 -14 Q-9 0 7 14 Q1 0 7 -14 Z' });
+				mk(dg, 'path', { class: 'rs-line', d: 'M-1 0 H9' });
+				// the clouds of «Измерить»
+				const clouds = mk(svg, 'g', { class: 'rdl-clouds', opacity: mode === 'b' ? (shown ? 0.12 : 1) : 0 });
+				if (mode === 'b') {
+					// three rows of puffs, the lower ones in front and a little lighter; the bottom stays above the ground
+					const bot = gy - 26;
+					for (let row = 0; row < 3; row++)
+						for (let i = 0; i * 30 < W + 30; i++) {
+							const r = 20 + 6 * Math.sin(i * 2.7 + row * 1.4);
+							mk(clouds, 'circle', { class: `rdl-cloud rdl-c${row}`, cx: f1(x0 + 62 + (row === 1 ? -14 : 0) + i * 30), cy: f1(8 + (bot - r - 8) * (row / 2) + 5 * Math.sin(i * 1.9 + row)), r: f1(r + (bot > 130 ? 8 : 0)) });
+						}
+				}
+				// ---- the screen
+				const XS = (s: number) => S0 + ((S1 - S0) * s) / T;
+				mk(svg, 'rect', { class: 'rdl-scr', x: scr.x, y: scr.y, width: scr.w, height: scr.h, rx: 10 });
+				const fine = T > 1.5e-3 ? 50 : 20;
+				let g1 = '';
+				let g2 = '';
+				for (let u = 0; u <= T * 1e6 + 1; u += fine) g1 += `M${f1(XS(u * 1e-6))} ${base + 2} v${u % 100 ? 4 : 8}`;
+				for (let u = 0; u <= T * 1e6 + 1; u += 100) g2 += `M${f1(XS(u * 1e-6))} ${scr.y + 8} V${base}`;
+				mk(svg, 'path', { class: 'rdl-tick', d: g1 });
+				mk(svg, 'path', { class: 'rdl-grid', d: g2 });
+				const every = (T > 1.5e-3 ? 2 : 1) * (small ? 200 : 100);
+				for (let u = 0; u <= T * 1e6 + 1; u += every) mk(svg, 'text', { class: 't-small rdl-st', x: f1(XS(u * 1e-6)), y: base + 20, 'text-anchor': 'middle' }, String(u));
+				mk(svg, 'text', { class: 't-small rdl-st', x: f1(S1 + 14), y: base + 33, 'text-anchor': 'end' }, 'время после импульса, мкс');
+				const HP = 58;
+				const HE = 30;
+				const w = Math.max(3, XS(tau) - S0);
+				const xe = XS(e.ts);
+				const xe1 = Math.min(S1, xe + w);
+				const trace = mk(svg, 'path', { class: 'rdl-trace' });
+				const blip = mk(svg, 'path', { class: 'rdl-blip' });
+				const lp = mk(svg, 'text', { class: 't-small rdl-st', x: f1(S0 + w + 6), y: scr.y + 20 }, 'импульс');
+				const right = xe > S1 - 40;
+				const le = mk(svg, 'text', { class: 't-small rdl-se', x: f1(right ? xe - 9 : xe1 + 9), y: base - HE + 9, 'text-anchor': right ? 'end' : 'start' }, 'эхо');
+				if (e.merged) le.style.display = 'none';
+				const glow = mk(svg, 'circle', { class: 'rdl-glow', r: 7 });
+				const dot = mk(svg, 'circle', { class: 'rdl-dot', r: 3.2 });
+
+				/** The trace from 0 to x: the sent pulse, the echo (a merged one only sticks out behind the pulse). */
+				const curve = (to: number) => {
+					let p = `M${f1(S0)} ${base} V${base - HP} H${f1(Math.min(to, S0 + w))}`;
+					if (to > S0 + w) p += ` V${base} H${f1(to)}`;
+					return p;
+				};
+				const echo = (to: number) => {
+					const a = Math.max(xe, S0 + w);
+					if (to <= a || a >= xe1) return '';
+					const b = Math.min(to, xe1);
+					return `M${f1(a)} ${base} V${base - HE} H${f1(b)}${to >= xe1 ? ` V${base}` : ''}`;
+				};
+				const seg = (r1: number, r2: number, cls: string) => {
+					// never shorter than 10 px, inside 0…R
+					const min = 10 / sx;
+					let a = Math.max(0, r1);
+					const b = Math.min(R, r2);
+					if (b <= 0 || a >= R || b <= a) return;
+					if (b - a < min) a = Math.max(0, b - min);
+					const A = on(a);
+					const B = on(b);
+					mk(packs, 'path', { class: cls, d: `M${f1(A.x)} ${f1(A.y)} L${f1(B.x)} ${f1(B.y)}` });
+				};
+				paint = () => {
+					packs.replaceChildren();
+					const idle = mode === 'b' && !fired;
+					const single = mode === 'b';
+					if (!idle)
+						for (let n = 0; n <= (single ? 0 : Math.floor(t / T)); n++) {
+							const age = t - n * T;
+							const far = C0 * age;
+							if (far - C0 * tau > 2 * R) continue;
+							seg(far - C0 * tau, far, 'rdl-pulse');
+							seg(2 * R - far, 2 * R - far + C0 * tau, 'rdl-back');
+						}
+					// the dot on the screen; after a single pulse it rests at the end
+					const ts = single ? Math.min(t, T) : t % T;
+					const xd = XS(ts);
+					const whole = !single;
+					trace.setAttribute('d', idle ? `M${f1(S0)} ${base} H${f1(S1)}` : curve(whole ? S1 : xd));
+					blip.setAttribute('d', idle ? '' : echo(whole ? S1 : xd));
+					// the mark of the echo lights up when the dot passes it and fades until the next time
+					const first = whole && t < e.t;
+					const age = ts >= e.ts ? ts - e.ts : ts + T - e.ts;
+					const bright = first ? 0.35 : single ? 1 : 0.4 + 0.6 * Math.exp(-age / 2.2e-4);
+					blip.setAttribute('opacity', bright.toFixed(2));
+					lp.style.display = idle ? 'none' : '';
+					le.style.display = e.merged || idle || (single && xd < xe1) ? 'none' : '';
+					const y = ts < tau ? base - HP : ts >= e.ts && ts < e.ts + tau ? base - HE : base;
+					for (const c of [glow, dot]) {
+						c.setAttribute('cx', f1(idle ? S0 : xd));
+						c.setAttribute('cy', f1(idle ? base : y));
+					}
+				};
+				paint();
+				// ---- text
+				q('[data-o="R"]').textContent = `${iR.value} км`;
+				if (mode === 'a') {
+					const us = (s: number) => fmtTrim(s * 1e6, 0);
+					q('[data-r="t"]').innerHTML = k(`t=\\dfrac{2R}{c}=\\dfrac{2\\cdot${tex(fmtInt(R))}~\\text{м}}{3\\cdot10^8~\\text{м/с}}=${us(e.t)}~\\text{мкс}`);
+					q('[data-r="max"]').innerHTML = k(`R_{\\text{макс}}=\\dfrac{cT}{2}=${fmtTrim(echoRange(T) / 1e3, 0)}~\\text{км}`);
+					q('[data-r="min"]').innerHTML = k(`R_{\\text{мин}}=\\dfrac{c\\tau}{2}=${tex(fmtTrim(echoRange(tau) / 1e3, 1))}~\\text{км}`);
+					const km = fmtTrim(echoRange(e.ts) / 1e3, 0);
+					q('[data-r="says"]').textContent = e.merged
+						? e.late
+							? 'Эхо не различить: оно пришло, когда уходил следующий импульс.'
+							: 'Эхо не различить: оно вернулось, пока передатчик ещё работал.'
+						: e.late
+							? `Экран показывает ${km} км: эхо пришло после следующего импульса.`
+							: `Экран показывает ${km} км.`;
+				}
+			};
+			build();
+		}, 600);
+
+		const wake = loop(root, (dt) => {
+			t += dt / SLOW;
+			if (mode === 'b') {
+				if (!fired) return false;
+				if (t > 1e-3) t = 1e-3;
+			} else if (t > 8 * T) t -= 4 * T; // the picture repeats with the period T once the first echoes are back
+			paint();
+			return mode === 'a' || t < 1e-3;
+		});
+
+		segment(q('[data-modeb]'), (b) => {
+			mode = b.dataset.v as 'a' | 'b';
+			root.dataset.mode = mode;
+			t = 0;
+			fired = false;
+			build();
+			wake();
+		});
+		segment(q('[data-tb]'), (b) => {
+			T = +b.dataset.v!;
+			build();
+		});
+		segment(q('[data-taub]'), (b) => {
+			tau = +b.dataset.v!;
+			build();
+		});
+		// ---- «Измерить»
+		const ans = q<HTMLInputElement>('[data-ans]');
+		const msg = q('[data-msg]');
+		const say = (s: string, cls = '') => {
+			msg.textContent = s;
+			msg.classList.toggle('is-right', cls === 'right');
+			msg.classList.toggle('is-wrong', cls === 'wrong');
+		};
+		say(HELLO);
+		const uncover = () => {
+			shown = true;
+			build();
+		};
+		q('[data-pulse]').addEventListener('click', () => {
+			fired = true;
+			t = 0;
+			paint();
+			wake();
+		});
+		const solution = () => `t = ${fmtTrim(echoTime(CASES[ci]) * 1e6, 0)} мкс, R = ct/2 = ${fmtTrim(CASES[ci] / 1e3, 0)} км.`;
+		const check = () => {
+			const v = parse(ans.value);
+			const R = CASES[ci] / 1e3;
+			if (!Number.isFinite(v)) say('Введите расстояние в километрах.');
+			else if (Math.abs(v - R) <= 2) {
+				say(`Верно: ${solution()}`, 'right');
+				uncover();
+			} else if (Math.abs(v - 2 * R) <= 4) say('Подумайте ещё. Импульс прошёл этот путь дважды: до самолёта и обратно.', 'wrong');
+			else say('Подумайте ещё. Время эха в секундах умножьте на скорость света и разделите на 2.', 'wrong');
+		};
+		q('[data-check]').addEventListener('click', check);
+		ans.addEventListener('keydown', (e) => e.key === 'Enter' && check());
+		q('[data-show]').addEventListener('click', () => {
+			fired = true;
+			t = 1e-3;
+			say(`Ответ: ${solution()}`);
+			uncover();
+		});
+		q('[data-next]').addEventListener('click', () => {
+			ci = (ci + 1) % CASES.length;
+			fired = false;
+			shown = false;
+			t = 0;
+			ans.value = '';
+			say(HELLO);
+			build();
+		});
+	}
+</script>

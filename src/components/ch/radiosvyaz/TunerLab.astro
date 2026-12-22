@@ -1,0 +1,192 @@
+---
+/**
+ * «Детекторный приёмник»: a circuit antenna – coil L with a variable capacitor C across it – ground, a diode and
+ * headphones with a small capacitor across them; no battery. The slider turns the plates of the capacitor.
+ *
+ * L = 200 мкГн, C = 50…450 пФ, ν₀ = 1/(2π√(LC)) (rs.ts, nuLC): 50 пФ 1592 кГц, 88 пФ 1200, 156 пФ 901, 352 пФ 600,
+ * 450 пФ 531 кГц. Three stations 600, 900, 1200 кГц give the same voltage in the antenna; the circuit answers each with
+ * 1/√(1 + Q²(ν/ν₀ − ν₀/ν)²), Q = 40 (response): the curve of the graph and the dots on it. The headphones sound when the
+ * strongest station's response is above 0,5. Half-round plates: their overlap grows evenly from 0 to 180° with C.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--stack emk rs tnl fs2 fs2--wide not-content" style="--rs-h: 206px; --rs-hm: 408px; --rs-ar: 1.1; --fs2-pic: 1.5fr" data-tuner>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Схема детекторного приёмника: антенна, катушка, конденсатор переменной ёмкости, заземление, диод, наушники. Рядом график силы тока в контуре в зависимости от частоты с отметками трёх станций"></svg>
+		<div class="g7__side">
+			<label class="g7__slider rs-full"><span>Ёмкость конденсатора <i>C</i></span><output data-o="C"></output><input type="range" min="50" max="450" step="2" value="250" data-in="C" /></label>
+			<ul class="g7__lines tnl-lines rs-full" aria-live="polite">
+				<li class="rs-frac" data-r="nu"></li>
+				<li data-r="lam"></li>
+				<li class="is-key tnl-hear"><span>Слышно:</span> <b data-r="st"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Приёмник работает без батарейки: его питает энергия самой радиоволны. Частоты станций взяты для примера.</figcaption>
+</figure>
+
+<style is:global>
+	.tnl .tnl-lines {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	}
+	.tnl .tnl-lines li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.1rem 0.3rem;
+		overflow: visible;
+	}
+	.tnl .tnl-lines li[data-r='nu'] {
+		grid-column: 1 / -1;
+	}
+	.tnl .tnl-hear b {
+		color: var(--sl-color-white);
+	}
+	.tnl .tnl-curve {
+		fill: none;
+		stroke: var(--rs-i);
+		stroke-width: 2.4;
+		stroke-linejoin: round;
+	}
+	.tnl .tnl-mark {
+		fill: none;
+		stroke: var(--rs-w);
+		stroke-width: 1.4;
+		stroke-dasharray: 3 3;
+	}
+	.tnl .tnl-dot {
+		fill: var(--rs-w);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.tnl .tnl-stator {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 70%, var(--g7-paper));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1;
+	}
+	.tnl .tnl-rotor {
+		fill: color-mix(in oklab, var(--g7-gold) 55%, transparent);
+		stroke: var(--g7-gold);
+		stroke-width: 1.4;
+	}
+	.tnl .tnl-snd {
+		fill: none;
+		stroke: var(--rs-s);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+	}
+	.tnl .tnl-loop {
+		fill: none;
+		stroke: var(--rs-i);
+		stroke-width: 3.4;
+		stroke-linejoin: round;
+	}
+	.tnl .is-heard {
+		font-weight: 700;
+		fill: var(--rs-w) !important;
+	}
+</style>
+
+<script>
+	import { k, tex, fmt, fmtInt } from '../g7/kit';
+	import { C0, nuLC, response } from './rs';
+	import { coilV } from '../elektromagnitnye-kolebaniya/draw';
+	import { stage, mk, f1, slider, crest } from './ui';
+
+	const L = 200e-6; // Гн
+	const Q = 40;
+	const ST = [600e3, 900e3, 1200e3]; // Гц
+	const F0 = 400e3;
+	const F1 = 1600e3;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-tuner]')) {
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let draw = () => {};
+		const ic = slider(root, 'C', () => draw());
+		stage(q<SVGSVGElement>('.rs-draw'), (W, H) => {
+			const svg = q<SVGSVGElement>('.rs-draw');
+			svg.replaceChildren();
+			const wide = W / H > 1.6;
+			// the scheme in its own box 270 × 206
+			const K = wide ? H / 208 : Math.min(W / 300, (H * 0.52) / 208);
+			const g = mk(svg, 'g', { transform: `translate(${f1(wide ? 0 : (W - 270 * K) / 2)} 0) scale(${K.toFixed(3)})` });
+			const txt = (x: number, y: number, s: string, a = 'start', cls = 't-small') => mk(svg, 'text', { class: cls, x: f1((wide ? 0 : (W - 270 * K) / 2) + K * x), y: f1(K * y), 'text-anchor': a }, s);
+			mk(g, 'path', { class: 'emk-wire', d: 'M24 12 V176 M24 78 H150 M170 78 H238 V104 M24 176 H238 V146 M62 78 V102 M62 150 V176 M108 78 V120 M108 130 V176 M196 78 V120 M196 128 V176' });
+			for (const [x, y] of [[24, 78], [62, 78], [108, 78], [196, 78], [24, 176], [62, 176], [108, 176], [196, 176]]) mk(g, 'circle', { class: 'emk-dot', cx: x, cy: y, r: 2.6 });
+			const loop = mk(g, 'path', { class: 'tnl-loop', d: 'M62 102 V78 H108 V120 M108 130 V176 H62 V150' });
+			mk(g, 'path', { class: 'rs-line', d: 'M12 184 H36 M16 189 H32 M20 194 H28 M24 176 V184 M24 24 L12 8 M24 24 L36 8 M24 12 V6' });
+			mk(g, 'path', { class: 'emk-coil', d: coilV(62, 102, 150, 4) });
+			mk(g, 'path', { class: 'emk-plate', d: 'M94 120 H122 M94 130 H122' });
+			mk(g, 'path', { class: 'rs-line', d: 'M92 142 L124 108 M116.5 109.5 L124 108 L123 115.5' });
+			mk(g, 'path', { class: 'rs-ink', d: 'M152 70 L168 78 L152 86 Z' });
+			mk(g, 'path', { class: 'rs-line', d: 'M150 78 H170 M168 69 V87' });
+			mk(g, 'path', { class: 'emk-plate', style: 'stroke-width:3', d: 'M188 120 H203 M188 128 H203' });
+			// headphones
+			mk(g, 'path', { class: 'rs-line', d: 'M225 126 V118 A13 13 0 0 1 251 118 V126' });
+			mk(g, 'rect', { class: 'rs-metal', x: 220, y: 121, width: 8, height: 17, rx: 3 });
+			mk(g, 'rect', { class: 'rs-metal', x: 248, y: 121, width: 8, height: 17, rx: 3 });
+			mk(g, 'path', { class: 'emk-wire', d: 'M238 104 V105 M224 138 V146 H252 V138' });
+			const snd = mk(g, 'g');
+			// the plates of the capacitor, enlarged
+			mk(g, 'path', { class: 'ln-dash', d: 'M108 76 L118 58' });
+			mk(g, 'path', { class: 'tnl-stator', d: 'M106 32 A26 26 0 0 1 158 32 Z' });
+			const rotor = mk(g, 'path', { class: 'tnl-rotor', d: 'M108 32 A24 24 0 0 0 156 32 Z' });
+			mk(g, 'circle', { class: 'rs-ink', cx: 132, cy: 32, r: 3 });
+			txt(164, 24, 'пластины');
+			txt(164, 24 + 14 / K, 'конденсатора');
+			txt(42, 18, 'антенна');
+			txt(50, 130, 'L', 'end', 't-i');
+			txt(127, 130, 'C', 'start', 't-i');
+			txt(160, 102, 'диод', 'middle');
+			txt(238, 194, 'наушники', 'middle');
+			txt(42, 194, 'земля');
+			// ---- the graph
+			const G = wide ? { x: 270 * K + 34, y: 30, w: W - 270 * K - 34 - 16, h: H - 30 - 38 } : { x: 34, y: 208 * K + 34, w: W - 34 - 14, h: H - 208 * K - 34 - 38 };
+			const X = (f: number) => G.x + ((f - F0) / (F1 - F0)) * G.w;
+			const Y = (r: number) => G.y + G.h * (1 - r);
+			mk(svg, 'path', { class: 'emk-axis', d: `M${f1(G.x)} ${f1(G.y - 6)} V${f1(G.y + G.h)} H${f1(G.x + G.w + 6)}` });
+			const step = 200;
+			for (let f = 400; f <= 1600; f += step) {
+				mk(svg, 'path', { class: 'emk-axis', d: `M${f1(X(f * 1e3))} ${f1(G.y + G.h)} v4` });
+				mk(svg, 'text', { class: 't-small', x: f1(X(f * 1e3)), y: f1(G.y + G.h + 16), 'text-anchor': 'middle' }, String(f));
+			}
+			const xl = mk(svg, 'text', { class: 't-small', x: f1(G.x + G.w + 8), y: f1(G.y + G.h + 32), 'text-anchor': 'end' });
+			xl.innerHTML = 'частота <tspan class="t-i">ν</tspan>, кГц';
+			mk(svg, 'text', { class: 't-small', x: f1(G.x - 10), y: f1(G.y + G.h / 2), 'text-anchor': 'middle', transform: `rotate(-90 ${f1(G.x - 10)} ${f1(G.y + G.h / 2)})` }, 'ток в контуре');
+			const names = ST.map((f, i) => {
+				mk(svg, 'path', { class: 'tnl-mark', d: `M${f1(X(f))} ${f1(G.y - 4)} V${f1(G.y + G.h)}` });
+				return mk(svg, 'text', { class: 't-small', x: f1(X(f)), y: f1(G.y - 10), 'text-anchor': 'middle' }, i && G.w / 4 < 64 ? String(i + 1) : `станция ${i + 1}`); // on a narrow phone only the first word fits
+			});
+			const curve = mk(svg, 'path', { class: 'tnl-curve' });
+			const dots = ST.map((f) => mk(svg, 'circle', { class: 'tnl-dot', cx: f1(X(f)), r: 5 }));
+			draw = () => {
+				const C = +ic.value;
+				const nu0 = nuLC(L, C * 1e-12);
+				// evenly spaced points plus a dense set around the narrow peak
+				const fs = [...Array.from({ length: 121 }, (_, i) => F0 + ((F1 - F0) * i) / 120), ...Array.from({ length: 81 }, (_, i) => nu0 * (1 + 0.0025 * (i - 40)))].filter((f) => f >= F0 && f <= F1).sort((a, b) => a - b);
+				curve.setAttribute('d', fs.map((f, i) => `${i ? 'L' : 'M'}${f1(X(f))} ${f1(Y(response(f, nu0, Q)))}`).join(''));
+				const rs = ST.map((f) => response(f, nu0, Q));
+				dots.forEach((d, i) => d.setAttribute('cy', f1(Y(rs[i]))));
+				const best = rs.indexOf(Math.max(...rs));
+				const on = rs[best] > 0.5;
+				names.forEach((n, i) => n.classList.toggle('is-heard', on && i === best));
+				loop.setAttribute('opacity', (0.05 + 0.95 * rs[best]).toFixed(2));
+				rotor.setAttribute('transform', `rotate(${f1((180 * (C - 50)) / 400)} 132 32)`);
+				snd.replaceChildren();
+				if (on) for (const [x, dir] of [[221, Math.PI], [255, 0]] as const) for (const j of [0, 1]) mk(snd, 'path', { class: 'tnl-snd', d: crest(x, 129, 4.5 + 4.5 * j, dir, 0.75) });
+				q('[data-o="C"]').textContent = `${C} пФ`;
+				const kHz = Math.round(nu0 / 1e3);
+				q('[data-r="nu"]').innerHTML = [
+					k('\\nu_0=\\dfrac{1}{2\\pi\\sqrt{LC}}'),
+					k(`=\\dfrac{1}{2\\pi\\sqrt{2\\cdot10^{-4}\\cdot${tex(fmt(C / 100, 2))}\\cdot10^{-10}}}`),
+					k(`\\approx${tex(fmtInt(kHz))}~\\text{кГц}`),
+				].join('');
+				q('[data-r="lam"]').innerHTML = k(`\\lambda=\\dfrac{c}{\\nu_0}\\approx${Math.round(C0 / nu0)}~\\text{м}`);
+				q('[data-r="st"]').textContent = on ? `станция ${best + 1}, ${ST[best] / 1e3} кГц` : 'ничего';
+			};
+			draw();
+		}, 420);
+	}
+</script>

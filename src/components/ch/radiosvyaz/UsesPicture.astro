@@ -1,0 +1,340 @@
+---
+/**
+ * «Где это встречается», one panel per place.
+ *
+ * pic="rain": a weather radar. A white dome on a tower sends pulses (gold) to a rain cloud 60 км away, the echo (orange,
+ * dashed) comes back; the round map shows where the drops are, blue – light rain, yellow – strong, red – a downpour; the
+ * beam turns round in 6 с. The circle is 250 км (weather radars of Росгидромет). The cloud's place on the map fits the
+ * side view: 60 км from the middle, to the east. Not to scale: tower, dome and cloud enlarged.
+ *
+ * pic="beacon": a radio beacon of Коспас–Сарсат. A raft with a roof and a blinking orange buoy on the sea; the signal goes
+ * up to a satellite (0–3 с), down to an antenna on the shore (3–6 с), then a helicopter comes (6–11 с, 1 с over the raft).
+ * Loop 13 с, not to scale.
+ */
+import RsStyles from './RsStyles.astro';
+
+interface Props {
+	pic: 'rain' | 'beacon';
+}
+const { pic } = Astro.props;
+const label = {
+	rain: 'Метеорологический радиолокатор под белым куполом посылает волны к дождевой туче, рядом круглая карта осадков с поворачивающимся лучом',
+	beacon: 'Спасательный плот с мигающим буем в море, спутник над ним, антенна на берегу и вертолёт, который летит к плоту',
+}[pic];
+---
+
+<RsStyles />
+<figure class="g7 g7--pic emk rs rus not-content" style={pic === 'rain' ? '--rs-h: 216px; --rs-hm: 384px' : '--rs-h: 230px; --rs-hm: 230px'} data-rs-use={pic}>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label={label}></svg>
+	</div>
+</figure>
+
+<style is:global>
+	.rus .rus-sky {
+		fill: var(--g7-sky);
+	}
+	.rus .rus-cloud {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 80%, hsl(215, 30%, 45%));
+	}
+	.rus .rus-rain {
+		stroke: var(--g7-blue);
+		stroke-width: 1.5;
+		stroke-linecap: round;
+	}
+	.rus .rus-dome {
+		fill: hsl(210, 20%, 95%);
+		stroke: hsl(215, 12%, 50%);
+		stroke-width: 1.2;
+	}
+	.rus .rus-seam {
+		fill: none;
+		stroke: hsl(215, 12%, 65%);
+		stroke-width: 0.9;
+	}
+	.rus .rus-map {
+		fill: hsl(150, 25%, 20%);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.4;
+	}
+	.rus .rus-ring {
+		fill: none;
+		stroke: hsl(150, 25%, 55%);
+		stroke-width: 0.9;
+		stroke-dasharray: 3 3;
+	}
+	.rus .rus-r1 {
+		fill: hsl(205, 85%, 58%);
+	}
+	.rus .rus-r2 {
+		fill: hsl(50, 95%, 58%);
+	}
+	.rus .rus-r3 {
+		fill: hsl(5, 85%, 55%);
+	}
+	.rus .rus-beam {
+		fill: hsl(45, 95%, 65%);
+		opacity: 0.35;
+	}
+	.rus .rus-beamline {
+		stroke: hsl(45, 95%, 65%);
+		stroke-width: 1.8;
+	}
+	.rus .rus-space {
+		fill: hsl(222, 50%, 14%);
+	}
+	.rus .rus-dusk {
+		fill: hsl(215, 45%, 26%);
+	}
+	.rus .rus-sea {
+		fill: hsl(208, 62%, 30%);
+	}
+	.rus .rus-waveline {
+		fill: none;
+		stroke: hsl(200, 60%, 62%);
+		stroke-width: 1.3;
+		opacity: 0.7;
+	}
+	.rus .rus-raft {
+		fill: hsl(22, 95%, 54%);
+		stroke: hsl(20, 60%, 25%);
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.rus .rus-tube {
+		fill: hsl(220, 15%, 22%);
+	}
+	.rus .rus-door {
+		fill: hsl(220, 30%, 15%);
+	}
+	.rus .rus-lampglow {
+		fill: hsl(48, 100%, 75%);
+	}
+	.rus .rus-gold {
+		fill: none;
+		stroke: hsl(42, 95%, 62%);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+	}
+	.rus .rus-panel {
+		fill: hsl(215, 65%, 45%);
+		stroke: hsl(210, 30%, 85%);
+		stroke-width: 0.9;
+	}
+	.rus .rus-body {
+		fill: hsl(210, 15%, 82%);
+		stroke: hsl(215, 15%, 35%);
+		stroke-width: 1.1;
+		stroke-linejoin: round;
+	}
+	.rus .rus-land {
+		fill: hsl(100, 22%, 27%);
+	}
+	.rus .rus-heli {
+		fill: hsl(5, 72%, 50%);
+		stroke: hsl(210, 20%, 92%);
+		stroke-width: 1.1;
+		stroke-linejoin: round;
+	}
+	.rus .rus-rotor {
+		stroke: hsl(210, 20%, 90%);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.rus .rus-star {
+		fill: hsl(210, 40%, 92%);
+	}
+	.rus .rs-draw .rus-light {
+		fill: hsl(210, 30%, 93%);
+	}
+</style>
+
+<script>
+	import { loop, ease, clamp, rng } from '../g7/kit';
+	import { stage, mk, f1, crest } from './ui';
+
+	/** Arcs that run from A to B: `n` crests one after another, the first arriving at u = 1. */
+	const run = (g: Element, A: { x: number; y: number }, B: { x: number; y: number }, u: number, cls: string, n = 3, half = 0.3) => {
+		const L = Math.hypot(B.x - A.x, B.y - A.y);
+		const dir = Math.atan2(B.y - A.y, B.x - A.x);
+		for (let k = 0; k < n; k++) {
+			const r = u * (L + 12 * n) - 12 * k;
+			if (r < 8 || r > L) continue;
+			// arcs of a narrow beam: they widen up to 14 px to each side
+			const h = Math.min(half, 14 / r);
+			mk(g, 'path', { class: cls, d: crest(A.x, A.y, r, dir, h) });
+		}
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-rs-use]')) {
+		const svg = root.querySelector<SVGSVGElement>('.rs-draw')!;
+		const rain = root.dataset.rsUse === 'rain';
+		const LOOP = rain ? 6 : 13;
+		let t = 0;
+		let draw = () => {};
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const small = W < 480;
+			if (rain) {
+				const sw = small ? W : W - 212; // the side view
+				const sh = small ? 178 : H;
+				const gy = sh - 34;
+				mk(svg, 'rect', { class: 'rus-sky', width: sw, height: sh });
+				const falling = mk(svg, 'g');
+				mk(svg, 'path', { class: 'rs-earth', d: `M0 ${gy} H${sw} V${sh} H0 Z` });
+				mk(svg, 'path', { class: 'rs-earth-edge', d: `M0 ${gy} H${sw}` });
+				const T = { x: 44, y: gy - 74 };
+				mk(svg, 'path', { class: 'rs-line', d: `M${T.x - 14} ${gy} L${T.x - 7} ${T.y + 14} H${T.x + 7} L${T.x + 14} ${gy} M${T.x - 11} ${gy - 20} L${T.x + 9.5} ${gy - 34} M${T.x + 11} ${gy - 20} L${T.x - 9.5} ${gy - 34}` });
+				mk(svg, 'rect', { class: 'rs-metal', x: T.x - 14, y: T.y + 12, width: 28, height: 5 });
+				mk(svg, 'circle', { class: 'rus-dome', cx: T.x, cy: T.y, r: 17 });
+				mk(svg, 'path', { class: 'rus-seam', d: `M${T.x - 17} ${T.y} H${T.x + 17} M${T.x} ${T.y - 17} V${T.y + 17} M${T.x - 12} ${T.y - 12} Q${T.x} ${T.y - 6} ${T.x + 12} ${T.y - 12} M${T.x - 12} ${T.y + 12} Q${T.x} ${T.y + 6} ${T.x + 12} ${T.y + 12}` });
+				const C = { x: sw - 76, y: 48 };
+				for (const [dx, dy, r] of [[-40, 6, 20], [-14, -8, 25], [16, -4, 26], [42, 8, 18], [0, 10, 22]]) mk(svg, 'circle', { class: 'rus-cloud', cx: C.x + dx, cy: C.y + dy, r });
+				const waves = mk(svg, 'g');
+				// the distance along the ground
+				mk(svg, 'path', { class: 'rs-line', d: `M${T.x} ${gy + 10} H${C.x} M${T.x} ${gy + 6} v8 M${C.x} ${gy + 6} v8` });
+				mk(svg, 'text', { class: 't-small', x: f1((T.x + C.x) / 2), y: gy + 26, 'text-anchor': 'middle' }, '60 км');
+				// ---- the map: 250 км = R px, north up, the cloud 60 км to the east
+				const R = small ? 88 : 90;
+				const M = { x: small ? W / 2 : W - 102, y: small ? sh + 8 + R : R + 6 };
+				mk(svg, 'circle', { class: 'rus-map', cx: M.x, cy: M.y, r: R });
+				const spots = mk(svg, 'g');
+				const px = R / 250;
+				// rain: place (км east, км south) and radius, км; the angles are met by the beam in turn
+				const RAIN = [
+					{ x: 62, y: 4, r: 26, c: 3 },
+					{ x: 60, y: -110, r: 34, c: 2 },
+					{ x: -120, y: 60, r: 40, c: 1 },
+					{ x: -70, y: 120, r: 24, c: 2 },
+				];
+				const groups = RAIN.map((s) => {
+					const g = mk(spots, 'g');
+					for (let k = 1; k <= s.c; k++) {
+						const f = 1.25 - 0.35 * (k - 1);
+						mk(g, 'path', { class: `rus-r${k}`, d: blob(M.x + s.x * px, M.y + s.y * px, s.r * px * f, s.x + k) });
+					}
+					return { g, a: (Math.atan2(s.y, s.x) + 2 * Math.PI) % (2 * Math.PI) };
+				});
+				for (const km of [125]) mk(svg, 'circle', { class: 'rus-ring', cx: M.x, cy: M.y, r: km * px });
+				const beam = mk(svg, 'path', { class: 'rus-beam' });
+				const bl = mk(svg, 'path', { class: 'rus-beamline' });
+				mk(svg, 'circle', { class: 'rus-dome', cx: M.x, cy: M.y, r: 3.5 });
+				mk(svg, 'text', { class: 't-small', x: f1(M.x), y: f1(M.y + R + 14), 'text-anchor': 'middle' }, 'радиус круга 250 км');
+				const r01 = rng(3);
+				const drops = Array.from({ length: 34 }, () => [r01(), r01()]);
+				const A = { x: T.x, y: T.y };
+				const B = { x: C.x - 46, y: C.y + 6 };
+				const st = (r: number) => ({ x: A.x + ((B.x - A.x) * r) / Math.hypot(B.x - A.x, B.y - A.y), y: A.y + ((B.y - A.y) * r) / Math.hypot(B.x - A.x, B.y - A.y) });
+				draw = () => {
+					falling.replaceChildren();
+					for (const [u, v] of drops) {
+						const y = C.y + 20 + ((v + t * 1.5) % 1) * (gy - C.y - 22);
+						mk(falling, 'path', { class: 'rus-rain', d: `M${f1(C.x - 48 + 98 * u)} ${f1(y)} l-2 8` });
+					}
+					waves.replaceChildren();
+					const u = (t % 3) / 3;
+					if (u < 0.5) run(waves, st(18), B, u / 0.5, 'rs-wave');
+					else run(waves, B, st(18), (u - 0.5) / 0.5, 'rs-echo');
+					const a = (2 * Math.PI * t) / LOOP;
+					const p = (b: number) => `${f1(M.x + (R - 2) * Math.cos(b))} ${f1(M.y + (R - 2) * Math.sin(b))}`;
+					beam.setAttribute('d', `M${M.x} ${M.y} L${p(a - 0.45)} A${R - 2} ${R - 2} 0 0 1 ${p(a)} Z`);
+					bl.setAttribute('d', `M${M.x} ${M.y} L${p(a)}`);
+					for (const g of groups) {
+						const since = (a - g.a + 4 * Math.PI) % (2 * Math.PI);
+						g.g.setAttribute('opacity', (0.55 + 0.45 * Math.exp(-since / 1.6)).toFixed(2));
+					}
+				};
+			} else {
+				const sea = H - 74;
+				mk(svg, 'rect', { class: 'rus-dusk', width: W, height: H });
+				mk(svg, 'rect', { class: 'rus-space', width: W, height: 62 });
+				const r01 = rng(9);
+				for (let i = 0; i < 26; i++) mk(svg, 'circle', { class: 'rus-star', cx: f1(W * r01()), cy: f1(58 * r01()), r: f1(0.6 + 0.6 * r01()) });
+				mk(svg, 'rect', { class: 'rus-sea', y: sea, width: W, height: H - sea });
+				const wl = [0, 1, 2].map((k) => mk(svg, 'path', { class: 'rus-waveline', d: Array.from({ length: Math.ceil(W / 24) + 3 }, (_, i) => `${i ? '' : `M-48 ${sea + 6 + k * 22}`} q6 -5 12 0 t12 0`).join('') }));
+				const shore = W * (small ? 0.66 : 0.74);
+				mk(svg, 'path', { class: 'rus-land', d: `M${f1(shore - 16)} ${H} Q${f1(shore)} ${sea - 4} ${f1(shore + 34)} ${sea - 12} H${W} V${H} Z` });
+				// the antenna on the shore
+				const AN = { x: W - (small ? 34 : 58), y: sea - 50 };
+				mk(svg, 'path', { class: 'rs-line', style: 'stroke:hsl(210 20% 85%);stroke-width:3', d: `M${AN.x - 9} ${sea - 11} L${AN.x} ${AN.y + 8} L${AN.x + 9} ${sea - 11}` });
+				const SAT = { x: W * 0.5, y: 30 };
+				const up = (Math.atan2(SAT.y - AN.y, SAT.x - AN.x) * 180) / Math.PI;
+				const dish = mk(svg, 'g', { transform: `translate(${f1(AN.x)} ${f1(AN.y)}) rotate(${f1(up)})` });
+				mk(dish, 'path', { class: 'rus-body', d: 'M10 -18 Q-10 0 10 18 Q2 0 10 -18 Z' });
+				mk(dish, 'path', { class: 'rus-gold', style: 'stroke:hsl(210 20% 85%);stroke-width:1.6', d: 'M0 0 H13' });
+				// the satellite
+				const sat = mk(svg, 'g', { transform: `translate(${f1(SAT.x)} ${SAT.y}) rotate(-8)` });
+				mk(sat, 'rect', { class: 'rus-panel', x: -38, y: -7, width: 26, height: 14 });
+				mk(sat, 'rect', { class: 'rus-panel', x: 12, y: -7, width: 26, height: 14 });
+				mk(sat, 'path', { class: 'rus-seam', d: 'M-29 -7 V7 M-21 -7 V7 M21 -7 V7 M29 -7 V7 M-12 0 H12' });
+				mk(sat, 'rect', { class: 'rus-body', x: -8, y: -9, width: 16, height: 18, rx: 2 });
+				mk(sat, 'path', { class: 'rus-body', d: 'M-6 9 Q0 17 6 9 Z' });
+				const waves = mk(svg, 'g');
+				// the raft and the buoy
+				const RF = { x: W * (small ? 0.2 : 0.2), y: sea + 14 };
+				const raft = mk(svg, 'g');
+				mk(raft, 'path', { class: 'rus-raft', d: 'M-26 0 Q-24 -24 0 -26 Q24 -24 26 0 Z' });
+				mk(raft, 'path', { class: 'rus-door', d: 'M-8 0 Q-8 -14 0 -15 Q8 -14 8 0 Z' });
+				mk(raft, 'rect', { class: 'rus-tube', x: -32, y: -3, width: 64, height: 10, rx: 5 });
+				const buoy = mk(svg, 'g');
+				mk(buoy, 'path', { class: 'rus-raft', d: 'M-6 6 L-4 -8 H4 L6 6 Z' });
+				mk(buoy, 'path', { class: 'rus-gold', style: 'stroke:hsl(210 20% 90%);stroke-width:1.6', d: 'M0 -8 V-22' });
+				const lampG = mk(buoy, 'circle', { class: 'rus-lampglow', cy: -9, r: 7 });
+				const lamp = mk(buoy, 'circle', { class: 'rus-lampglow', cy: -9, r: 2.8 });
+				const heli = mk(svg, 'g');
+				mk(heli, 'path', { class: 'rus-heli', d: 'M-22 2 Q-22 -10 -6 -10 H6 L34 -6 V-1 L10 3 Q4 9 -10 9 Q-22 9 -22 2 Z M30 -5 L37 -14 L38 -3 Z' });
+				mk(heli, 'path', { class: 'rus-panel', d: 'M-20 0 Q-19 -7 -9 -7 V0 Z' });
+				mk(heli, 'path', { class: 'rus-rotor', style: 'stroke-width:1.4', d: 'M-14 13 H8 M-8 9 V13 M2 9 V13 M-3 -10 V-15' });
+				const rotor = mk(heli, 'path', { class: 'rus-rotor' });
+				const lab = (x: number, y: number, s: string, a = 'middle') => mk(svg, 'text', { class: 't-small rus-light', x: f1(x), y: f1(y), 'text-anchor': a }, s);
+				lab(SAT.x + 46, 34, 'спутник', 'start');
+								lab(W - 6, H - 10, 'станция на берегу', 'end');
+				const BX = RF.x + 50;
+				lab(BX, H - 10, 'радиобуй');
+				draw = () => {
+					const b1 = 2.2 * Math.sin(t * 2.1);
+					raft.setAttribute('transform', `translate(${f1(RF.x)} ${f1(RF.y + b1)}) rotate(${f1(2.5 * Math.sin(t * 1.7))})`);
+					const b2 = 2.6 * Math.sin(t * 2.1 - 1.1);
+					buoy.setAttribute('transform', `translate(${f1(BX)} ${f1(sea + 16 + b2)}) rotate(${f1(5 * Math.sin(t * 1.9))})`);
+					const on = t % 1 < 0.35;
+					lamp.setAttribute('opacity', on ? '1' : '0.25');
+					lampG.setAttribute('opacity', on ? '0.45' : '0');
+					wl.forEach((e, k) => e.setAttribute('transform', `translate(${f1(((t * (4 + 2 * k)) % 24) - 0)} 0)`));
+					waves.replaceChildren();
+					const top = { x: BX, y: sea - 8 };
+					const sIn = { x: SAT.x - 4, y: SAT.y + 14 };
+					// the buoy repeats its signal until the helicopter has come
+					if (t < 3) run(waves, top, sIn, t / 3, 'rus-gold', 4);
+					else if (t < 6) run(waves, sIn, { x: AN.x - 8, y: AN.y - 8 }, (t - 3) / 3, 'rus-gold', 4);
+					// the helicopter leaves the shore and hovers over the raft
+					const u = ease(clamp((t - 6) / 5));
+					const hx = W + 40 + (RF.x + 4 - W - 40) * u;
+					heli.setAttribute('transform', `translate(${f1(hx)} ${f1(sea - 58 - 4 * Math.sin(t * 1.5))}) rotate(${f1(-7 * Math.sin(Math.PI * clamp((t - 6) / 5)))})`);
+					heli.setAttribute('opacity', t > 12.6 ? f1((13 - t) / 0.4) : '1');
+					const rw = 30 * Math.abs(Math.cos(t * 23)) + 4;
+					rotor.setAttribute('d', `M${f1(-3 - rw)} -15 H${f1(-3 + rw)}`);
+				};
+			}
+			draw();
+		});
+		loop(root, (dt) => {
+			t = (t + dt) % LOOP;
+			draw();
+			return true;
+		});
+	}
+
+	/** A round spot with a wavy edge. */
+	function blob(x: number, y: number, r: number, seed: number) {
+		const n = 9;
+		const p = Array.from({ length: n }, (_, k) => {
+			const a = (2 * Math.PI * k) / n;
+			const q = r * (1 + 0.22 * Math.sin(seed * 1.7 + k * 2.3));
+			return { x: x + q * Math.cos(a), y: y + q * Math.sin(a) };
+		});
+		const m = (i: number) => ({ x: (p[i % n].x + p[(i + 1) % n].x) / 2, y: (p[i % n].y + p[(i + 1) % n].y) / 2 });
+		let d = `M${f1(m(0).x)} ${f1(m(0).y)}`;
+		for (let k = 1; k <= n; k++) d += ` Q${f1(p[k % n].x)} ${f1(p[k % n].y)} ${f1(m(k).x)} ${f1(m(k).y)}`;
+		return `${d} Z`;
+	}
+</script>

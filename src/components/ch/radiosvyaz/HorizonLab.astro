@@ -1,0 +1,214 @@
+---
+/**
+ * «Дальность прямой видимости»: two masts on the round Earth and the ray that just touches it.
+ *
+ * d₁ = √(2R_З h₁), d₂ = √(2R_З h₂) (rs.ts, horizon), d = d₁ + d₂. The receiver stands exactly at the distance d, where the
+ * ray from the top of the first mast, touching the ground at one point, passes the top of the second one.
+ * The drawing: 0…110 км along the ground, seen in the frame of the chord, so the ground rises to 237 м in the middle
+ * (x(110 − x)/2R). Heights are stretched against distances (the factor is computed from the drawing and written in the
+ * caption, about 95 on a computer and 130 on a phone); such a stretching keeps straight lines straight, so the ray, the point
+ * of touching and the shadow behind it are exact. Checks: h = 50 м 25,2 км; 100 м 35,7; 200 м 50,5; 500 м 79,8 км.
+ * The triangle in its own field is a sketch, not to scale. The refraction of the air is left out.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--stack emk rs hzl fs2 fs2--wide not-content" style="--rs-h: 236px; --rs-hm: 356px; --rs-ar: 1.4; --fs2-pic: 1.9fr" data-horizon>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Две мачты на выпуклой Земле и луч, который касается её поверхности между ними; за точкой касания у земли — тень. Отдельно прямоугольный треугольник со сторонами R, d и R плюс h"></svg>
+		<div class="g7__side">
+			<label class="g7__slider hzl-r"><span>Передающая антенна <i>h</i><sub>1</sub></span><output data-o="h1"></output><input type="range" min="10" max="500" step="10" value="50" data-in="h1" /></label>
+			<label class="g7__slider hzl-r"><span>Приёмная антенна <i>h</i><sub>2</sub></span><output data-o="h2"></output><input type="range" min="0" max="50" step="5" value="0" data-in="h2" /></label>
+			<ul class="g7__lines hzl-lines rs-full" aria-live="polite">
+				<li data-r="d1"></li>
+				<li data-r="d2"></li>
+				<li class="is-key" data-r="d"></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Высоты увеличены примерно в <span data-ex>50</span>&nbsp;раз по сравнению с расстояниями. Прямоугольный треугольник нарисован не в масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.hzl .hzl-r {
+		--ig-range-c: var(--rs-w);
+	}
+	.hzl .hzl-lines {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+	}
+	.hzl .hzl-sky {
+		fill: var(--g7-sky);
+	}
+	.hzl .hzl-shade {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 40%, transparent);
+	}
+	.hzl .hzl-mast {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.hzl .hzl-dot {
+		fill: var(--rs-w);
+		stroke: var(--g7-paper);
+		stroke-width: 1.2;
+	}
+	.hzl .hzl-dim {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.3;
+	}
+	.hzl .hzl-tri {
+		fill: color-mix(in oklab, var(--rs-w) 14%, transparent);
+		stroke: none;
+	}
+</style>
+
+<script>
+	import { fmt, k, tex } from '../g7/kit';
+	import { R_EARTH, horizon, drop } from './rs';
+	import { stage, mk, f1, slider } from './ui';
+
+	const SPAN = 110e3; // м
+	/** The ground above the chord 0–110 км, м. */
+	const hill = (x: number) => drop(SPAN / 2) - drop(x - SPAN / 2);
+	const TOP = hill(0) + 500; // the highest mast stands at x = 0
+	const MAXH = Math.max(TOP, hill(SPAN / 2) + 60);
+
+	let uid = 0;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-horizon]')) {
+		const id = `hzl-clip-${uid++}`;
+		const q = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		let draw = () => {};
+		const i1 = slider(root, 'h1', () => draw());
+		const i2 = slider(root, 'h2', () => draw());
+		stage(q<SVGSVGElement>('.rs-draw'), (W, H) => {
+			const svg = q<SVGSVGElement>('.rs-draw');
+			svg.replaceChildren();
+			// the triangle has its own field: at the right, on a phone below
+			const small = W < 480;
+			const FW = small ? W : W - 172;
+			const FH = small ? H - 118 : H;
+			const x0 = 16;
+			const sx = (FW - x0 - 14) / SPAN;
+			const base = FH - 44; // the chord
+			const sy = (base - 14) / MAXH;
+			q('[data-ex]').textContent = String(Math.round(sy / sx / 5) * 5);
+			const X = (x: number) => x0 + x * sx;
+			const Y = (y: number) => base - y * sy;
+			mk(svg, 'rect', { class: 'hzl-sky', width: FW, height: FH });
+			const clip = mk(mk(svg, 'defs'), 'clipPath', { id });
+			mk(clip, 'rect', { width: FW, height: FH });
+			const field = mk(svg, 'g', { 'clip-path': `url(#${id})` });
+			const shade = mk(field, 'path', { class: 'hzl-shade' });
+			let g = '';
+			for (let i = -12; i <= 124; i++) g += `${i > -12 ? 'L' : 'M'}${f1(X((i / 110) * SPAN))} ${f1(Y(hill((i / 110) * SPAN)))}`;
+			mk(field, 'path', { class: 'rs-earth', d: `${g} V${FH} H0 Z` });
+			mk(field, 'path', { class: 'rs-earth-edge', d: g });
+			for (let d = 0; d <= 110; d += 10) {
+				mk(svg, 'path', { class: 'rs-thin', d: `M${f1(X(d * 1e3))} ${f1(FH - 20)} v${d % 20 ? 3 : 5}` });
+				if (d % 20 === 0) mk(svg, 'text', { class: 't-small', x: f1(d ? X(d * 1e3) : X(0) - 3), y: f1(FH - 4), 'text-anchor': d ? 'middle' : 'start' }, d === 100 ? '100 км' : String(d));
+			}
+			mk(svg, 'path', { class: 'rs-thin', d: `M${f1(X(0))} ${f1(FH - 20)} H${f1(X(SPAN))}` });
+			const dim = mk(svg, 'path', { class: 'hzl-dim' });
+			const ray = mk(svg, 'path', { class: 'rs-wave' });
+			const m1 = mk(svg, 'path', { class: 'hzl-mast' });
+			const m2 = mk(svg, 'path', { class: 'hzl-mast' });
+			const touch = mk(svg, 'circle', { class: 'hzl-dot', r: 4 });
+			const letter = (s: string, sub: string, cls = 't-small') => {
+				const t = mk(svg, 'text', { class: `${cls} t-halo`, 'text-anchor': 'middle' });
+				t.innerHTML = `<tspan class="t-i">${s}</tspan><tspan font-size="9.5" dy="3">${sub}</tspan>`;
+				return t;
+			};
+			const l1 = letter('d', '1');
+			const l2 = letter('d', '2');
+			const h1l = letter('h', '1');
+			const h2l = letter('h', '2');
+			const shadeLab = mk(svg, 'text', { class: 't-small t-halo', 'text-anchor': 'end' }, 'тень');
+			// ---- the triangle of the derivation
+			const R = small ? 66 : 72;
+			const O = { x: small ? W / 2 + 10 : FW + 100, y: small ? H - 8 : H / 2 + 62 };
+			const pol = (r: number, deg: number) => ({ x: O.x + r * Math.cos((deg * Math.PI) / 180), y: O.y - r * Math.sin((deg * Math.PI) / 180) });
+			const hyp = R * 1.38;
+			const aB = 118;
+			const aT = aB - (Math.acos(R / hyp) * 180) / Math.PI;
+			const T = pol(R, aT);
+			const B = pol(hyp, aB);
+			const pt = (p: { x: number; y: number }) => `${f1(p.x)} ${f1(p.y)}`;
+			const c0 = pol(R, 146);
+			const c1 = pol(R, 30);
+			mk(svg, 'path', { class: 'rs-earth', d: `M${pt(O)} L${pt(c0)} A${R} ${R} 0 0 1 ${pt(c1)} Z`, opacity: 0.55 });
+			mk(svg, 'path', { class: 'rs-earth-edge', d: `M${pt(c0)} A${R} ${R} 0 0 1 ${pt(c1)}` });
+			mk(svg, 'path', { class: 'hzl-tri', d: `M${pt(O)} L${pt(T)} L${pt(B)} Z` });
+			mk(svg, 'path', { class: 'hzl-dim', d: `M${pt(T)} L${pt(O)} L${pt(B)}` });
+			mk(svg, 'path', { class: 'rs-wave', d: `M${pt(B)} L${pt(T)}` });
+			// the right angle at the point of touching
+			const e1 = { x: (O.x - T.x) / R, y: (O.y - T.y) / R };
+			const dl = Math.hypot(B.x - T.x, B.y - T.y);
+			const e2 = { x: (B.x - T.x) / dl, y: (B.y - T.y) / dl };
+			mk(svg, 'path', { class: 'hzl-dim', d: `M${f1(T.x + 8 * e1.x)} ${f1(T.y + 8 * e1.y)} l${f1(8 * e2.x)} ${f1(8 * e2.y)} l${f1(-8 * e1.x)} ${f1(-8 * e1.y)}` });
+			mk(svg, 'circle', { class: 'rs-ink', cx: f1(O.x), cy: f1(O.y), r: 2.4 });
+			const tri = (x: number, y: number, h: string, a = 'middle') => (mk(svg, 'text', { class: 't-small t-halo', x: f1(x), y: f1(y), 'text-anchor': a }).innerHTML = h);
+			tri((B.x + T.x) / 2 + 6, (B.y + T.y) / 2 - 5, '<tspan class="t-i">d</tspan>', 'start');
+			tri((O.x + T.x) / 2 + 7, (O.y + T.y) / 2 + 6, '<tspan class="t-i">R</tspan><tspan font-size="9.5" dy="3">З</tspan>', 'start');
+			tri(O.x + (B.x - O.x) * 0.9 - 7, O.y + (B.y - O.y) * 0.9 + 8, '<tspan class="t-i">R</tspan><tspan font-size="9.5" dy="3">З</tspan><tspan dy="-3"> + </tspan><tspan class="t-i">h</tspan>', 'end');
+
+			draw = () => {
+				const h1 = +i1.value;
+				const h2 = +i2.value;
+				const d1 = horizon(h1);
+				const d2 = horizon(h2);
+				const d = d1 + d2;
+				// the line through the top of the first mast and the point of touching, continued to the edge
+				const y0 = hill(0) + h1;
+				const slope = (hill(d1) - y0) / d1;
+				const line = (x: number) => y0 + slope * x;
+				ray.setAttribute('d', `M${f1(X(0))} ${f1(Y(y0))} L${f1(X(Math.max(d, d1)))} ${f1(Y(line(d)))}`);
+				let s = `M${f1(X(d1))} ${f1(Y(hill(d1)))} L${f1(X(SPAN * 1.12))} ${f1(Y(line(SPAN * 1.12)))}`;
+				for (let i = 0; i <= 40; i++) {
+					const x = SPAN * 1.12 + (d1 - SPAN * 1.12) * (i / 40);
+					s += ` L${f1(X(x))} ${f1(Y(hill(x)))}`;
+				}
+				shade.setAttribute('d', `${s} Z`);
+				const mast = (x: number, h: number) => {
+					const b = Y(hill(x));
+					const t = Y(hill(x) + h);
+					return `M${f1(X(x) - 3.5)} ${f1(b)} L${f1(X(x))} ${f1(t)} L${f1(X(x) + 3.5)} ${f1(b)}`;
+				};
+				m1.setAttribute('d', mast(0, h1));
+				m2.setAttribute('d', h2 ? mast(d, h2) : `M${f1(X(d) - 4)} ${f1(Y(hill(d)))} v-5 h8 v5`);
+				touch.setAttribute('cx', f1(X(d1)));
+				touch.setAttribute('cy', f1(Y(hill(d1))));
+				const yd = base + 9;
+				const bar = (a: number, b: number) => `M${f1(X(a))} ${f1(yd)} H${f1(X(b))} M${f1(X(a))} ${f1(yd - 4)} v8 M${f1(X(b))} ${f1(yd - 4)} v8`;
+				dim.setAttribute('d', bar(0, d1) + (h2 ? bar(d1, d) : ''));
+				const put = (t: SVGTextElement, x: number, y: number) => {
+					t.setAttribute('x', f1(x));
+					t.setAttribute('y', f1(y));
+				};
+				put(l1, X(d1 / 2), yd - 6);
+				put(l2, X(d1 + d2 / 2), yd - 6);
+				l2.style.display = h2 ? '' : 'none';
+				put(h1l, X(0) + 15, Y(hill(0)) - Math.max(10, (h1 * sy) / 2 - 4));
+				h1l.style.display = h1 * sy > 60 ? '' : 'none';
+				// over the top of the second mast: below it there is no room beside so low a mast
+				put(h2l, X(d), Y(hill(d) + h2) - 9);
+				h2l.style.display = h2 ? '' : 'none';
+				// «тень» stands where the shadow is high enough for it and the second mast is not in the way
+				const xl = SPAN - 36 / sx;
+				const gap = (line(xl) - hill(xl)) * sy;
+				put(shadeLab, FW - 8, Y(hill(xl)) - Math.max(9, gap / 2 - 5));
+				shadeLab.style.display = gap > 26 && d < xl - 8 / sx ? '' : 'none';
+				q('[data-o="h1"]').textContent = `${h1} м`;
+				q('[data-o="h2"]').textContent = `${h2} м`;
+				const km = (v: number) => tex(fmt(v / 1e3, 1));
+				q('[data-r="d1"]').innerHTML = k(`d_1=\\sqrt{2R_{\\text{З}}h_1}=${km(d1)}~\\text{км}`);
+				q('[data-r="d2"]').innerHTML = k(`d_2=\\sqrt{2R_{\\text{З}}h_2}=${km(d2)}~\\text{км}`);
+				q('[data-r="d"]').innerHTML = k(`d=d_1+d_2=${km(d)}~\\text{км}`);
+			};
+			draw();
+		}, 620);
+	}
+</script>

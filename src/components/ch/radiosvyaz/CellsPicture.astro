@@ -1,0 +1,146 @@
+---
+/**
+ * «Соты»: a map from above, hexagonal cells with a tower in the middle of each, a car with a phone on a road. The phone
+ * talks to the nearest tower, so it changes the tower exactly at the border of two cells (a hexagon is the set of points
+ * nearest to its middle); for 0,35 с both links are there, the call does not break. Three shades stand for three sets of
+ * frequencies: neighbors always differ, the same shade comes back farther away. The loop lasts 12 с, not to scale.
+ */
+import RsStyles from './RsStyles.astro';
+---
+
+<RsStyles />
+<figure class="g7 g7--pic emk rs cel not-content" style="--rs-h: 248px; --rs-hm: 226px" data-cells>
+	<div class="g7__grid">
+		<svg class="g7__svg rs-draw" role="img" aria-label="Карта из шестиугольных сот с вышкой в каждой; машина с телефоном едет по дороге, и линия связи переходит от вышки к вышке на границе сот"></svg>
+	</div>
+	<figcaption class="g7__caption">Телефон держит связь с ближайшей вышкой, а на границе соты переходит к следующей. Одинаковый цвет — одинаковые частоты.</figcaption>
+</figure>
+
+<style is:global>
+	.cel .cel-cell {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.cel .cel-0 {
+		fill: color-mix(in oklab, var(--g7-blue) 20%, var(--g7-paper));
+	}
+	.cel .cel-1 {
+		fill: color-mix(in oklab, var(--g7-green) 20%, var(--g7-paper));
+	}
+	.cel .cel-2 {
+		fill: color-mix(in oklab, var(--g7-violet) 22%, var(--g7-paper));
+	}
+	.cel .cel-now {
+		fill: none;
+		stroke: var(--rs-w);
+		stroke-width: 3;
+	}
+	.cel .cel-road {
+		fill: none;
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 13;
+	}
+	.cel .cel-mid {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+		stroke-dasharray: 7 7;
+	}
+	.cel .cel-tower {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.cel .cel-link {
+		fill: none;
+		stroke: var(--rs-w);
+		stroke-width: 2.4;
+		stroke-dasharray: 6 4;
+	}
+	.cel .cel-car {
+		fill: var(--g7-red);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.2;
+	}
+	.cel .cel-win {
+		fill: hsl(205, 45%, 82%);
+	}
+</style>
+
+<script>
+	import { loop } from '../g7/kit';
+	import { stage, mk, f1, crest } from './ui';
+
+	const LOOP = 12; // s
+	const BOTH = 0.35; // s with two links
+	for (const root of document.querySelectorAll<HTMLElement>('[data-cells]')) {
+		let t = 0;
+		let draw = () => {};
+		const svg = root.querySelector<SVGSVGElement>('.rs-draw')!;
+		stage(svg, (W, H) => {
+			svg.replaceChildren();
+			const a = W < 480 ? 50 : 66; // the side of a cell, px
+			const w = Math.sqrt(3) * a;
+			// the cells in rows, the middle of the picture in the middle of one of them
+			const cells: { x: number; y: number }[] = [];
+			const hexD = (x: number, y: number, r: number) => `${[0, 1, 2, 3, 4, 5].map((k) => `${k ? 'L' : 'M'}${f1(x + r * Math.sin((k * Math.PI) / 3))} ${f1(y - r * Math.cos((k * Math.PI) / 3))}`).join('')}Z`;
+			const nx = Math.ceil(W / w) + 1;
+			for (let r = -2; r <= 2; r++)
+				for (let c = -nx; c <= nx; c++) {
+					const x = W / 2 + w * (c + (r & 1 ? 0.5 : 0));
+					const y = H / 2 + 1.5 * a * r;
+					if (x < -w / 2 - 1 || x > W + w / 2 + 1 || y < -a || y > H + a) continue;
+					// three colors on axial coordinates: neighbors always differ
+					const ax = c - (r - (r & 1)) / 2;
+					mk(svg, 'path', { class: `cel-cell cel-${(((ax - r) % 3) + 3) % 3}`, d: hexD(x, y, a) });
+					cells.push({ x, y });
+				}
+			// the road crosses the middle row between two towers
+			const Y = (x: number) => H / 2 + H * 0.2 * Math.sin((2 * Math.PI * (x - W / 2 - w / 2)) / (4 * w));
+			let d = '';
+			for (let x = -30; x <= W + 30; x += 6) d += `${d ? 'L' : 'M'}${f1(x)} ${f1(Y(x))}`;
+			mk(svg, 'path', { class: 'cel-road', d });
+			mk(svg, 'path', { class: 'cel-mid', d });
+			const now = mk(svg, 'path', { class: 'cel-now' });
+			const links = mk(svg, 'g');
+			for (const c of cells) mk(svg, 'path', { class: 'cel-tower', transform: `translate(${f1(c.x)} ${f1(c.y)})`, d: 'M-5 9 L0 -9 L5 9 M-3 2 L3.4 4 M3 2 L-3.4 4 M0 -9 V-12' });
+			const arcs = mk(svg, 'g');
+			const car = mk(svg, 'g');
+			mk(car, 'rect', { class: 'cel-car', x: -11, y: -5.5, width: 22, height: 11, rx: 4 });
+			mk(car, 'rect', { class: 'cel-win', x: 1, y: -4, width: 5, height: 8, rx: 1.5 });
+			mk(car, 'rect', { class: 'cel-win', x: -8, y: -4, width: 3, height: 8, rx: 1 });
+			const xAt = (s: number) => -26 + ((W + 52) * s) / LOOP;
+			const nearest = (s: number) => {
+				const x = xAt(s);
+				const y = Y(x);
+				let best = cells[0];
+				for (const c of cells) if (Math.hypot(c.x - x, c.y - y) < Math.hypot(best.x - x, best.y - y)) best = c;
+				return best;
+			};
+			draw = () => {
+				const x = xAt(t);
+				const y = Y(x);
+				const slope = (Y(x + 2) - Y(x - 2)) / 4;
+				car.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) rotate(${f1((Math.atan(slope) * 180) / Math.PI)})`);
+				const c = nearest(t);
+				const before = nearest(Math.max(0, t - BOTH));
+				now.setAttribute('d', hexD(c.x, c.y, a - 2));
+				links.replaceChildren();
+				arcs.replaceChildren();
+				for (const s of c === before ? [c] : [c, before]) mk(links, 'path', { class: 'cel-link', d: `M${f1(s.x)} ${f1(s.y - 12)} L${f1(x)} ${f1(y)}`, 'stroke-dashoffset': f1(-t * 18) });
+				for (const k of [0, 1]) {
+					const r = 5 + 5 * k + 3 * ((t * 1.2) % 1);
+					for (const dir of [0, Math.PI]) mk(arcs, 'path', { class: 'rs-wave', d: crest(c.x, c.y - 12, r, dir, 0.7), opacity: f1(1 - 0.4 * k) });
+				}
+			};
+			draw();
+		});
+		loop(root, (dt) => {
+			t = (t + dt) % LOOP;
+			draw();
+			return true;
+		});
+	}
+</script>
