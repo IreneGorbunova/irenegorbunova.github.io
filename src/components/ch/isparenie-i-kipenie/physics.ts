@@ -13,7 +13,7 @@ export const pSatWater = (t: number) => 0.61121 * Math.exp((18.678 - t / 234.5) 
  * Table of the density of saturated water vapour ρ₀, g/m³, at whole degrees from 0 to 125 °C.
  * 0–30 °C: the chapter table of «Влажность воздуха» (vlazhnost/data.ts, the same numbers the pupil sees there);
  * 31–125 °C: IAPWS (1992) «Revised Supplementary Release on Saturation Properties of Ordinary Water Substance»,
- * saturated-vapour density ρ″ (0,1 g/m³ below 100 g/m³, then whole grams). The two sources agree at 30 °C (30,4).
+ * saturated-vapour density ρ″ (0,1 g/m³ below 100 g/m³, then whole grams). At 30 °C the school table has 30,3, IAPWS 30,4.
  */
 const RHO_SAT_HOT = [
 	32.1, 33.9, 35.7, 37.7, 39.7, 41.8, 44.0, 46.3, 48.7, 51.2, 53.9, 56.6, 59.5, 62.5, 65.6, 68.8, 72.2, 75.7, 79.3,

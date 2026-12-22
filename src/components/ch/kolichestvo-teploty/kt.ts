@@ -5,7 +5,7 @@ import katex from 'katex';
 export const SUBSTANCES = {
 	water: { name: 'Вода', gen: 'воды', c: 4200, rho: 1000 },
 	oil: { name: 'Подсолнечное масло', short: 'Масло', gen: 'масла', c: 1700, rho: 930 },
-	sand: { name: 'Песок (сухой)', short: 'Песок', gen: 'песка', c: 830, rho: 1500 },
+	sand: { name: 'Песок (сухой)', short: 'Песок', gen: 'песка', c: 880, rho: 1500 },
 	al: { name: 'Алюминий', gen: 'алюминия', c: 920, rho: 2700 },
 	fe: { name: 'Железо', gen: 'железа', c: 460, rho: 7800 },
 	cu: { name: 'Медь', gen: 'меди', c: 400, rho: 8900 },
