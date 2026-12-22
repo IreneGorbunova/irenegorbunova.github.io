@@ -26,6 +26,10 @@ const MOMENT = {
 	elektromagnity: 0.5 + 0.55 * 8, // the car carried by the electromagnet
 	'chto-izuchaet-fizika': 1.08, // the lightning flash
 	'elektromagnitnaya-indukciya': 0.5 + 4, // the bicycle at full speed, the lamp bright
+	'mehanicheskie-volny': 0.5 + 6, // the humps run along the ropes
+	'interferenciya-voln': 0.5 + 6.8, // the two groups of rings cross
+	'elektromagnitnye-volny': 0.5 + 1.7, // the phone on the table rings
+	radiosvyaz: 0.5 + 1.9, // the door opens before the man with the bags
 };
 // A chapter without an opening scene whose first model makes a poor picture: the drawing to take instead.
 const PICK = {
