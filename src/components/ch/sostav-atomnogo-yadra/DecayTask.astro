@@ -1,0 +1,396 @@
+---
+/**
+ * «Допишите превращение», the interactive task of «Альфа-распад и бета-распад» (frame: itask/Itask.astro). Five cases, all real:
+ *   plutonium-239 → uranium-235 + α; iodine-131 → xenon-131 + electron: the mass number, then the cell of the new element;
+ *   bismuth-212 → thallium-208 + α, the parent is asked;
+ *   which particle: ⁶⁰Co → ⁶⁰Ni + e, ²²⁰Rn → ²¹⁶Po + α, ¹⁴N + n → ¹⁴C + p;
+ *   the beginning of the thorium series on the plane (Z, A): 232 Th → Ra → Ac → Th → Ra → 220 Rn (α, β, β, α, α).
+ * None of them is in the text of the chapter. The nuclei are packed at build time by nucleus.ts (only the nearer balls are drawn): 4,2 px per фм,
+ * the electron has no size to draw. Colors as in the chapter: A accent, Z and protons red, neutrons gray, the electron blue.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import TaskStyles from '../g7/TaskStyles.astro';
+import NucStyles from './NucStyles.astro';
+import Nota from './Nota.astro';
+import { pack, project } from './nucleus';
+import { noBreak } from '../g9/noBreak';
+import type { Case, ChoiceAnswer } from '@components/itask/spec';
+
+const PARTICLES = ['α-частица', 'электрон', 'протон', 'нейтрон'];
+const particle = (right: number, hints: string[]): ChoiceAnswer => ({ kind: 'choice', right, options: PARTICLES.map((text, i) => ({ text, hint: hints[i] || undefined })) });
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Ядро плутония испустило α-частицу. Найдите <b>массовое число</b> нового ядра.',
+				answer: {
+					kind: 'number',
+					value: 235,
+					unit: '',
+					traps: [
+						{ value: 239, hint: 'Ядро потеряло часть нуклонов. Сколько их в α-частице?' },
+						{ value: 237, hint: 'Вы учли только протоны α-частицы или только нейтроны. Сосчитайте все её нуклоны.' },
+						{ value: 243, hint: 'α-частица вылетела из ядра: нуклонов в нём стало меньше.' },
+						{ value: 92, hint: 'Это зарядовое число. А массовое число пишут сверху.' },
+					],
+				},
+				hint: 'Сумма массовых чисел до распада и после него одинакова.',
+				why: '239 = 235 + 4: α-частица унесла четыре нуклона.',
+			},
+			{
+				ask: 'Какой это элемент? Отметьте <b>его клетку</b> таблицы Менделеева.',
+				answer: {
+					kind: 'pick',
+					right: ['92'],
+					exact: true,
+					wrong: { 90: 'α-частица уносит два протона, а не четыре: четыре — это все её нуклоны.', 91: 'Сосчитайте протоны, которые вылетели из ядра.', 93: 'Сосчитайте протоны, которые вылетели из ядра.', 94: 'Это плутоний. Но ядро потеряло протоны, и элемент стал другим.' },
+				},
+				hint: 'Номер клетки равен числу протонов. Сколько протонов осталось?',
+				why: '94 = 92 + 2: получился уран, номер 92 в таблице Менделеева.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Ядро иода испустило электрон. Найдите <b>массовое число</b> нового ядра.',
+				answer: {
+					kind: 'number',
+					value: 131,
+					unit: '',
+					traps: [
+						{ value: 130, hint: 'Электрон — не нуклон. Нейтрон не исчез, а превратился в протон.' },
+						{ value: 132, hint: 'Нейтрон превратился в протон. Изменилось ли при этом число нуклонов?' },
+						{ value: 127, hint: 'На рисунке вылетает не α-частица, а электрон.' },
+						{ value: 54, hint: 'Это зарядовое число. А массовое число пишут сверху.' },
+					],
+				},
+				hint: 'Массовое число — число нуклонов. Какое массовое число у электрона?',
+				why: '131 = 131 + 0: нейтрон превратился в протон, а число нуклонов осталось прежним.',
+			},
+			{
+				ask: 'Отметьте клетку элемента, который получился.',
+				answer: {
+					kind: 'pick',
+					right: ['54'],
+					exact: true,
+					wrong: { 51: 'α-частица здесь не вылетала. Как меняется заряд ядра, когда вылетает электрон?', 52: 'Электрон унёс отрицательный заряд. Заряд ядра уменьшился или увеличился?', 53: 'Это иод. Но нейтрон превратился в протон, и заряд ядра изменился.', 55: 'Сколько нейтронов превратилось в протоны?' },
+				},
+				hint: 'Суммы зарядовых чисел равны, а у электрона оно равно −1.',
+				why: '53 = 54 + (−1): протонов стало на один больше, получился ксенон.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Неизвестное ядро испустило α-частицу и стало ядром таллия. Каким было его <b>массовое число</b>?',
+				answer: {
+					kind: 'number',
+					value: 212,
+					unit: '',
+					traps: [
+						{ value: 204, hint: 'Вы нашли ядро, которое получилось бы из таллия. А нужно ядро, которое было до распада.' },
+						{ value: 208, hint: 'Это массовое число таллия, без α-частицы.' },
+						{ value: 210, hint: 'Сосчитайте все нуклоны α-частицы: и протоны, и нейтроны.' },
+						{ value: 83, hint: 'Это зарядовое число. А массовое число пишут сверху.' },
+					],
+				},
+				hint: 'До распада нуклоны таллия и нуклоны α-частицы были в одном ядре.',
+				why: '208 + 4 = 212: столько нуклонов было в ядре до распада.',
+			},
+			{
+				ask: 'Ядро какого элемента распалось? Отметьте его клетку.',
+				answer: {
+					kind: 'pick',
+					right: ['83'],
+					exact: true,
+					wrong: { 79: 'До распада протонов было больше, чем у таллия.', 80: 'До распада протонов было больше, чем у таллия.', 81: 'Это таллий, он получился после распада.', 82: 'Сосчитайте протоны в α-частице.' },
+				},
+				hint: 'Сложите зарядовые числа таллия и α-частицы.',
+				why: '81 + 2 = 83: распалось ядро висмута.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Какая частица вылетела из ядра <b>кобальта</b>?',
+				answer: particle(1, ['α-частица унесла бы четыре нуклона. А массовое число прежнее.', '', 'Протон — нуклон: массовое число уменьшилось бы на 1.', 'Нейтрон — нуклон: массовое число уменьшилось бы на 1.']),
+				hint: 'Найдите массовое и зарядовое числа частицы.',
+				why: '60 = 60 + 0 и 27 = 28 + (−1): это электрон, то есть β-распад.',
+			},
+			{
+				ask: 'Какая частица вылетела из ядра <b>радона</b>?',
+				answer: particle(0, ['', 'Массовое число уменьшилось, а электрон не уносит нуклонов.', 'Протон унёс бы только один нуклон.', 'Нейтрон унёс бы один нуклон и не изменил бы заряд ядра.']),
+				hint: 'Найдите массовое и зарядовое числа частицы.',
+				why: '220 = 216 + 4 и 86 = 84 + 2: это α-распад.',
+			},
+			{
+				ask: 'В ядро <b>азота</b> попал нейтрон. Какая частица вылетела?',
+				answer: particle(2, ['Слева всего 15 нуклонов, а у углерода 14. Сколько унесла частица?', 'Слева всего 15 нуклонов, а у углерода 14. А электрон — не нуклон.', '', 'Нейтрон не изменил бы заряд ядра. А из азота получился углерод.']),
+				hint: 'Суммы слева: 14 + 1 и 7 + 0. Чего не хватает справа?',
+				why: '14 + 1 = 14 + 1 и 7 + 0 = 6 + 1: это протон. Так в воздухе образуется углерод-14.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'На рисунке пять распадов подряд, начиная с тория-232. Сколько среди них <b>β-распадов</b>?',
+				answer: {
+					kind: 'number',
+					value: 2,
+					unit: '',
+					traps: [
+						{ value: 3, hint: 'Это число α-распадов: при них зарядовое число уменьшается на 2.' },
+						{ value: 5, hint: 'Это все распады вместе.' },
+					],
+				},
+				hint: 'При β-распаде массовое число не меняется. Как направлена такая стрелка?',
+				why: 'Две стрелки идут вправо на одну клетку: <i>A</i> не меняется, <i>Z</i> увеличивается на 1.',
+			},
+			{
+				ask: 'Чему равно <b>массовое число</b> последнего ядра, ядра радона?',
+				answer: {
+					kind: 'number',
+					value: 220,
+					unit: '',
+					traps: [
+						{ value: 212, hint: 'Массовое число уменьшается не при каждом распаде.' },
+						{ value: 226, hint: 'Каждый α-распад уносит четыре нуклона, а не два.' },
+						{ value: 228, hint: 'Это массовое число после первого α-распада. А сколько их всего?' },
+						{ value: 224, hint: 'Сосчитайте α-распады ещё раз.' },
+					],
+				},
+				hint: 'Массовое число меняется только при α-распаде, каждый раз на 4.',
+				why: '232 − 3 · 4 = 220: в цепочке три α-распада.',
+			},
+		],
+	},
+];
+const captions = ['Красные шарики — протоны, серые — нейтроны.', 'Синий шарик — электрон.', 'Красные шарики — протоны, серые — нейтроны.', 'Сверху — массовое число, снизу — зарядовое.', '<i>Z</i> — зарядовое число, <i>A</i> — массовое.'];
+
+const K = 4.2;
+/** The nearer balls of a nucleus, back to front. */
+const balls = (A: number, Z: number) =>
+	pack(A, Z, 11)
+		.map((p) => ({ ...project(p, 0.5), p: p[3] }))
+		.sort((a, b) => a.z - b.z)
+		.filter((b) => A < 10 || b.z > 0.12 * Math.cbrt(A))
+		.map((b) => ({ x: (b.x * K).toFixed(1), y: (b.y * K).toFixed(1), p: b.p }));
+interface Scene {
+	A: number;
+	Z: number;
+	alpha: boolean;
+	before: [number | string, number | string, string];
+	after: [number | string, number | string, string];
+	/** the unknown side and its numbers */
+	ask: 'before' | 'after';
+	sym: string;
+	cells: [number, string, string][];
+	label: string;
+}
+const scenes: Scene[] = [
+	{ A: 235, Z: 92, alpha: true, before: [239, 94, 'Pu'], after: [235, 92, 'U'], ask: 'after', sym: 'U', cells: [[90, 'Th', 'торий'], [91, 'Pa', 'протактиний'], [92, 'U', 'уран'], [93, 'Np', 'нептуний'], [94, 'Pu', 'плутоний']], label: 'Из ядра плутония с массовым числом 239 и зарядовым 94 вылетают вместе два протона и два нейтрона' },
+	{ A: 131, Z: 54, alpha: false, before: [131, 53, 'I'], after: [131, 54, 'Xe'], ask: 'after', sym: 'Xe', cells: [[51, 'Sb', 'сурьма'], [52, 'Te', 'теллур'], [53, 'I', 'иод'], [54, 'Xe', 'ксенон'], [55, 'Cs', 'цезий']], label: 'Из ядра иода с массовым числом 131 и зарядовым 53 вылетает электрон' },
+	{ A: 208, Z: 81, alpha: true, before: [212, 83, 'Bi'], after: [208, 81, 'Tl'], ask: 'before', sym: 'Bi', cells: [[79, 'Au', 'золото'], [80, 'Hg', 'ртуть'], [81, 'Tl', 'таллий'], [82, 'Pb', 'свинец'], [83, 'Bi', 'висмут']], label: 'Вылетели два протона и два нейтрона, осталось ядро таллия с массовым числом 208 и зарядовым 81' },
+];
+const [XB, XA, XP, YE] = [70, 188, 286, 160]; // the symbols of the equation and its line
+const he = balls(4, 2);
+const equations = [
+	{ y: 50, left: [[60, 27, 'Co', 60]], right: [60, 28, 'Ni'], got: ['0', '−1', 'e'], name: 'кобальт → никель' },
+	{ y: 132, left: [[220, 86, 'Rn', 60]], right: [216, 84, 'Po'], got: ['4', '2', 'He'], name: 'радон → полоний' },
+	{ y: 214, left: [[14, 7, 'N', 32], [1, 0, 'n', 90]], right: [14, 6, 'C'], got: ['1', '1', 'H'], name: 'азот + нейтрон → углерод' },
+] as const;
+// the plane (Z, A): 40 px per proton, 12 px per nucleon
+const ZX = (z: number) => 66 + (z - 85) * 46;
+const AY = (a: number) => 34 + (232 - a) * 13.5;
+const chain = [[90, 232, 'Th'], [88, 228, 'Ra'], [89, 228, 'Ac'], [90, 228, 'Th'], [88, 224, 'Ra'], [86, 220, 'Rn']] as const;
+// where the letter of a step stands, away from the other arrows
+const AT = [[-9, -5], [0, 23], [0, -13], [12, 17], [-9, -5]];
+const steps = chain.slice(1).map(([z, a], i) => {
+	const [x1, y1, x2, y2] = [ZX(chain[i][0]), AY(chain[i][1]), ZX(z), AY(a)];
+	const d = Math.hypot(x2 - x1, y2 - y1);
+	const [ux, uy] = [(x2 - x1) / d, (y2 - y1) / d];
+	const [x, y] = [x2 - 15 * ux, y2 - 15 * uy];
+	return { beta: a === chain[i][1], d: `M${x1 + 15 * ux} ${y1 + 15 * uy}L${x} ${y}M${x - 8 * ux - 4 * uy} ${y - 8 * uy + 4 * ux}L${x} ${y}L${x - 8 * ux + 4 * uy} ${y - 8 * uy - 4 * ux}`, x: (x1 + x2) / 2 + AT[i][0], y: (y1 + y2) / 2 + AT[i][1] };
+});
+---
+
+<TaskStyles />
+<NucStyles />
+<Itask id="g9-decay" label="Допишите превращение" cases={noBreak(cases)} caption={captions}>
+	{scenes.map((s, k) => {
+		const cx = 104;
+		const unknown = s.ask === 'after' ? XA : XB;
+		const known = s.ask === 'after' ? XB : XA;
+		const [A, Z, X] = s.ask === 'after' ? s.before : s.after;
+		const [A2, Z2] = s.ask === 'after' ? s.after : s.before;
+		return (
+			<svg class="g7__svg tsk nucf dct" viewBox="0 0 340 250" role="group" aria-label={`${s.label}. Ниже запись распада с пропусками и пять клеток таблицы Менделеева`}>
+				<defs>
+					{(['p', 'n', 'e'] as const).map((c) => <radialGradient id={`dct-${c}${k}`} cx="0.35" cy="0.32" r="0.75"><stop offset="0" class={`nuc-${c}0`} /><stop offset="1" class={`nuc-${c}1`} /></radialGradient>)}
+				</defs>
+				<g transform={`translate(${cx} 60)`}>{balls(s.A, s.Z).map((b) => <circle class="dct__ball" cx={b.x} cy={b.y} r={K} fill={`url(#dct-${b.p ? 'p' : 'n'}${k})`} />)}</g>
+				<path class={`dct__track ${s.alpha ? 'is-a' : 'is-e'}`} d="M146 52L224 38" /><path class={`dct__track ${s.alpha ? 'is-a' : 'is-e'}`} d="M246 34L266 30M258 27L267 30L260 36" />
+				{s.alpha ? <g transform="translate(236 36)">{he.map((b) => <circle class="dct__ball" cx={b.x} cy={b.y} r={K} fill={`url(#dct-${b.p ? 'p' : 'n'}${k})`} />)}</g> : <circle cx="236" cy="36" r="4.500" fill={`url(#dct-e${k})`} />}
+				<Nota x={known} y={YE} A={A} Z={Z} X={X} size={25} />
+				<path class="dct__arrow" d="M108 152H136M129 147L137 152L129 157" /><text class="dct__plus" x="240" y={YE - 1} text-anchor="middle">+</text>
+				<g data-when="0"><rect class="dct__slot is-a" x={unknown - 40} y={YE - 26} width="37" height="18" rx="4" /><text class="dct__q is-a" x={unknown - 21.5} y={YE - 12} text-anchor="middle">?</text></g>
+				<g data-when="0.done 1"><rect class="dct__slot is-a is-got" x={unknown - 40} y={YE - 26} width="37" height="18" rx="4" /><text class="dct__q is-a" x={unknown - 21.5} y={YE - 12} text-anchor="middle">{A2}</text></g>
+				<g data-when="0 1" class="until-1"><rect class="dct__slot is-z" x={unknown - 32} y={YE - 5} width="29" height="18" rx="4" /><text class="dct__q is-z" x={unknown - 17.5} y={YE + 9} text-anchor="middle">?</text><rect class="dct__slot" x={unknown + 1} y={YE - 20} width="27" height="25" rx="4" /><text class="dct__q" x={unknown + 14.5} y={YE - 2} text-anchor="middle">?</text></g>
+				<g data-when="1.done"><rect class="dct__slot is-z is-got" x={unknown - 32} y={YE - 5} width="29" height="18" rx="4" /><text class="dct__q is-z" x={unknown - 17.5} y={YE + 9} text-anchor="middle">{Z2}</text><text class="nota-x" x={unknown + 1} y={YE} style="font-size:25px">{s.sym}</text></g>
+				{s.alpha ? <Nota x={XP} y={YE} A={4} Z={2} X="He" size={25} /> : <g data-when="0.done 1"><Nota x={XP} y={YE} A={0} Z="−1" X="e" size={25} /></g>}
+				{!s.alpha && <g data-when="0" class="until-0"><rect class="dct__slot" x={XP - 18} y={YE - 26} width="46" height="38" rx="4" /><text class="dct__q" x={XP + 5} y={YE - 2} text-anchor="middle">?</text></g>}
+				{s.cells.map(([no, sym, name], i) => (
+					<Item id={String(no)} name={`клетка ${no}, ${name}`} x={3 + 67 * i + 51} y={205} hit={[2 + 67 * i, 188, 66, 60]}>
+						<rect class="dct__cell" x={3 + 67 * i} y="189" width="65" height="58" rx="5" /><text class="dct__no" x={9 + 67 * i} y="207">{no}</text><text class="dct__sym" x={35 + 67 * i} y="237" text-anchor="middle">{sym}</text>
+					</Item>
+				))}
+			</svg>
+		);
+	})}
+	<svg class="g7__svg tsk nucf dct" viewBox="0 0 340 250" role="img" aria-label="Три записи с пропуском. Кобальт 60, 27 → никель 60, 28 и частица. Радон 220, 86 → полоний 216, 84 и частица. Азот 14, 7 и нейтрон 1, 0 → углерод 14, 6 и частица">
+		{equations.map((e, i) => (
+			<g class="dct__eq" data-of={i}>
+				<rect class="dct__row" x="3" y={e.y - 45} width="334" height="76" rx="7" />
+				{e.left.map(([A, Z, X, x]) => <Nota x={x} y={e.y} A={A} Z={Z} X={X} size={25} />)}{e.left.length > 1 && <text class="dct__plus" x="63" y={e.y - 1} text-anchor="middle">+</text>}
+				<path class="dct__arrow" d={`M118 ${e.y - 8}H142M135 ${e.y - 13}L143 ${e.y - 8}L135 ${e.y - 3}`} /><Nota x={186} y={e.y} A={e.right[0]} Z={e.right[1]} X={e.right[2]} size={25} /><text class="dct__plus" x="238" y={e.y - 1} text-anchor="middle">+</text>
+				<g data-when={['0.done 1 2', '1.done 2', '2.done'][i]}><Nota x={286} y={e.y} A={e.got[0]} Z={e.got[1]} X={e.got[2]} size={25} /></g>
+				<g data-when={['0', '0 1', '0 1 2'][i]} class={`until-${i}`}><rect class="dct__slot" x="262" y={e.y - 27} width="54" height="40" rx="5" /><text class="dct__q" x="289" y={e.y - 1} text-anchor="middle">?</text></g>
+			</g>
+		))}
+	</svg>
+	<svg class="g7__svg tsk nucf dct" viewBox="0 0 340 250" role="img" aria-label="Цепочка распадов: торий-232, стрелка вниз и влево на две клетки к радию, стрелка вправо к актинию, стрелка вправо к торию, стрелка вниз и влево к радию, стрелка вниз и влево к радону">
+		<path class="dct__grid" d={[85, 86, 87, 88, 89, 90].map((z) => `M${ZX(z)} 14V216`).join('') + [232, 228, 224, 220].map((a) => `M40 ${AY(a)}H320`).join('')} />
+		<path class="dct__arrow" d="M40 216V8M36 16L40 7L44 16M40 216H330M322 212L331 216L322 220" />
+		<text class="tsk-letter" x="24" y="20" text-anchor="middle">A</text><text class="tsk-letter" x="326" y="238" text-anchor="middle">Z</text>
+		{[85, 86, 87, 88, 89, 90].map((z) => <text x={ZX(z)} y="234" text-anchor="middle">{z}</text>)}
+		<text class="dct__a" x="35" y={AY(232) + 5} text-anchor="end">232</text>
+		{steps.map((s) => <path class={`dct__step ${s.beta ? 'is-e' : 'is-a'}`} d={s.d} />)}
+		<g data-when="0.done 1">{steps.map((s) => <text class={`dct__k t-halo ${s.beta ? 'is-e' : 'is-a'}`} x={s.x} y={s.y} text-anchor="middle">{s.beta ? 'β' : 'α'}</text>)}</g>
+		{chain.map(([z, a, X]) => <><circle class="dct__node" cx={ZX(z)} cy={AY(a)} r="13" /><text class="dct__x" x={ZX(z)} y={AY(a) + 5} text-anchor="middle">{X}</text></>)}
+		<g data-when="1.done">{[228, 224, 220].map((a) => <text class="dct__a" x="35" y={AY(a) + 5} text-anchor="end">{a}</text>)}</g>
+	</svg>
+</Itask>
+
+<style is:global>
+	/* the question mark goes when its question is answered */
+	.dct[data-q='0'][data-state='done'] .until-0,
+	.dct[data-q='1'][data-state='done'] .until-1,
+	.dct[data-q='2'][data-state='done'] .until-2 {
+		display: none;
+	}
+	.dct .dct__ball {
+		stroke: color-mix(in srgb, var(--sl-color-black) 45%, transparent);
+		stroke-width: 0.4;
+	}
+	.dct .is-a {
+		--c: var(--nuc-p);
+	}
+	.dct .is-e {
+		--c: var(--nuc-e);
+	}
+	.dct :is(.dct__track, .dct__step) {
+		fill: none;
+		stroke: var(--c);
+		stroke-width: 2.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.dct .dct__arrow {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.it .g7__svg.dct .dct__plus {
+		font-size: 21px;
+		fill: var(--g7-ink);
+	}
+	.dct .dct__slot {
+		fill: color-mix(in oklab, var(--sl-color-gray-6) 80%, var(--g7-paper));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+		stroke-dasharray: 4 3;
+	}
+	.dct .dct__slot.is-a {
+		stroke: var(--sl-color-accent);
+	}
+	.dct .dct__slot.is-z {
+		stroke: var(--nuc-p);
+	}
+	.dct .dct__slot.is-got {
+		stroke: var(--g7-green);
+		stroke-dasharray: none;
+	}
+	.it .g7__svg.dct .dct__q {
+		font-size: 15.5px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.dct :is(.dct__q.is-a, .dct__a) {
+		fill: var(--sl-color-accent);
+	}
+	.it .g7__svg.dct .dct__q.is-z {
+		fill: var(--nuc-p);
+	}
+	.it .g7__svg.dct .dct__a {
+		font-weight: 700;
+	}
+	.dct .dct__cell {
+		fill: color-mix(in oklab, var(--sl-color-gray-6) 70%, var(--g7-paper));
+		stroke: var(--sl-color-gray-4);
+		stroke-width: 1;
+	}
+	.dct .it-item[aria-pressed='true'] .dct__cell {
+		stroke: var(--sl-color-accent);
+		stroke-width: 2.4;
+	}
+	.dct .it-item.is-right .dct__cell {
+		stroke: var(--g7-green);
+		stroke-width: 2.4;
+	}
+	.it .g7__svg.dct .dct__no {
+		font-weight: 700;
+		fill: var(--nuc-p);
+	}
+	.it .g7__svg.dct .dct__sym {
+		font-size: 20px;
+		font-weight: 600;
+		fill: var(--sl-color-white);
+	}
+	.dct .dct__row {
+		fill: color-mix(in oklab, var(--sl-color-gray-6) 60%, var(--g7-paper));
+	}
+	.dct .dct__eq {
+		transition: opacity 0.3s;
+	}
+	.dct[data-q='0'] .dct__eq:not([data-of='0']),
+	.dct[data-q='1'] .dct__eq:not([data-of='1']),
+	.dct[data-q='2'] .dct__eq:not([data-of='2']) {
+		opacity: 0.35;
+	}
+	.dct .dct__grid {
+		fill: none;
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+	.dct .dct__node {
+		fill: var(--g7-paper);
+		stroke: var(--g7-ink);
+		stroke-width: 1.4;
+	}
+	.it .g7__svg.dct .dct__x {
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.dct .dct__k {
+		font-size: 17px;
+		font-weight: 700;
+		fill: var(--c);
+	}
+</style>
