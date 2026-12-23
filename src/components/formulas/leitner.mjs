@@ -132,6 +132,12 @@ const MOVES = [
 		to: 'uchebnik/11-klass/kolebaniya-i-volny/peremennyy-tok',
 		ids: ['vynuzhdennye-em-kolebaniya', 'peremennoe-napryazhenie', 'aktivnoe-soprotivlenie', 'deystvuyushchie-znacheniya', 'emkostnoe-soprotivlenie', 'induktivnoe-soprotivlenie', 'rezonans-v-cepi', 'koefficient-transformacii'],
 	},
+	// 23 Dec 2026: «Электростатика» of grade 10 was split into «Электрическое поле» and «Потенциал».
+	{
+		from: 'uchebnik/10-klass/elektrodinamika/elektrostatika',
+		to: 'uchebnik/10-klass/elektrodinamika/potencial',
+		ids: ['potencial', 'zaryazhennyy-shar', 'raznost-potencialov'],
+	},
 ];
 
 /** Old card key → new card key. */
