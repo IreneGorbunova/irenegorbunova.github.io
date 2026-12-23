@@ -1,0 +1,272 @@
+---
+/**
+ * Pictures to «Где работают линзы» (Irina, 23 Dec 2026: the section had one for the telescope only), one per call, above its text.
+ * Every ray is computed: a thin lens at x = L, the object at the distance d, the image at f = dF/(d − F), m = −f/d; the image is the object
+ * drawn once more with the scale m, so its size and its place always agree with the rays. Only rays that really pass the lens are drawn.
+ *   camera     a tree far beyond 2F, the picture on the sensor: d = 176, F = 36 → f = 45,3, m = −0,26
+ *   eye        the same tree, the picture on the retina: d = 178, f = 50 (F = 39), m = −0,28
+ *   projector  a slide just beyond F, upside down, the picture on a far screen: d = 36, F = 30 → f = 180, m = −5
+ *   loupe      a ladybird closer than F: d = 32, F = 56 → f = −74,7 (virtual), m = 2,33
+ *   glasses    parallel rays through a converging and a diverging lens of the same strength, F = ±70
+ */
+import LzStyles from './LzStyles.astro';
+
+interface Props {
+	pic: 'camera' | 'eye' | 'projector' | 'loupe' | 'glasses';
+}
+const { pic } = Astro.props;
+const n = (v: number) => (Math.round(v * 10) / 10).toString();
+type P = [number, number];
+const path = (...ps: P[]) => ps.map(([x, y], i) => `${i ? 'L' : 'M'}${n(x)} ${n(y)}`).join('');
+const image = (d: number, F: number) => {
+	const f = (d * F) / (d - F);
+	return { f, m: -f / d };
+};
+/** Rays from the tip of an object of the height h (up is positive) through the points `ys` of the lens to the tip of its image. */
+const rays = (L: number, axis: number, d: number, F: number, h: number, ys: number[]) => {
+	const { f, m } = image(d, F);
+	return ys.map((y) => path([L - d, axis - h], [L, axis - y], [L + f, axis - m * h]));
+};
+const convex = (x: number, y: number, h: number, w: number) => `M${x} ${y - h}Q${x + 2 * w} ${y} ${x} ${y + h}Q${x - 2 * w} ${y} ${x} ${y - h}Z`;
+const concave = (x: number, y: number, h: number, w: number) => `M${x - w} ${y - h}H${x + w}Q${x - w + 3} ${y} ${x + w} ${y + h}H${x - w}Q${x + w - 3} ${y} ${x - w} ${y - h}Z`;
+
+const AXIS = 96;
+const TREE = 60; // the height of the tree
+const camera = { L: 220, d: 176, F: 36 };
+const eye = { L: 222, d: 178, F: (178 * 50) / 228 };
+const projector = { L: 78, d: 36, F: 30, h: -13 };
+const loupe = { L: 150, d: 32, F: 56, axis: 112, h: 16 };
+const show = { camera: image(camera.d, camera.F), eye: image(eye.d, eye.F), projector: image(projector.d, projector.F), loupe: image(loupe.d, loupe.F) };
+// the two rays of the magnifier go on from the lens as if they came from the tip of the virtual image
+const tip: P = [loupe.L + show.loupe.f, loupe.axis - show.loupe.m * loupe.h];
+const seen = [84, 89].map((y) => {
+	const k = (y - tip[1]) / (loupe.L - tip[0]);
+	const end: P = [262, y + k * (262 - loupe.L)];
+	return { real: path([loupe.L - loupe.d, loupe.axis - loupe.h], [loupe.L, y], end), virt: path([loupe.L, y], tip) };
+});
+const FG = 70;
+const rows = [
+	{ y: 52, F: FG, D: '+2 дптр', who: 'для дальнозорких' },
+	{ y: 142, F: -FG, D: '−2 дптр', who: 'для близоруких' },
+].map((r) => ({
+	...r,
+	rays: [-20, 0, 20].map((h) => {
+		const to = 306;
+		// straight through the focus, in front of the lens for a diverging one
+		const y = r.y + h - (h * (to - 200)) / r.F;
+		return { real: path([140, r.y + h], [200, r.y + h], r.F > 0 ? [200 + r.F + 28, r.y - (h * 28) / r.F] : [to, y]), virt: r.F < 0 ? path([200, r.y + h], [200 + r.F, r.y]) : '' };
+	}),
+}));
+const NOTE: Record<Props['pic'], string> = {
+	camera: 'Фотоаппарат в разрезе. Предмет дальше двойного фокуса, изображение на матрице уменьшенное и перевёрнутое.',
+	eye: 'Глаз в разрезе. Изображение на сетчатке уменьшенное и перевёрнутое, как в фотоаппарате.',
+	projector: 'Проектор в разрезе. Кадр стоит вверх ногами чуть дальше фокуса, на экране он увеличен и не перевёрнут.',
+	loupe: 'Предмет между лупой и её фокусом. Глаз видит увеличенное мнимое изображение там, где сходятся продолжения лучей (пунктир).',
+	glasses: 'Параллельные лучи собирающая линза собирает в фокусе, а рассеивающая расходит так, будто они вышли из фокуса.',
+};
+---
+
+<LzStyles />
+<figure class="lz lzd lzu not-content">
+	<svg class="lzd__svg" viewBox={`0 0 320 ${pic === 'glasses' ? 194 : pic === 'loupe' ? 184 : 178}`} role="img" aria-label={NOTE[pic]}>
+		{(pic === 'camera' || pic === 'eye') && (
+			<>
+				<path class="lzu-ground" d={`M8 ${AXIS}H86v7H8Z`} />
+				<g class="lzu-tree" transform={`translate(44 ${AXIS})`}><path class="lzu-trunk" d="M-3 0V-20H3V0Z" /><ellipse class="lzu-crown" cy="-39" rx="17" ry="21" /></g>
+			</>
+		)}
+		{pic === 'camera' && (
+			<>
+				<path class="lzu-body" d={`M222 62H240L246 53H266L272 62H282Q288 62 288 68V126Q288 132 282 132H222Q216 132 216 126V68Q216 62 222 62Z`} />
+				<path class="lzu-dark" d={`M222 72H270V122H222Z`} />
+				<path class="lzu-barrel" d={`M202 74H222V118H202Z`} />
+				<rect class="lzu-sensor" x={n(camera.L + show.camera.f)} y="72" width="5" height="50" />
+				<path class="lz-axis" d={`M90 ${AXIS}H${n(camera.L + show.camera.f)}`} />
+				<path class="lz-lens" d={convex(camera.L, AXIS, 19, 5)} />
+				{rays(camera.L, AXIS, camera.d, camera.F, TREE, [15, 0, -15]).map((d) => <g class="lz-ray lz-ray--1"><path class="lz-base" d={d} /><path class="lz-flow" d={d} /></g>)}
+				<g class="lzu-tree" transform={`translate(${n(camera.L + show.camera.f)} ${AXIS}) scale(${n(show.camera.m * 100)}e-2)`}><path class="lzu-trunk" d="M-3 0V-20H3V0Z" /><ellipse class="lzu-crown" cy="-39" rx="17" ry="21" /></g>
+				<path class="lzu-size" d="M44 150H220m0 -5v10M44 145v10" />
+				<text class="lzd-t lzd-t--small" x="132" y="145" text-anchor="middle">дальше 2<tspan class="lzu-f">F</tspan></text>
+				<text class="lzd-t lzd-t--small" x="212" y="134" text-anchor="end">объектив</text>
+				<text class="lzd-t lzd-t--small" x="292" y="150" text-anchor="end">матрица</text>
+			</>
+		)}
+		{pic === 'eye' && (
+			<>
+				<path class="lzu-nerve" d="M264 112L292 128L287 137L258 121Z" />
+				<circle class="lzu-ball" cx="246" cy={AXIS} r="29" />
+				<path class="lzu-cornea" d={`M224 ${AXIS - 18}Q204 ${AXIS} 224 ${AXIS + 18}`} />
+				<path class="lzu-retina" d={`M262.600 ${AXIS - 24}A29 29 0 0 1 262.600 ${AXIS + 24}`} />
+				<path class="lz-axis" d={`M90 ${AXIS}H275`} />
+				<path class="lz-lens" d={convex(eye.L, AXIS, 12, 4.5)} />
+				<path class="lzu-iris" d={`M221 ${AXIS - 20}V${AXIS - 11}M221 ${AXIS + 11}V${AXIS + 20}`} />
+				{rays(eye.L, AXIS, eye.d, eye.F, TREE, [8, 0, -8]).map((d) => <g class="lz-ray lz-ray--1"><path class="lz-base" d={d} /><path class="lz-flow" d={d} /></g>)}
+				<g class="lzu-tree" transform={`translate(${n(eye.L + show.eye.f)} ${AXIS}) scale(${n(show.eye.m * 100)}e-2)`}><path class="lzu-trunk" d="M-3 0V-20H3V0Z" /><ellipse class="lzu-crown" cy="-39" rx="17" ry="21" /></g>
+				<path class="lzu-lead" d="M212 48L221 82M296 74L275 88" />
+				<text class="lzd-t lzd-t--small" x="208" y="43" text-anchor="middle">хрусталик</text>
+				<text class="lzd-t lzd-t--small" x="314" y="70" text-anchor="end">сетчатка</text>
+			</>
+		)}
+		{pic === 'projector' && (
+			<>
+				<path class="lzu-screen" d="M256 14H262V158H256Z" />
+				<path class="lzu-body" d="M14 62H70Q76 62 76 68V124Q76 130 70 130H14Q8 130 8 124V68Q8 62 14 62Z" />
+				<path class="lzu-dark" d="M13 68H71V124H13Z" />
+				<path class="lz-axis" d={`M12 ${AXIS}H256`} />
+				<circle class="lzu-glow" cx="22" cy={AXIS} r="10" /><circle class="lzu-bulb" cx="22" cy={AXIS} r="5" />
+				<rect class="lzu-slide" x="39.500" y="74" width="5" height="44" />
+				<path class="lz-lens" d={convex(projector.L, AXIS, 20, 5)} />
+				{rays(projector.L, AXIS, projector.d, projector.F, projector.h, [13, 0, -13]).map((d) => <g class="lz-ray lz-ray--1"><path class="lz-base" d={d} /><path class="lz-flow" d={d} /></g>)}
+				<g class="lzu-tree" transform={`translate(${projector.L - projector.d} ${AXIS}) scale(${n((projector.h / TREE) * 1000)}e-3)`}><path class="lzu-trunk" d="M-3 0V-20H3V0Z" /><ellipse class="lzu-crown" cy="-39" rx="17" ry="21" /></g>
+				<g class="lzu-tree" transform={`translate(${n(projector.L + show.projector.f)} ${AXIS}) scale(${n(show.projector.m * (projector.h / TREE) * 1000)}e-3)`}><path class="lzu-trunk" d="M-3 0V-20H3V0Z" /><ellipse class="lzu-crown" cy="-39" rx="17" ry="21" /></g>
+				<text class="lzd-t lzd-t--small" x="42" y="148" text-anchor="middle">кадр</text>
+				<text class="lzd-t lzd-t--small" x="92" y="122">объектив</text>
+				<text class="lzd-t lzd-t--small" x="248" y="156" text-anchor="end">экран</text>
+			</>
+		)}
+		{pic === 'loupe' && (
+			<>
+				<path class="lz-axis" d={`M8 ${loupe.axis}H232`} />
+				<path class="lzu-handle" d="M150 158V182" />
+				<path class="lzu-frame" d="M150 62V69M150 155V162" />
+				<path class="lz-lens" d={convex(loupe.L, loupe.axis, 44, 8)} />
+				{seen.map((r) => <g class="lz-ray lz-ray--1"><path class="lz-virt" d={r.virt} /><path class="lz-base" d={r.real} /><path class="lz-flow" d={r.real} /></g>)}
+				{[[tip[0], show.loupe.m, 'is-virtual'], [loupe.L - loupe.d, 1, '']].map(([x, k, cls]) => (
+					<g class={`lzu-bug ${cls}`} transform={`translate(${n(x as number)} ${loupe.axis}) scale(${n((k as number) * 100)}e-2)`}>
+						<path class="lzu-legs" d="M-6 -4L-8 0M0 -3V0M6 -4L8 0" /><circle class="lzu-head" cx="-9.500" cy="-6" r="3.400" /><path class="lzu-wing" d="M-9 -3Q-8 -16 1 -16Q10 -16 11 -3Z" /><circle class="lzu-spot" cx="-2" cy="-10" r="1.700" /><circle class="lzu-spot" cx="4" cy="-11" r="1.700" /><circle class="lzu-spot" cx="6" cy="-6" r="1.700" /><circle class="lzu-spot" cx="0" cy="-5.500" r="1.500" />
+					</g>
+				))}
+				{[-1, 1].map((s) => <><circle class="lz-focus" cx={loupe.L + s * loupe.F} cy={loupe.axis} r="3.600" /><text class="lzd-t lzd-t--math" x={loupe.L + s * loupe.F} y={loupe.axis + 18} text-anchor="middle">F</text></>)}
+				<g class="lzd-eye" transform="translate(276 107)"><path d="M -9 0 Q 6 -14 16 -2 Q 6 12 -9 0 Z" /><circle class="lzd-eye__iris" cx="-2" cy="0" r="5" /><circle class="lzd-eye__pupil" cx="-4" cy="0" r="2.400" /></g>
+				<text class="lzd-t lzd-t--small" x="150" y="56" text-anchor="middle">лупа</text>
+				<text class="lzd-t lzd-t--small" x="62" y="150" text-anchor="middle">мнимое</text><text class="lzd-t lzd-t--small" x="62" y="166" text-anchor="middle">изображение</text>
+			</>
+		)}
+		{pic === 'glasses' && rows.map((r) => (
+			<>
+				<g transform={`translate(0 ${r.y})`}>
+					<path class="lzu-rim" d="M10 -14Q10 -18 15 -18H48Q54 -18 54 -12Q54 12 33 12Q12 12 10 -14ZM70 -12Q70 -18 76 -18H109Q114 -18 114 -14Q112 12 91 12Q70 12 70 -12ZM54 -9Q62 -15 70 -9M10 -13L4 -16M114 -13L120 -16" />
+					<text class="lzd-t lzu-power" x="62" y="31" text-anchor="middle">{r.D}</text>
+					<text class="lzd-t lzd-t--small" x="62" y="46" text-anchor="middle">{r.who}</text>
+				</g>
+				<path class="lz-axis" d={`M136 ${r.y}H312`} />
+				{r.rays.map((q) => <g class="lz-ray lz-ray--1">{q.virt && <path class="lz-virt" d={q.virt} />}<path class="lz-base" d={q.real} /><path class="lz-flow" d={q.real} /></g>)}
+				<path class="lz-lens" d={r.F > 0 ? convex(200, r.y, 30, 6) : concave(200, r.y, 30, 8)} />
+				<circle class="lz-focus" cx={200 + r.F} cy={r.y} r="3.600" /><text class="lzd-t lzd-t--math" x={200 + r.F + (r.F > 0 ? 0 : -4)} y={r.y + 19} text-anchor="middle">F</text>
+			</>
+		))}
+	</svg>
+	<figcaption class="lz-legend lzd__cap">{NOTE[pic]}</figcaption>
+</figure>
+
+<style is:global>
+	.lzu {
+		max-width: 30rem;
+		margin-inline: auto;
+	}
+	.lzu-ground {
+		fill: hsl(110, 32%, 40%);
+	}
+	.lzu-trunk {
+		fill: hsl(25, 45%, 38%);
+	}
+	.lzu-crown {
+		fill: hsl(125, 42%, 46%);
+	}
+	.lzu-body,
+	.lzu-barrel {
+		fill: var(--sl-color-gray-5);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.6;
+	}
+	.lzu-dark {
+		fill: var(--sl-color-gray-6);
+	}
+	.lzu-sensor {
+		fill: var(--ig-vx);
+	}
+	.lzu-size,
+	.lzu-lead {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+	}
+	.lzu-f {
+		font-family: var(--ig-font-math);
+		font-style: italic;
+	}
+	.lzu-ball {
+		fill: color-mix(in oklab, var(--ig-vx) 8%, var(--sl-color-gray-6));
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 2;
+	}
+	.lzu-cornea {
+		fill: none;
+		stroke: var(--lz-glass-edge);
+		stroke-width: 1.8;
+	}
+	.lzu-retina {
+		fill: none;
+		stroke: hsl(8, 75%, 62%);
+		stroke-width: 4;
+	}
+	.lzu-nerve {
+		fill: hsl(35, 45%, 60%);
+	}
+	.lzu-iris {
+		stroke: hsl(205, 60%, 45%);
+		stroke-width: 4;
+	}
+	.lzu-screen {
+		fill: hsl(0, 0%, 96%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1;
+	}
+	.lzu-bulb {
+		fill: hsl(48, 100%, 72%);
+	}
+	.lzu-glow {
+		fill: hsl(48, 100%, 72%);
+		opacity: 0.35;
+	}
+	.lzu-slide {
+		fill: color-mix(in oklab, var(--ig-vx) 20%, var(--sl-color-gray-5));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1;
+	}
+	.lzu-handle {
+		stroke: hsl(25, 45%, 42%);
+		stroke-width: 9;
+		stroke-linecap: round;
+	}
+	.lzu-frame {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 3;
+	}
+	.lzu-wing {
+		fill: hsl(4, 80%, 54%);
+	}
+	.lzu-head,
+	.lzu-spot {
+		fill: hsl(230, 20%, 16%);
+	}
+	.lzu-legs {
+		fill: none;
+		stroke: hsl(230, 14%, 45%);
+		stroke-width: 1;
+	}
+	.lzu-bug.is-virtual {
+		opacity: 0.5;
+	}
+	.lzu-rim {
+		fill: var(--lz-glass);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 2.6;
+		stroke-linejoin: round;
+	}
+	.lzu .lzu-power {
+		font-size: 15px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+</style>
