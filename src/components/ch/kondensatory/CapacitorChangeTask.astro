@@ -1,0 +1,309 @@
+---
+/**
+ * «Как изменятся C, q, U, E, W?», the interactive task of «Энергия заряженного конденсатора» (frame: itask/Itask.astro). Five cases:
+ *   1 joined to the source, d halved: C, q and E double;
+ *   2 cut off, d doubled: q stays, W doubles;
+ *   3 cut off, a slab with ε = 2 put in: U and W halve;
+ *   4 joined, a slab with ε = 2 taken out: E stays, W halves;
+ *   5 the plane U(q): state 1 at 4 мкКл and 60 В, W = 120 мкДж; ε = 2 put in: cut off → 4 мкКл, 30 В (A), joined → 8 мкКл, 60 В (B).
+ * The drawings: the gap in proportion, the signs on a plate proportional to q, the number of field lines to E = q/(εε₀S); after the last answer
+ * of a case the capacitor stands changed. The states follow from C = εC₁/d, q = CU (state below).
+ */
+import Itask from '@components/itask/Itask.astro';
+import Graph from '@components/itask/Graph.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case, Change } from '@components/itask/spec';
+import SchemeStyles from '../g10/SchemeStyles.astro';
+import { draw, type Scheme } from '../g10/scheme';
+
+/** The charge (in signs) and the voltage of a capacitor whose C is ε·72/d in units where 4 signs need 4 units of voltage at d = 72 px. */
+interface State {
+	d: number;
+	eps: 1 | 2;
+	q: number;
+}
+const capacity = (s: { d: number; eps: number }) => (s.eps * 72) / s.d;
+const quantities = (s: State) => ({ C: capacity(s), q: s.q, U: s.q / capacity(s), E: s.q / s.eps, W: s.q ** 2 / (2 * capacity(s)) });
+type Letter = keyof ReturnType<typeof quantities>;
+interface Act {
+	joined: boolean;
+	from: State;
+	to: { d: number; eps: 1 | 2 };
+	/** the quantities asked, in order */
+	asks: Letter[];
+}
+const acts: Act[] = [
+	{ joined: true, from: { d: 72, eps: 1, q: 4 }, to: { d: 36, eps: 1 }, asks: ['C', 'q', 'E'] },
+	{ joined: false, from: { d: 36, eps: 1, q: 6 }, to: { d: 72, eps: 1 }, asks: ['q', 'W'] },
+	{ joined: false, from: { d: 48, eps: 1, q: 8 }, to: { d: 48, eps: 2 }, asks: ['U', 'W'] },
+	{ joined: true, from: { d: 48, eps: 2, q: 8 }, to: { d: 48, eps: 1 }, asks: ['E', 'W'] },
+];
+/** joined: the voltage of the source stays; cut off: the charge stays */
+const after = (a: Act): State => ({ ...a.to, q: a.joined ? quantities(a.from).U * capacity(a.to) : a.from.q });
+const change = (a: Act, letter: Letter): Change => {
+	const ratio = quantities(after(a))[letter] / quantities(a.from)[letter];
+	return Math.abs(ratio - 1) < 1e-9 ? 'same' : ratio > 1 ? 'up' : 'down';
+};
+const right = (i: number, letter: Letter) => ({ kind: 'change' as const, right: change(acts[i], letter) });
+
+const [C, Q, U, E, W] = ['<i>C</i>', '<i>q</i>', '<i>U</i>', '<i>E</i>', '<i>W</i>'];
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Конденсатор подключён к источнику. Пластины сближают. Как изменится <b>ёмкость</b>?',
+				answer: { ...right(0, 'C'), hints: { down: 'Ёмкость обратно пропорциональна расстоянию между пластинами. А оно уменьшилось.', same: 'Ёмкость не зависит от заряда и напряжения, но зависит от расстояния между пластинами.' } },
+				why: `${C} = <i>εε</i><sub>0</sub><i>S</i>/<i>d</i>: расстояние вдвое меньше, ёмкость вдвое больше.`,
+			},
+			{
+				ask: 'Как изменится при этом <b>заряд</b> конденсатора?',
+				answer: { ...right(0, 'q'), hints: { down: `Ёмкость выросла, а напряжение задаёт источник. Что следует из ${Q} = ${C}${U}?`, same: 'Заряд сохранился бы, если бы конденсатор отключили. А здесь источник может перенести ещё электроны.' } },
+				why: `Напряжение то же, что у источника, а ёмкость больше, поэтому ${Q} = ${C}${U} больше.`,
+			},
+			{
+				ask: 'Как изменится <b>напряжённость поля</b> между пластинами?',
+				answer: { ...right(0, 'E'), hints: { down: `Для однородного поля ${E} = ${U}/<i>d</i>. Как изменилось расстояние?`, same: 'Она сохранилась бы, если бы не изменился заряд пластин. А он вырос.' } },
+				why: `${E} = ${U}/<i>d</i>: напряжение прежнее, расстояние вдвое меньше. Линии поля стали вдвое гуще.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Конденсатор зарядили и <b>отключили</b> от источника. Теперь пластины раздвигают. Как изменится <b>заряд</b>?',
+				answer: { ...right(1, 'q'), hints: { up: 'Откуда мог прийти новый заряд, если цепь разомкнута?', down: 'Ёмкость уменьшилась. Но куда мог уйти заряд, если цепь разомкнута?' } },
+				why: 'Цепь разомкнута, заряду некуда уйти и неоткуда прийти.',
+			},
+			{
+				ask: 'Как изменится <b>энергия</b> конденсатора?',
+				answer: { ...right(1, 'W'), hints: { down: `Формула ${W} = ${C}${U}²/2 здесь неудобна: меняется и напряжение. Выразите энергию через заряд и ёмкость.`, same: 'Пластины притягиваются. Нужно ли совершить работу, чтобы их раздвинуть?' } },
+				why: `${W} = ${Q}²/(2${C}): заряд прежний, ёмкость меньше. Энергия выросла за счёт работы внешних сил.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Заряженный конденсатор <b>отключили</b> и вставляют в него пластину из парафина. Как изменится <b>напряжение</b>?',
+				answer: { ...right(2, 'U'), hints: { up: `Диэлектрик увеличил ёмкость, а заряд прежний. Что следует из ${U} = ${Q}/${C}?`, same: 'Напряжение осталось бы прежним, если бы его поддерживал источник. А он отключён.' } },
+				why: `Заряд прежний, ёмкость стала больше в <i>ε</i> раз, поэтому ${U} = ${Q}/${C} уменьшилось.`,
+			},
+			{
+				ask: 'Как изменится <b>энергия</b> конденсатора?',
+				answer: { ...right(2, 'W'), hints: { up: 'Ёмкость выросла, но заряд прежний. Какая формула энергии содержит только эти две величины?', same: 'Заряд сохранился. Но энергия зависит ещё и от ёмкости.' } },
+				why: `${W} = ${Q}²/(2${C}): заряд прежний, ёмкость больше. Часть энергии ушла на работу: поле втягивает парафин.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Конденсатор <b>подключён</b> к источнику. Пластину из парафина вынимают. Как изменится <b>напряжённость поля</b>?',
+				answer: { ...right(3, 'E'), hints: { up: 'Поле усилилось бы, если бы заряд остался прежним. А здесь прежним остаётся напряжение.', down: `Заряд уменьшился, но нет и диэлектрика, который ослаблял поле. Что даёт ${E} = ${U}/<i>d</i>?` } },
+				why: `${E} = ${U}/<i>d</i>, а напряжение и расстояние прежние.`,
+			},
+			{
+				ask: 'Как изменится <b>энергия</b> конденсатора?',
+				answer: { ...right(3, 'W'), hints: { up: `Так было бы при постоянном заряде. А здесь постоянно напряжение: какая формула удобнее?`, same: 'Напряжённость та же, но энергия зависит и от ёмкости. Что с ней стало?' } },
+				why: `${W} = ${C}${U}²/2: напряжение прежнее, ёмкость меньше. Меньше стал и заряд.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Точка 1 — состояние заряженного конденсатора. Найдите по графику его <b>энергию</b>.',
+				answer: {
+					kind: 'number',
+					value: 120,
+					unit: 'мкДж',
+					traps: [
+						{ value: 240, hint: `При разрядке напряжение падает до нуля. Чему равна площадь <b>треугольника</b> под графиком ${U}(${Q})?` },
+						{ value: 15, hint: `Это отношение ${U}/${Q}. А энергия связана с площадью под графиком.` },
+						{ value: 7200, hint: `В формуле с квадратом напряжения стоит ёмкость, а не заряд.` },
+					],
+				},
+				hint: `Энергия равна площади под графиком ${U}(${Q}). Какая фигура лежит под отрезком от нуля до точки 1?`,
+				why: `${W} = ${Q}${U}/2 = 4&nbsp;мкКл · 60&nbsp;В : 2 = 120&nbsp;мкДж.`,
+			},
+			{
+				ask: 'Конденсатор <b>отключили</b> и заполнили парафином, <i>ε</i> = 2. Отметьте его новое состояние.',
+				answer: {
+					kind: 'pick',
+					right: ['a'],
+					exact: true,
+					wrong: {
+						b: 'Заряд здесь вдвое больше. Откуда он взялся бы без источника?',
+						c: 'Заряд здесь вдвое меньше. Куда он ушёл бы при разомкнутой цепи?',
+						d: 'Заряд прежний, это верно. Но диэлектрик ослабляет поле. Каким станет напряжение?',
+					},
+				},
+				why: 'Заряд прежний, ёмкость вдвое больше, поэтому напряжение вдвое меньше: 30&nbsp;В.',
+			},
+			{
+				ask: 'А где будет точка, если парафин вставить, <b>не отключая</b> источник?',
+				answer: {
+					kind: 'pick',
+					right: ['b2'],
+					exact: true,
+					wrong: {
+						a2: 'Напряжение здесь вдвое меньше. А источник поддерживает его постоянным.',
+						c2: 'Напряжение прежнее, это верно. Но ёмкость выросла. Каким станет заряд?',
+						d2: 'Напряжение здесь вдвое больше. А источник поддерживает его постоянным.',
+					},
+				},
+				why: 'Напряжение прежнее, ёмкость вдвое больше, поэтому и заряд вдвое больше: 8&nbsp;мкКл.',
+			},
+		],
+	},
+];
+
+const VIEW = '0 0 340 280';
+/** the circuits stand a little higher: their words keep off the lower edge */
+const CIRCUIT = '0 6 340 280';
+const [CX, TOP, H] = [125, 112, 104];
+const circuit = (closed: boolean, d: number): Scheme => ({
+	parts: [
+		{ id: 'battery', kind: 'battery', x: 80, y: 252, rot: 180 },
+		{ id: 'key', kind: 'key', x: 170, y: 252, closed },
+	],
+	wires: [[50, 252, 22, 252], [22, 252, 22, 164], [22, 164, CX - d / 2 - 7, 164], [110, 252, 140, 252], [200, 252, 228, 252], [228, 252, 228, 164], [228, 164, CX + d / 2 + 7, 164]],
+});
+const spread = (n: number) => Array.from({ length: n }, (_, i) => TOP + (H * (i + 0.5)) / n);
+const pictures = acts.map((a) => [a.from, after(a)].map((s) => ({ ...s, lines: spread(quantities(s).E), marks: spread(s.q), wires: draw(circuit(a.joined, s.d)) })));
+const cx = (s: State, side: -1 | 1) => CX + (side * s.d) / 2;
+const labels = [
+	'Конденсатор подключён к источнику, ключ замкнут. Стрелки показывают, что пластины сближают',
+	'Заряженный конденсатор, ключ разомкнут. Стрелки показывают, что пластины раздвигают',
+	'Заряженный конденсатор, ключ разомкнут. Над ним пластина диэлектрика, стрелка показывает, что её вставляют между пластинами',
+	'Конденсатор подключён к источнику, ключ замкнут. Между пластинами диэлектрик, стрелка показывает, что его вынимают',
+	'График: заряд от 0 до 10 микрокулонов, напряжение от 0 до 150 вольт. Точка 1: 4 микрокулона, 60 вольт. Отмечены точки A, B, C и D',
+];
+const signs = 'Число знаков на пластинах пропорционально заряду, число линий поля — напряжённости.';
+const paraffin = 'Диэлектрическая проницаемость парафина <i>ε</i>&nbsp;=&nbsp;2.';
+const captions = [signs, signs, `${signs} ${paraffin}`, `${signs} ${paraffin}`, paraffin];
+const SIGN: Record<Change, string> = { up: 'M0 9V-7M-6 -2L0 -8L6 -2', down: 'M0 -8V8M-6 3L0 9L6 3', same: 'M-7 -3H7M-7 4H7' };
+/** the plane of Graph.astro with its box */
+const X = (q: number) => 44 + (278 * q) / 10;
+const Y = (u: number) => 244 - (208 * u) / 150;
+const points = [{ id: 'a', q: 4, u: 30 }, { id: 'b', q: 8, u: 60 }, { id: 'c', q: 2, u: 60 }, { id: 'd', q: 4, u: 120 }];
+---
+
+<SchemeStyles />
+<Itask id="g10-capacitor" label="Как изменятся ёмкость, заряд, напряжение, напряжённость и энергия?" cases={cases} caption={captions}>
+	{acts.map((a, i) => (
+		<svg class={`g7__svg sc cp cp--${a.asks.length}`} viewBox={CIRCUIT} role="img" aria-label={labels[i]}>
+			{pictures[i].map((s, k) => (
+				<g class={k ? 'cp-after' : 'cp-before'}>
+					<g set:html={s.wires} />
+					{s.eps === 2 && <rect class="cp-slab" x={cx(s, -1) + 1} y={TOP - 4} width={s.d - 2} height={H + 8} />}
+					<path class="cp-line" d={s.lines.map((y) => `M${cx(s, -1)} ${y.toFixed(1)}H${cx(s, 1)}`).join('')} />
+					<path class="cp-tip" d={s.lines.map((y) => `M${CX + 5} ${y.toFixed(1)}l-8 -4v8z`).join('')} />
+					<rect class="cp-plate cp-plate--plus" x={cx(s, -1) - 7} y={TOP} width="7" height={H} /><rect class="cp-plate cp-plate--minus" x={cx(s, 1)} y={TOP} width="7" height={H} />
+					<path class="cp-sign cp-sign--plus" d={s.marks.map((y) => `M${cx(s, -1) - 19} ${y.toFixed(1)}h8m-4 -4v8`).join('')} /><path class="cp-sign cp-sign--minus" d={s.marks.map((y) => `M${cx(s, 1) + 11} ${y.toFixed(1)}h8`).join('')} />
+				</g>
+			))}
+			<g class="cp-before">
+				{a.to.d < a.from.d && <path class="cp-move" d={`M${CX - 62} 92h22m-7 -6l8 6l-8 6M${CX + 62} 92h-22m7 -6l-8 6l8 6`} />}
+				{a.to.d > a.from.d && <path class="cp-move" d={`M${CX - 20} 92h-22m7 -6l-8 6l8 6M${CX + 20} 92h22m-7 -6l8 6l-8 6`} />}
+				{a.to.eps > a.from.eps && <g><rect class="cp-slab" x={CX - 23} y={72 - H - 8} width="46" height={H + 8} /><path class="cp-move" d={`M${CX} 78v20m-6 -7l6 8l6 -8`} /><text class="cp-word" x={CX + 32} y="42">парафин</text></g>}
+				{a.to.eps < a.from.eps && <g><path class="cp-move" d={`M${CX} 100v-26m-6 7l6 -8l6 8`} /><text class="cp-word" x={CX + 36} y="96">парафин</text></g>}
+			</g>
+			<text class="cp-word" x="184" y="276" text-anchor="middle">{a.joined ? 'источник подключён' : 'источник отключён'}</text>
+			{a.asks.map((letter, q) => (
+				<g transform={`translate(286 ${60 + 44 * q})`}>
+					<text class="cp-letter t-i" x="0" y="6" text-anchor="middle">{letter}</text>
+					<path class="cp-change" data-when={a.asks.slice(q).map((_, k) => (k ? String(q + k) : `${q}.done`)).join(' ')} transform="translate(26 0)" d={SIGN[change(a, letter)]} />
+				</g>
+			))}
+		</svg>
+	))}
+	<svg class="g7__svg cp" viewBox={VIEW} role="group" aria-label={labels[4]}>
+		<path class="cp-area" data-when="0.done" d={`M${X(0)} ${Y(0)}L${X(4)} ${Y(60)}V${Y(0)}Z`} />
+		<Graph box={[0, 0, 340, 280]} left={44} x={{ max: 10, step: 1, letter: 'q', unit: 'мкКл', every: 2 }} y={{ max: 150, step: 30, letter: 'U', unit: 'В' }} lines={[{ pts: [[0, 0], [4, 60]], color: 'blue' }]} marks={[{ when: '0.hint', kind: 'drop', at: [4, 60] }]} />
+		<path class="cp-new" data-when="1.done 2" d={`M${X(0)} ${Y(0)}L${X(4)} ${Y(30)}`} /><path class="cp-new" data-when="2.done" d={`M${X(4)} ${Y(30)}L${X(8)} ${Y(60)}`} />
+		<text class="cp-word" data-when="0.done" x={X(4.2)} y={Y(18)}>120 мкДж</text>
+		<circle class="cp-state" cx={X(4)} cy={Y(60)} r="5" /><text class="cp-name t-halo" x={X(4) + 9} y={Y(60) - 7}>1</text>
+		{['', '2'].map((n, k) => <g data-when={String(k + 1)}>{points.map((p) => <Item id={p.id + n} name={`точка ${p.id.toUpperCase()}`} x={X(p.q)} y={Y(p.u)} label={p.id.toUpperCase()} />)}</g>)}
+	</svg>
+</Itask>
+
+<style is:global>
+	.cp-slab {
+		fill: color-mix(in oklab, var(--ig-v) 30%, var(--sl-color-gray-5));
+		stroke: color-mix(in oklab, var(--ig-v) 60%, var(--sl-color-gray-3));
+		stroke-width: 1;
+	}
+	.cp-line {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.3;
+	}
+	.cp-tip {
+		fill: var(--sl-color-gray-2);
+	}
+	.cp-plate {
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.6;
+	}
+	.cp-plate--plus {
+		fill: var(--g7-red);
+	}
+	.cp-plate--minus {
+		fill: var(--g7-blue);
+	}
+	.cp-sign {
+		fill: none;
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.cp-sign--plus {
+		stroke: var(--g7-red);
+	}
+	.cp-sign--minus {
+		stroke: var(--g7-blue);
+	}
+	.cp-move,
+	.cp-change,
+	.cp-new {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.cp-new {
+		stroke-dasharray: 5 6;
+	}
+	.cp-area {
+		fill: color-mix(in oklab, var(--g7-gold) 30%, transparent);
+	}
+	.cp-state {
+		fill: var(--g7-blue);
+		stroke: var(--sl-color-white);
+		stroke-width: 1.5;
+	}
+	.it .g7__svg.cp .cp-word {
+		font-size: 13.5px;
+		fill: var(--sl-color-gray-1);
+	}
+	.it .g7__svg.cp .cp-name {
+		font-size: 16px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.cp .cp-letter {
+		font-size: 22px;
+		fill: var(--sl-color-white);
+	}
+	/* the capacitor changes with the last answer of its case */
+	.cp-after,
+	.cp--3[data-q='2'][data-state='done'] .cp-before,
+	.cp--2[data-q='1'][data-state='done'] .cp-before {
+		display: none;
+	}
+	.cp--3[data-q='2'][data-state='done'] .cp-after,
+	.cp--2[data-q='1'][data-state='done'] .cp-after {
+		display: inline;
+	}
+</style>
