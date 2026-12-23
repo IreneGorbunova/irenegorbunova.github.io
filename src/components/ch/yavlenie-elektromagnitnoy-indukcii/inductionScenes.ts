@@ -15,14 +15,15 @@ const shuttle = (t: number, period: number) => {
 	return { at: ease(a) - ease(b), v: bell(a) - bell(b) };
 };
 
-/** A bar magnet with its middle at the origin; `left` the pole of its left half. */
-const magnet = (to: Element, left: 'N' | 'S', L = 76, W = 24) => {
+/** A bar magnet with its middle at the origin; `left` the pole of its left half. `upright`: it is turned by 90° later, its letters stay upright. */
+const magnet = (to: Element, left: 'N' | 'S', L = 76, W = 24, upright = false) => {
+	const turn = (x: number) => (upright ? { transform: `rotate(-90 ${x} 0)` } : {});
 	const g = add(to, 'g');
 	const right = left === 'N' ? 'S' : 'N';
 	add(g, 'rect', { class: `emi-${left.toLowerCase()}`, x: -L / 2, y: -W / 2, width: L / 2, height: W });
 	add(g, 'rect', { class: `emi-${right.toLowerCase()}`, x: 0, y: -W / 2, width: L / 2, height: W });
-	add(g, 'text', { class: 'int__pole', x: -L / 4, y: 5.5, 'text-anchor': 'middle' }, left);
-	add(g, 'text', { class: 'int__pole', x: L / 4, y: 5.5, 'text-anchor': 'middle' }, right);
+	add(g, 'text', { class: 'int__pole', x: -L / 4, y: 5.5, 'text-anchor': 'middle', ...turn(-L / 4) }, left);
+	add(g, 'text', { class: 'int__pole', x: L / 4, y: 5.5, 'text-anchor': 'middle', ...turn(L / 4) }, right);
 	return { g, at: (x: number, y: number) => set(g, { transform: `translate(${n1(x)} ${n1(y)})` }) };
 };
 /** A gold arrow that says which way a thing is moved. */
@@ -168,11 +169,11 @@ const which: Scene = (svg) => {
 		const u = (f.t % 3.2) / 3.2;
 		const a = part(u, 0.1, 0.5);
 		const v = a > 0 && a < 1 ? 6 * a * (1 - a) : 0;
-		known.draw(56, 176 - 74 * ease(a), 176 - 74 * ease(a), -v, 2.6 * v, f.dt);
-		known.trace(3.6, 1);
-		asked.trace(f.q === 0 ? 3.6 : -3.6, f.done);
-		if (f.q === 0) asked.draw(56, 102 + 74 * ease(a), 102 + 74 * ease(a), v, f.done ? 2.6 * v : 0, f.dt);
-		else asked.draw(50 + 74 * ease(a), 176, 50 + 74 * ease(a), v, f.done ? -2.6 * v : 0, f.dt);
+		known.draw(56, 176 - 74 * ease(a), 176 - 74 * ease(a), -v, -2.6 * v, f.dt);
+		known.trace(-3.6, 1);
+		asked.trace(f.q === 0 ? -3.6 : 3.6, f.done);
+		if (f.q === 0) asked.draw(56, 102 + 74 * ease(a), 102 + 74 * ease(a), v, f.done ? -2.6 * v : 0, f.dt);
+		else asked.draw(50 + 74 * ease(a), 176, 50 + 74 * ease(a), v, f.done ? 2.6 * v : 0, f.dt);
 	};
 };
 
@@ -187,7 +188,7 @@ const rocker: Scene = (svg) => {
 	add(svg, 'circle', { class: 'int__pin', cx: O.x, cy: O.y, r: 5 });
 	const ghost = add(svg, 'path', { class: 'int__ghost', d: `M${O.x - ARM - 26} ${O.y}H${O.x + ARM + 26}` });
 	const bar = add(svg, 'g');
-	const m = magnet(bar, 'S', 72, 24);
+	const m = magnet(bar, 'S', 72, 24, true);
 	const go = push(svg);
 	return (f) => {
 		const out = f.q === 1;
@@ -214,7 +215,7 @@ const fall: Scene = (svg) => {
 	// the coil of emi.ts lies along x; turned by 90° it stands
 	for (const l of [back, front]) set(l, { transform: 'translate(52 138) rotate(90)' });
 	coil(back, front, 0, 0, 58, 26, 7);
-	const m = magnet(mid, 'S', 66, 24);
+	const m = magnet(mid, 'S', 66, 24, true);
 	const dot = svg.querySelector('[data-dot-on]')!;
 	const path = svg.querySelector<SVGPathElement>('[data-true]')!;
 	const box = JSON.parse(path.dataset.box!) as [number, number];

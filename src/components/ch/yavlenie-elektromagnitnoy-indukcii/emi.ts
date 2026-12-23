@@ -223,7 +223,7 @@ export const galvanometer = (parent: Element, cx: number, cy: number, r: number)
 	for (let k = -5; k <= 5; k++) {
 		const deg = k * 10;
 		svgEl(g, 'path', { class: 'emi-galv__tick', d: `M${P(deg, r)} L${P(deg, r - (k % 5 === 0 ? 0.2 : 0.12) * r)}` });
-		if (k % 5 === 0) svgEl(g, 'text', { class: 'emi-galv__num', x: P(deg, 0.68 * r).split(' ')[0], y: (+P(deg, 0.68 * r).split(' ')[1] + 0.12 * r).toFixed(1), 'text-anchor': 'middle', 'font-size': (0.26 * r).toFixed(1) }, String(Math.abs(k)));
+		if (k === 0 || (k % 5 === 0 && r >= 26)) svgEl(g, 'text', { class: 'emi-galv__num', x: P(deg, 0.68 * r).split(' ')[0], y: (+P(deg, 0.68 * r).split(' ')[1] + 0.12 * r).toFixed(1), 'text-anchor': 'middle', 'font-size': (0.26 * r).toFixed(1) }, String(Math.abs(k)));
 	}
 	const needle = svgEl(g, 'path', { class: 'emi-galv__needle', d: `M${cx} ${cy + 0.06 * r} L${cx} ${cy - 0.95 * r}` });
 	svgEl(g, 'circle', { class: 'emi-galv__pivot', cx, cy, r: 0.08 * r });
