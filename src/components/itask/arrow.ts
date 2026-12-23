@@ -116,6 +116,10 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 				s.textContent = r.sub;
 				letter.append(s);
 			}
+			if (r.vec) {
+				const [lx, ly] = [letter.getBBox().x + 2, Number(letter.getAttribute('y')) - 15];
+				q<SVGPathElement>('[data-vec]').setAttribute('d', `M${lx.toFixed(1)} ${ly.toFixed(1)}h11m-3.5 -3l3.5 3l-3.5 3`);
+			}
 			paint();
 		},
 		onChange: (f) => (changed = f),

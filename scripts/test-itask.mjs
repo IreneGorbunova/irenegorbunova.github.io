@@ -36,5 +36,9 @@ key(pressure, '24', ['trap0']);
 key(pressure, '40', []);
 key(pressure, '23500', ['trap1']);
 right(pressure, '2350', '2400');
+key({ value: 1000, unit: '', tol: 20, traps: [{ value: 1800, hint: '' }, { value: 1780, hint: '' }] }, '1780', ['trap1']);
 assert.equal(parseNumber(''), null);
+
+// a hint under the first thing of the right order could never be seen
+assert.throws(() => messages({ ask: '', why: '', answer: { kind: 'order', right: ['a', 'b'], reverse: '', wrong: { a: 'x' } } }));
 console.log('itask: all typed answers judged as expected');

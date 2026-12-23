@@ -43,6 +43,8 @@ export interface ArrowAnswer {
 	color: 'red' | 'green' | 'blue' | 'gold';
 	letter: string;
 	sub?: string;
+	/** the letter carries the vector arrow, as in the pictures of grades 9–11 */
+	vec?: boolean;
 	/** hints for wrong points, by the point's id, and for wrong directions at the right point */
 	points?: Record<string, string>;
 	dirs?: Partial<Record<Dir, string>>;
@@ -144,6 +146,8 @@ export const messages = (q: Question): Message[] => {
 	else if (a.kind === 'order') {
 		add('empty', 'ask', 'Поставьте все номера: нажимайте по порядку, начиная с первого.');
 		add('reverse', 'no', a.reverse);
+		// a hint belongs to the thing that was put too early; the first one of the right order cannot be
+		if (a.wrong?.[a.right[0]]) throw new Error(`a hint that nobody can see: «${a.wrong[a.right[0]]}»`);
 		for (const [id, hint] of Object.entries(a.wrong ?? {})) add(`item:${id}`, 'no', hint);
 	} else if (a.kind === 'pick') {
 		add('empty', 'ask', a.exact ? `Сколько нужно отметить: ${a.right.length}.` : 'Сначала отметьте ответ.');
@@ -168,7 +172,7 @@ export const messages = (q: Question): Message[] => {
 export type Rule =
 	| { kind: 'number'; value: number; unit: string; tol: number; traps: number[] }
 	| { kind: 'option'; right: number }
-	| { kind: 'arrow'; at: string; dir: Dir; color: string; letter: string; sub: string }
+	| { kind: 'arrow'; at: string; dir: Dir; color: string; letter: string; sub: string; vec: boolean }
 	| { kind: 'order'; right: string[] }
 	| { kind: 'pick'; right: string[]; exact: boolean }
 	| { kind: 'turn'; value: number; tol: number; period: number; traps: number[]; zero: number };
@@ -179,7 +183,7 @@ export const rule = (a: Answer): Rule => {
 	if (a.kind === 'order') return { kind: 'order', right: a.right };
 	if (a.kind === 'pick') return { kind: 'pick', right: a.right, exact: a.exact ?? false };
 	if (a.kind === 'turn') return { kind: 'turn', value: a.value, tol: a.tol ?? 5, period: a.period ?? 360, traps: (a.traps ?? []).map((t) => t.value), zero: a.readout?.zero ?? 0 };
-	return { kind: 'arrow', at: a.at, dir: a.dir, color: a.color, letter: a.letter, sub: a.sub ?? '' };
+	return { kind: 'arrow', at: a.at, dir: a.dir, color: a.color, letter: a.letter, sub: a.sub ?? '', vec: a.vec ?? false };
 };
 
 /** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «4 км/ч» → a number and the unit written after it; null when there is no number. */
@@ -224,9 +228,10 @@ export const judge = (r: Rule, given: Given): Verdict => {
 		if (!n) return { result: 'unfinished', keys: ['empty'] };
 		if (n.unit && plainUnit(n.unit) !== plainUnit(r.unit)) return { result: 'unfinished', keys: ['unit'] };
 		if (near(n.value, r.value, r.tol)) return right;
-		// a trap far below the answer is as narrow as it is small: its hint must not catch other numbers
-		const i = r.traps.findIndex((t) => near(n.value, t, r.value ? r.tol * Math.min(1, Math.abs(t / r.value)) : r.tol));
-		return { result: 'wrong', keys: i < 0 ? [] : [`trap${i}`] };
+		// a trap far below the answer is as narrow as it is small: its hint must not catch other numbers; of two traps the nearer one counts
+		const caught = r.traps.map((t, i) => ({ t, i })).filter(({ t }) => near(n.value, t, r.value ? r.tol * Math.min(1, Math.abs(t / r.value)) : r.tol));
+		caught.sort((a, b) => Math.abs(n.value - a.t) - Math.abs(n.value - b.t));
+		return { result: 'wrong', keys: caught.length ? [`trap${caught[0].i}`] : [] };
 	}
 	if (r.kind === 'option' && given.kind === 'option') return given.index === r.right ? right : { result: 'wrong', keys: [`option${given.index}`] };
 	if (r.kind === 'arrow' && given.kind === 'arrow') {
