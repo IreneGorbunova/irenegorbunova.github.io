@@ -186,8 +186,13 @@ export const rule = (a: Answer): Rule => {
 	return { kind: 'arrow', at: a.at, dir: a.dir, color: a.color, letter: a.letter, sub: a.sub ?? '', vec: a.vec ?? false };
 };
 
-/** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «4 км/ч» → a number and the unit written after it; null when there is no number. */
+// «1/2», «-3/4 Ом», «2,5/5»; looked for in the text as typed, where «2²» and «1½» are not yet the digits 22 and 11/2
+const FRACTION = /^\s*([+\-−–]?)\s*(\d+(?:[.,]\d+)?)\s*[/⁄]\s*(\d+(?:[.,]\d+)?)\s*(.*)$/;
+/** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «1/2», «4 км/ч» → a number and the unit written after it; null when there is no number. */
 export const parseNumber = (text: string): { value: number; unit: string } | null => {
+	const part = FRACTION.exec(text);
+	const [over, under] = part ? [part[2], part[3]].map((v) => Number(v.replace(',', '.'))) : [0, 0];
+	if (part && under) return { value: (/[−–-]/.test(part[1]) ? -over : over) / under, unit: part[4].trim() };
 	// NFKC: a superscript becomes a digit, a narrow space a space
 	const m = /^([+-]?)\s*(\d[\d\s]*(?:[.,]\d+)?|[.,]\d+)\s*(?:[·⋅•*×xх]\s*10\s*\^?\s*([+-]?\d+))?\s*(.*)$/.exec(text.normalize('NFKC').replace(/[−–]/g, '-').trim());
 	if (!m) return null;

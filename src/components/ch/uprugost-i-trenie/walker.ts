@@ -1,5 +1,5 @@
 /**
- * The person of FrictionTask.astro in the middle of a step to the right: the ball of the rear foot pushes off, the heel of the front foot has just
+ * The person of FrictionTask.astro in the middle of a step to the right: the toe of the rear foot pushes off, the heel of the front foot has just
  * touched the ground. `REAR` and `FRONT` are these two places of contact, `MIDDLE` the middle of the body; the points of the question stand there.
  * One pose, drawn once. A man of 172 см, 1,2 units per см, a step of 70 см.
  */
@@ -24,7 +24,7 @@ export const drawWalker = (g: SVGGElement) => {
 	figure(g, { s: S, H: 172, clothes: 'indoor', shirt: 'hm-blue', hair: 'short', name: 'walker' }).pose({
 		hip: { x: 153, y: 142 },
 		lean: 0.05,
-		ankles: [ankle(REAR, 13, 7, push), ankle(FRONT, -7.5, 7, land)],
+		ankles: [ankle(REAR, 20, 7, push), ankle(FRONT, -7.5, 7, land)],
 		feet: [push, land],
 		planted: [true, true],
 		hands: [{ arm: [down - 0.42, 0.35], pose: 'relaxed' }, { arm: [down + 0.36, 0.2], pose: 'relaxed' }],

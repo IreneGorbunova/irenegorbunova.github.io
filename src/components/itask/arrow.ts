@@ -104,6 +104,7 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 			root.classList.remove('is-done');
 			root.style.removeProperty('--it-arrow');
 			letter.replaceChildren();
+			q('[data-vec]').removeAttribute('d');
 			for (const p of [...points, ...marks]) p.tabIndex = active ? 0 : -1;
 			paint();
 		},

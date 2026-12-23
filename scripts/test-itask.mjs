@@ -11,6 +11,16 @@ right({ value: 0.004, unit: 'К⁻¹' }, '0,004', '0.004', ',004', '4·10⁻³',
 right({ value: -600, unit: 'Дж' }, '−600', '-600', '–600 Дж', '- 600');
 right({ value: 1200, unit: 'м' }, '1 200', '1200', '1\u00a0200 м', '1,2·10^3');
 
+// a fraction is a number too; a date, two bars, a division by zero and a mixed number are not
+right({ value: 0.5, unit: 'Ом' }, '1/2', '1 / 2', '1\u20442', '2,5/5', '2.5 / 5', '1/2 Ом');
+right({ value: 0.75, unit: 'Ом' }, '3/4 Ом', '3/4');
+right({ value: 0.75, unit: 'м/с²' }, '3/4 м/с²', '30/40 м/с2');
+right({ value: -0.5, unit: 'Ом' }, '-1/2', '−1/2', '– 1 / 2 Ом');
+key({ value: 0.5, unit: 'Ом', traps: [{ value: 2, hint: '' }] }, '6/3', ['trap0']);
+for (const unit of ['Ом', '']) for (const t of ['1/0', '0/0', '12/05/2026', '1/2/3', '12.05.2026', '23.12/2026/1', '1 1/2', '1½', '1/2²', '2²/4', '1/2·10³', '1/2 3']) key({ value: 0.5, unit }, t, ['unit']);
+for (const t of ['/2', '1/', '1/а', 'a/2', '-/2']) assert.equal(verdict({ value: 0.5, unit: 'Ом' }, t).result, 'unfinished', `«${t}»`);
+key({ value: 0.5, unit: 'Ом' }, '1/2 кОм', ['unit']);
+
 // the right unit is right in every spelling
 right({ value: 8, unit: 'Н·м' }, '8 Нм', '8 Н·м', '8 н*м', '8Hм');
 right({ value: 200, unit: 'Н' }, '200 H', '200 н', '200Н');
