@@ -13,7 +13,8 @@
 export type Dir = 'up' | 'up-right' | 'right' | 'down-right' | 'down' | 'down-left' | 'left' | 'up-left';
 export type Change = 'up' | 'down' | 'same';
 
-/** A number with a unit: right within `tol` (absolute). `traps` are typical wrong numbers, each with its own hint. */
+/** A number with a unit: right within `tol` (absolute). `traps` are typical wrong numbers, each with its own hint; `tol` holds for them too, in proportion for
+ * those smaller than the answer. */
 export interface NumberAnswer {
 	kind: 'number';
 	value: number;
@@ -136,7 +137,7 @@ export const messages = (q: Question): Message[] => {
 	const add = (key: string, tone: Tone, html?: string) => html && list.push({ key, tone, html });
 	if (a.kind === 'number') {
 		add('empty', 'ask', 'Впишите число, например 2,5.');
-		add('unit', 'ask', `Нужен ответ в других единицах: ${a.unit}.`);
+		add('unit', 'ask', `Впишите только число.${a.unit && ` Единицы ответа: ${a.unit.replace(/\.$/, '')}.`}`);
 		a.traps?.forEach((t, i) => add(`trap${i}`, 'no', t.hint));
 	} else if (a.kind === 'choice') a.options.forEach((o, i) => i !== a.right && add(`option${i}`, 'no', o.hint));
 	else if (a.kind === 'change') CHANGES.forEach((c, i) => c.change !== a.right && add(`option${i}`, 'no', a.hints[c.change]));
@@ -181,13 +182,21 @@ export const rule = (a: Answer): Rule => {
 	return { kind: 'arrow', at: a.at, dir: a.dir, color: a.color, letter: a.letter, sub: a.sub ?? '' };
 };
 
-/** «0,5», «0.5», «−3», «1 200», «4 км/ч» → a number and the unit written after it; null when there is no number. */
+/** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «4 км/ч» → a number and the unit written after it; null when there is no number. */
 export const parseNumber = (text: string): { value: number; unit: string } | null => {
-	const m = /^([+\-−–]?)\s*(\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?|[.,]\d+)\s*(\D*)$/.exec(text.trim());
+	// NFKC: a superscript becomes a digit, a narrow space a space
+	const m = /^([+-]?)\s*(\d[\d\s]*(?:[.,]\d+)?|[.,]\d+)\s*(?:[·⋅•*×xх]\s*10\s*\^?\s*([+-]?\d+))?\s*(.*)$/.exec(text.normalize('NFKC').replace(/[−–]/g, '-').trim());
 	if (!m) return null;
-	const value = Number(m[2].replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'));
-	if (!Number.isFinite(value)) return null;
-	return { value: /[-−–]/.test(m[1]) ? -value : value, unit: m[3].trim() };
+	const value = Number(`${m[1]}${m[2].replace(/\s/g, '').replace(',', '.')}e${m[3] ?? 0}`);
+	return Number.isFinite(value) ? { value, unit: m[4].trim() } : null;
+};
+const LOOKALIKE: Record<string, string> = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х' };
+const WORDS: Record<string, string> = { час: 'ч', часа: 'ч', часов: 'ч', сек: 'с', раза: 'раз', руб: '₽', рублей: '₽', '°': '°с' };
+/** One spelling for «Н·м» and «Нм», «м/с²» and «м/с2», «Н» and a Latin «H». The case matters only in a first «м»: мДж and МДж differ. */
+const plainUnit = (unit: string): string => {
+	const letters = [...unit.normalize('NFKC').replace(/[−–]/g, '-').replace(/[\s.·⋅•*^]/g, '')];
+	const small = letters.map((l) => LOOKALIKE[l.toLowerCase()] ?? l.toLowerCase()).join('');
+	return /^[MМ]/.test(letters.join('')) && /^м[а-я]/.test(small) ? `М${small.slice(1)}` : (WORDS[small] ?? small);
 };
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol + 1e-9 * Math.max(1, Math.abs(b));
 
@@ -213,9 +222,10 @@ export const judge = (r: Rule, given: Given): Verdict => {
 	if (r.kind === 'number' && given.kind === 'number') {
 		const n = parseNumber(given.text);
 		if (!n) return { result: 'unfinished', keys: ['empty'] };
-		if (n.unit && n.unit.replace(/[\s.]/g, '').toLowerCase() !== r.unit.replace(/[\s.]/g, '').toLowerCase()) return { result: 'unfinished', keys: ['unit'] };
+		if (n.unit && plainUnit(n.unit) !== plainUnit(r.unit)) return { result: 'unfinished', keys: ['unit'] };
 		if (near(n.value, r.value, r.tol)) return right;
-		const i = r.traps.findIndex((t) => near(n.value, t, r.tol));
+		// a trap far below the answer is as narrow as it is small: its hint must not catch other numbers
+		const i = r.traps.findIndex((t) => near(n.value, t, r.value ? r.tol * Math.min(1, Math.abs(t / r.value)) : r.tol));
 		return { result: 'wrong', keys: i < 0 ? [] : [`trap${i}`] };
 	}
 	if (r.kind === 'option' && given.kind === 'option') return given.index === r.right ? right : { result: 'wrong', keys: [`option${given.index}`] };

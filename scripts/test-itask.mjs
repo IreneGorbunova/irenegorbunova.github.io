@@ -1,0 +1,40 @@
+/** What a pupil may type into a task with a number (src/components/itask/spec.ts). Run: node scripts/test-itask.mjs */
+import assert from 'node:assert/strict';
+import { judge, messages, parseNumber, rule } from '../src/components/itask/spec.ts';
+
+const verdict = (answer, text) => judge(rule({ kind: 'number', ...answer }), { kind: 'number', text });
+const right = (answer, ...texts) => texts.forEach((t) => assert.equal(verdict(answer, t).result, 'right', `«${t}» for ${answer.value} ${answer.unit}`));
+const key = (answer, text, expected) => assert.deepEqual(verdict(answer, text).keys, expected, `«${text}» for ${answer.value} ${answer.unit}`);
+
+// numbers in every usual spelling
+right({ value: 0.004, unit: 'К⁻¹' }, '0,004', '0.004', ',004', '4·10⁻³', '4*10^-3', '4 · 10−3', '0,004 К-1', '4·10⁻³ К⁻¹');
+right({ value: -600, unit: 'Дж' }, '−600', '-600', '–600 Дж', '- 600');
+right({ value: 1200, unit: 'м' }, '1 200', '1200', '1\u00a0200 м', '1,2·10^3');
+
+// the right unit is right in every spelling
+right({ value: 8, unit: 'Н·м' }, '8 Нм', '8 Н·м', '8 н*м', '8Hм');
+right({ value: 200, unit: 'Н' }, '200 H', '200 н', '200Н');
+right({ value: 1, unit: 'ч' }, '1 час', '1 ч.', '1ч');
+right({ value: 10, unit: 'м/с²' }, '10 м/с2', '10 м/с^2', '10 м / с²');
+right({ value: 748, unit: 'мм рт. ст.' }, '748 мм рт ст', '748 мм рт. ст.', '748');
+right({ value: 3, unit: 'раза' }, '3 раз', '3 раза');
+right({ value: 20, unit: '°C' }, '20 °С', '20°', '20 ℃');
+
+// another unit, or none expected: the pupil is asked for the number alone and loses nothing
+key({ value: 500, unit: 'Дж' }, '0,5 кДж', ['unit']);
+key({ value: 5, unit: 'МДж' }, '5 мДж', ['unit']);
+key({ value: 2, unit: '' }, '2 м', ['unit']);
+key({ value: 2, unit: 'м' }, 'два', ['empty']);
+const said = (unit) => messages({ ask: '', why: '', answer: { kind: 'number', value: 1, unit } }).find((m) => m.key === 'unit').html;
+assert.equal(said('мм рт. ст.'), 'Впишите только число. Единицы ответа: мм рт. ст.');
+assert.equal(said('Н·м'), 'Впишите только число. Единицы ответа: Н·м.');
+assert.equal(said(''), 'Впишите только число.');
+
+// a trap keeps to its own neighborhood
+const pressure = { value: 2352, unit: 'Па', tol: 50, traps: [{ value: 24, hint: '' }, { value: 23520, hint: '' }] };
+key(pressure, '24', ['trap0']);
+key(pressure, '40', []);
+key(pressure, '23500', ['trap1']);
+right(pressure, '2350', '2400');
+assert.equal(parseNumber(''), null);
+console.log('itask: all typed answers judged as expected');
