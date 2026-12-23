@@ -1,5 +1,5 @@
 /**
- * Letters and arrows of forces in the figures added to «Силы в механике» in December 2026, usable at build time and in
+ * Letters and arrows of forces in the figures added to «Силы в механике» (now «Тяготение и вес» and «Упругость и трение») in December 2026, usable at build time and in
  * the browser. `vlab` gives the markup of a letter of a vector with its small arrow, centered at (0, 0) of its group:
  * `pre` is a factor without an arrow («m» in mg⃗), `sub` a subscript. Colors: the CSS variable --c of the group.
  */

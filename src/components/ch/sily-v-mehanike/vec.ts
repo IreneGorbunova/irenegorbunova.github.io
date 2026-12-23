@@ -1,5 +1,5 @@
 /**
- * Vector arrows over letters in the SVG pictures of «Силы в механике» (Irina, 23 and 28 Nov 2026: a vector's letter
+ * Vector arrows over letters in the SVG pictures of «Тяготение и вес» and «Упругость и трение» (Irina, 23 and 28 Nov 2026: a vector's letter
  * carries an arrow in figure labels too). A <text data-vec="i"> gets a short arrow over its character number i (0 by
  * default; «mg» uses 1, the arrow over g), drawn as a path with the class `vec-arrow vc-<data-vc>` (the component colors
  * it, so a theme switch recolors it); measured in the browser, so it sits right in every font. Call once per root.

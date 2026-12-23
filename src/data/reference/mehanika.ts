@@ -154,7 +154,7 @@ export const mehanika: RefTable[] = [
 			row('сталь (коньки) по льду', ['0,02–0,03', '0,015']),
 		],
 		note: 'Сухие поверхности. Значения приблизительные: они зависят от обработки и чистоты поверхностей.',
-		links: ['10-klass/dinamika/sily-v-mehanike#сила-трения', '7-klass/vzaimodeystvie-tel/slozhenie-sil-trenie#сила-трения'],
+		links: ['10-klass/dinamika/uprugost-i-trenie#сила-трения', '7-klass/vzaimodeystvie-tel/slozhenie-sil-trenie#сила-трения'],
 		sources: [
 			{ id: 'enohovich', at: 'с. 76, табл. 70' },
 			{ id: 'wiki', at: '«Сила трения скольжения», таблица (взята из справочника, те же числа)' },

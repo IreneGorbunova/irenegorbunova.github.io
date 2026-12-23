@@ -150,6 +150,12 @@ const MOVES = [
 		to: 'uchebnik/10-klass/elektrodinamika/zakon-oma-dlya-polnoy-cepi',
 		ids: ['storonnie-sily', 'eds', 'zakon-oma-polnoy-cepi', 'napryazhenie-na-polyusah', 'korotkoe-zamykanie', 'kpd-istochnika', 'kondensator-v-cepi'],
 	},
+	// 23 Dec 2026: «Силы в механике» was split into «Тяготение и вес» and «Упругость и трение».
+	{
+		from: 'uchebnik/10-klass/dinamika/sily-v-mehanike',
+		to: 'uchebnik/10-klass/dinamika/uprugost-i-trenie',
+		ids: ['zakon-guka', 'soedinenie-pruzhin', 'sila-treniya', 'naklon-na-povorote', 'sila-soprotivleniya'],
+	},
 ];
 
 /** Old card key → new card key. */
