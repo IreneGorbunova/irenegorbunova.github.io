@@ -1,0 +1,90 @@
+---
+/**
+ * Two photographs of the same wing (prize of 2023): the flash of the left one lasts a whole beat of the wings, of the right one a fortieth of a beat.
+ * The photograph is the sum of all positions of the wing that the flash has lit. A tiny hummingbird: up to 80 beats a second
+ * (nobelprize.org, popular information 2023); here a beat takes 2,4 s, about 190 times slower.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+
+const wing = 'M0 0 C-5 -14 -15 -40 -9 -58 C-3 -66 6 -50 8 -34 C9 -20 6 -8 3 0Z';
+const bird = 'M-30 34 C-22 26 -14 14 -4 4 C2 -4 8 -8 15 -9 C18 -13 25 -13 28 -8 L52 -4 L28 -4 C26 2 18 5 14 10 C8 19 -4 24 -14 28 L-26 40 L-27 34 L-36 38Z';
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm flp not-content" data-flp>
+	<svg class="g7__svg" viewBox="0 0 280 196" role="img" aria-label="Два снимка колибри. При долгой вспышке крылья смазались в веер, при короткой видно каждое крыло">
+		{['long', 'short'].map((kind, k) => (
+			<g transform={`translate(${k * 142} 0)`} data-kind={kind}>
+				<rect class="flp__film" x="2" y="4" width="134" height="150" rx="6" />
+				<rect class="flp__light" x="2" y="4" width="134" height="150" rx="6" data-light />
+				<g transform="translate(62 92)">
+					<g data-trace>{Array.from({ length: 40 }, () => <path class="flp__wing" d={wing} opacity="0" />)}</g>
+					<path class="flp__bird" d={bird} />
+					<circle class="flp__eye" cx="22" cy="-7" r="1.6" />
+					<path class="flp__wing" d={wing} data-wing />
+				</g>
+				<text x="69" y="177" text-anchor="middle">{k ? 'короткая' : 'долгая вспышка'}</text>
+			</g>
+		))}
+	</svg>
+	<figcaption class="g7__caption">Колибри делает до 80&nbsp;взмахов в секунду, здесь они замедлены. Для электрона нужны вспышки в аттосекунды.</figcaption>
+</figure>
+
+<style is:global>
+	.flp__film {
+		fill: hsl(222, 30%, 24%);
+	}
+	.flp__light {
+		fill: hsl(205, 60%, 86%);
+	}
+	.flp__bird {
+		fill: hsl(158, 55%, 34%);
+	}
+	.flp__eye {
+		fill: white;
+	}
+	.flp__wing {
+		fill: hsl(265, 45%, 45%);
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const BEAT = 2.4; // s a beat
+	const START = 1.2; // s, the flash begins
+	const SHOW = 3; // s the photograph is looked at
+	const angle = (t: number) => 14 + 62 * Math.cos((2 * Math.PI * t) / BEAT); // degrees from «up»
+	const TOTAL = START + BEAT + SHOW;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-flp]')) {
+		const parts = [...root.querySelectorAll<SVGElement>('[data-kind]')].map((g) => ({
+			from: g.dataset.kind === 'long' ? START : START + BEAT * 0.3,
+			long: g.dataset.kind === 'long' ? BEAT : BEAT / 40,
+			light: g.querySelector('[data-light]')!,
+			wing: g.querySelector('[data-wing]')!,
+			trace: [...g.querySelector('[data-trace]')!.children],
+		}));
+		for (const p of parts) p.trace.forEach((w, i) => w.setAttribute('transform', `rotate(${angle(p.from + (p.long * (i + 0.5)) / p.trace.length).toFixed(1)})`));
+		let t = START + BEAT + 0.5;
+		const draw = () => {
+			for (const p of parts) {
+				const photo = clamp((t - START - BEAT) / 0.3) * (1 - clamp((t - TOTAL + 0.3) / 0.3)); // 1 while the photograph is shown
+				const lit = t >= p.from && t < p.from + Math.max(p.long, 0.12) ? 1 : 0;
+				p.light.setAttribute('opacity', String(Math.max(lit * 0.9, photo)));
+				p.wing.setAttribute('transform', `rotate(${angle(t).toFixed(1)})`);
+				p.wing.setAttribute('opacity', (0.75 * (1 - photo)).toFixed(2));
+				const short = p.long < 1;
+				p.trace.forEach((w, i) => {
+					const taken = t > p.from + (p.long * i) / p.trace.length ? 1 : 0;
+					w.setAttribute('opacity', (Math.min(taken, photo) * (short ? 0.2 : 0.085)).toFixed(3));
+				});
+			}
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>

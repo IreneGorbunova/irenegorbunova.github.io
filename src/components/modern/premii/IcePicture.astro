@@ -1,0 +1,124 @@
+---
+/**
+ * A neutrino hits a nucleus in the ice at the South Pole, and the sensors of IceCube see the blue light of the muon (prize of 2026).
+ * Geometry and times in ice.ts: 5160 sensors on 86 cables at 1450…2450 м, 1 км³ (nobelprize.org, popular information 2026).
+ * The clock: 1 км / c = 3,34 мкс is shown in 3,34 с, a million times slower. 1 км = 150 units.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+import { SENSORS } from './ice';
+
+const X = 88;
+const Y = 56;
+const K = 150;
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm icp not-content" data-icp>
+	<svg class="g7__svg" viewBox="0 0 280 232" role="img" aria-label="Разрез льда у Южного полюса. На глубине от 1450 до 2450 метров висят датчики света. Нейтрино прилетает снизу, сталкивается с ядром, и датчики один за другим видят голубую вспышку">
+		<rect class="pm__night" width="280" height="232"></rect>
+		<rect class="icp__ice" y="16" width="280" height="216"></rect>
+		<path class="icp__snow" d="M0 17 Q40 13 80 16 T170 15 T280 17 L280 21 L0 21Z"></path>
+		{Array.from({ length: 9 }, (_, i) => <path class="icp__cable" d={`M${X + i * 0.125 * K} 18 V${Y + K}`} />)}
+		<path class="icp__cut" d="M0 36 q20 -8 40 0 t40 0 t40 0 t40 0 t40 0 t40 0 t40 0"></path>
+		<g data-dots>{SENSORS.map((s) => <circle class="icp__dot" cx={X + s.x * K} cy={Y + s.y * K} r="1.7" />)}</g>
+		<path class="icp__nu" data-nu></path>
+		<path class="icp__front" data-front></path>
+		<path class="icp__mu" data-mu></path>
+		<g data-glow>{SENSORS.map((s) => <circle class="icp__glow" cx={X + s.x * K} cy={Y + s.y * K} r="0" />)}</g>
+		<circle class="icp__hit" data-hit r="0"></circle>
+		<text class="on-night" x="6" y={Y + 5}>1450 м</text>
+		<text class="on-night" x="6" y={Y + K + 5}>2450 м</text>
+		<text class="on-night" x="6" y="178">нейтрино</text>
+	</svg>
+	<figcaption class="g7__caption">Точки — датчики света, показана малая их часть. Время замедлено в миллион раз, лёд над датчиками вырезан.</figcaption>
+</figure>
+
+<style is:global>
+	.icp__ice {
+		fill: hsl(212, 45%, 20%);
+	}
+	.icp__snow {
+		fill: hsl(210, 40%, 92%);
+	}
+	.icp__cable {
+		stroke: hsl(210, 30%, 45%);
+		stroke-width: 0.7;
+	}
+	.icp__cut {
+		fill: none;
+		stroke: hsl(228, 38%, 11%);
+		stroke-width: 4;
+	}
+	.icp__dot {
+		fill: hsl(210, 35%, 68%);
+	}
+	.icp__glow {
+		fill: hsl(196, 100%, 78%);
+	}
+	.icp__nu {
+		fill: none;
+		stroke: white;
+		stroke-width: 1.8;
+		stroke-dasharray: 5 5;
+	}
+	.icp__mu {
+		fill: none;
+		stroke: white;
+		stroke-width: 1.8;
+	}
+	.icp__front {
+		fill: none;
+		stroke: hsl(196, 100%, 72%);
+		stroke-width: 2.2;
+		stroke-linejoin: round;
+	}
+	.icp__hit {
+		fill: hsl(196, 100%, 88%);
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+	import { DIR, FLASHES, HIT, N } from './ice';
+
+	const S = 1 / 3.34; // км of light a second of the picture
+	const COME = 0.46; // км of the way of the neutrino before the collision
+	const GO = 1.05; // км of the way of the muon in the picture
+	const px = (l: number, side = 0) => `${(88 + (HIT.x + l * DIR.x - side * DIR.y) * 150).toFixed(1)} ${(56 + (HIT.y + l * DIR.y + side * DIR.x) * 150).toFixed(1)}`;
+	const END = (COME + GO + 0.25) / S; // s; then the picture stands and fades
+	const TOTAL = END + 2.6;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-icp]')) {
+		const get = (n: string) => root.querySelector<SVGElement>(`[data-${n}]`)!;
+		const [nu, mu, front, hit] = [get('nu'), get('mu'), get('front'), get('hit')];
+		const glow = [...get('glow').children] as SVGElement[];
+		const [hx, hy] = px(0).split(' ');
+		hit.setAttribute('cx', hx);
+		hit.setAttribute('cy', hy);
+		let t = 3.2;
+		const draw = () => {
+			const l = t * S - COME; // км after the collision
+			const fade = 1 - clamp((t - END - 1.2) / 1.2);
+			nu.setAttribute('d', `M${px(-COME)} L${px(Math.min(0, l))}`);
+			nu.setAttribute('opacity', String(fade));
+			const m = clamp(l / GO) * GO;
+			mu.setAttribute('d', l > 0 ? `M${px(0)} L${px(m)}` : '');
+			mu.setAttribute('opacity', String(fade));
+			// the front of the light: from the muon back at the angle whose sine is 1/n, as long as the light from the collision has gone
+			const long = Math.min(m, 0.42) * (1 - 1 / N ** 2);
+			const wide = Math.min(m, 0.42) * Math.sqrt(1 - 1 / N ** 2) * (1 / N);
+			front.setAttribute('d', l > 0 && l < GO ? `M${px(m - long, wide)} L${px(m)} L${px(m - long, -wide)}` : '');
+			hit.setAttribute('r', l > 0 ? (7 * Math.exp(-l * 9) + 2.4 * fade).toFixed(1) : '0');
+			FLASHES.forEach((f, i) => {
+				const dt = l - f.t;
+				const a = dt > 0 && f.light > 0.02 ? Math.sqrt(f.light) * (0.62 + 0.38 * Math.exp(-dt * 7)) * fade : 0;
+				glow[i].setAttribute('r', (a * 8.5).toFixed(1));
+			});
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>

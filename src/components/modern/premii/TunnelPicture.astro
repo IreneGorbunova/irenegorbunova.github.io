@@ -1,0 +1,130 @@
+---
+/**
+ * The way out of the state without voltage (prize of 2025). The state of the whole circuit is drawn as a ball in the hollow of the curve
+ * V = 3u² − 2u³ (the curve of a Josephson contact near its largest current); its energy is 0,42 of the barrier. By the usual mechanics the
+ * ball stays in the hollow for ever; it comes out behind the barrier at the same height, that is with the same energy, and runs down:
+ * a voltage appears. Below: two superconductors with a thin layer between them, the current goes all the time, the voltmeter jumps from 0.
+ * The ball outside moves by the usual mechanics of this curve. The clock is not real. Source: nobelprize.org, popular information 2025.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+
+const V = (u: number) => 3 * u * u - 2 * u ** 3;
+const pts = Array.from({ length: 89 }, (_, i) => -0.62 + i * 0.025).map((u) => `${(84 + 82 * u).toFixed(1)} ${(118 - 76 * V(u)).toFixed(1)}`);
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm tnp not-content" data-tnp>
+	<svg class="g7__svg" viewBox="0 0 280 236" role="img" aria-label="Шарик лежит в ямке за барьером, и энергии перебраться через него не хватает. Вдруг он оказывается по другую сторону, скатывается вниз, и стрелка вольтметра отклоняется от нуля">
+		<path class="tnp__hill" d={`M${pts.join(' L')} L33 150Z`}></path>
+		<path class="tnp__edge" d={`M${pts.join(' L')}`}></path>
+		<path class="tnp__level" d="M56 77 H193"></path>
+		<circle class="tnp__ball" data-ball r="8"></circle>
+		<text x="166" y="30" text-anchor="middle">барьер</text>
+		<rect class="tnp__sc" x="14" y="168" width="112" height="16" rx="3"></rect>
+		<rect class="tnp__sc" x="130" y="168" width="112" height="16" rx="3"></rect>
+		<g data-flow>{Array.from({ length: 10 }, () => <circle class="tnp__q" cy="176" r="2.4" />)}</g>
+		<path class="pm__line" d="M100 184 V212 H112 M156 184 V212 H144"></path>
+		<circle class="tnp__meter" cx="128" cy="212" r="17"></circle>
+		<path class="tnp__needle" data-needle d="M128 220 V200"></path>
+		<text x="152" y="230">напряжение</text>
+	</svg>
+	<figcaption class="g7__caption">Шарик изображает состояние всей цепи. Как только он оказывается за барьером, между двумя сверхпроводниками появляется напряжение.</figcaption>
+</figure>
+
+<style is:global>
+	.tnp__hill {
+		fill: color-mix(in oklab, var(--ig-vx) 18%, var(--sl-color-bg));
+	}
+	.tnp__edge {
+		fill: none;
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.8;
+	}
+	.tnp__level {
+		stroke: var(--g7-gold);
+		stroke-width: 1.2;
+		stroke-dasharray: 3 5;
+	}
+	.tnp__ball {
+		fill: var(--g7-gold);
+	}
+	.tnp__sc {
+		fill: color-mix(in oklab, var(--ig-vx) 60%, var(--sl-color-bg));
+	}
+	.tnp__q {
+		fill: var(--sl-color-white);
+	}
+	.tnp__meter {
+		fill: var(--sl-color-bg);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.8;
+	}
+	.tnp__needle {
+		stroke: var(--g7-red);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const V = (u: number) => 3 * u * u - 2 * u ** 3;
+	const root3 = (lo: number, hi: number, e: number) => {
+		for (let i = 0; i < 40; i++) {
+			const m = (lo + hi) / 2;
+			if (V(m) - e > 0 === V(lo) - e > 0) lo = m;
+			else hi = m;
+		}
+		return lo;
+	};
+	const E = 0.42;
+	const [IN, OUT] = [root3(0, 1, E), root3(1, 1.5, E)]; // the edges of the barrier for this energy
+	const LEFT = root3(-1, 0, E); // the edge of the hollow
+	const WAIT = 4.2; // s in the hollow
+	const PASS = 0.35;
+	// the run down: u'' = −V′/2 · K, u from OUT, table for 3 s
+	const run: number[] = [];
+	for (let u = OUT, w = 0, i = 0; i < 600; i++) {
+		run.push(u);
+		w += 0.1 * (6 * u * u - 6 * u) * 0.005;
+		u = Math.min(2.4, u + w * 0.005);
+	}
+	const TOTAL = 7.6;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-tnp]')) {
+		const ball = root.querySelector('[data-ball]')!;
+		const needle = root.querySelector('[data-needle]')!;
+		const flow = [...root.querySelector('[data-flow]')!.children];
+		let t = 1.2;
+		let q = 0;
+		const draw = () => {
+			const swing = Math.sin(t * 5.2);
+			let u = swing > 0 ? swing * IN * 0.86 : -swing * LEFT * 0.86;
+			let a = clamp(t / 0.4);
+			if (t > WAIT) {
+				const s = t - WAIT;
+				if (s < PASS) {
+					a = 1 - clamp(s / PASS);
+					if (s > PASS / 2) {
+						u = OUT;
+						a = clamp((2 * s) / PASS - 1);
+					} else a = 1 - (2 * s) / PASS;
+				} else u = run[Math.min(run.length - 1, Math.floor((s - PASS) / 0.005))];
+			}
+			if (u > 1.4) a *= 1 - clamp((V(u) + 0.1) / -0.3); // it leaves the picture
+			ball.setAttribute('cx', (84 + 82 * u).toFixed(1));
+			ball.setAttribute('cy', (118 - 76 * V(u) - 9).toFixed(1));
+			ball.setAttribute('opacity', a.toFixed(2));
+			const v = clamp((t - WAIT - PASS) / 0.25) * (1 - clamp((t - TOTAL + 0.5) / 0.4));
+			needle.setAttribute('transform', `rotate(${(-38 + 76 * v).toFixed(1)} 128 220)`);
+			flow.forEach((c, i) => c.setAttribute('cx', (18 + ((q * 22 + i * 22) % 220)).toFixed(1)));
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			q = (q + dt) % 10;
+			draw();
+			return true;
+		});
+	}
+</script>

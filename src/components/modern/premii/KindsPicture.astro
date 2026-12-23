@@ -1,0 +1,114 @@
+---
+/**
+ * Muon neutrinos from the atmosphere on their way to the detector Super-Kamiokande (prize of 2015): those from above fly some tens of kilometers and stay as they are,
+ * those from the other side of the Earth change into tau neutrinos. The color is the probability of finding a tau neutrino at this place,
+ * P = sin²(1,267·Δm²·L/E) with Δm² = 2,5·10⁻³ эВ² and the largest mixing, for the energy E = 25,7 ГэВ: then P = 1 after 12 740 км, the diameter of the Earth.
+ * 1 unit = 76 км; the detector is drawn hugely enlarged.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm kdp not-content" data-kdp>
+	<svg class="g7__svg" viewBox="0 0 280 236" role="img" aria-label="Земля в разрезе, наверху детектор. Мюонные нейтрино сверху долетают до него, не изменившись, а те, что идут снизу сквозь всю Землю, по дороге превращаются в тау-нейтрино">
+		<rect class="pm__night" width="280" height="236"></rect>
+		<circle class="kdp__air" cx="140" cy="132" r="90"></circle>
+		<circle class="kdp__earth" cx="140" cy="132" r="84"></circle>
+		<circle class="kdp__core" cx="140" cy="132" r="45"></circle>
+		{[[90, 168], [44, 116.7], [136, 116.7]].map(([deg, len]) => {
+			const a = (deg * Math.PI) / 180;
+			return <path class="kdp__way" d={`M140 48 l${(len * Math.cos(a)).toFixed(1)} ${(len * Math.sin(a)).toFixed(1)}`} />;
+		})}
+		<g data-nu></g>
+		<rect class="kdp__tank" x="129" y="42" width="22" height="16" rx="2"></rect>
+		<text class="on-night" x="162" y="26">детектор</text>
+		<path class="kdp__lead" d="M160 28 L150 40"></path>
+		<text class="kdp__mu" x="8" y="226">мюонные</text>
+		<text class="kdp__tau" x="8" y="26">тау</text>
+	</svg>
+	<figcaption class="g7__caption">Цвет показывает, какой вид нейтрино вероятнее поймать в этом месте. Рисунок для нейтрино с одной определённой энергией.</figcaption>
+</figure>
+
+<style is:global>
+	.kdp__air {
+		fill: hsl(205, 55%, 32%);
+	}
+	.kdp__earth {
+		fill: hsl(212, 18%, 32%);
+	}
+	.kdp__core {
+		fill: hsl(212, 14%, 39%);
+	}
+	.kdp__way {
+		stroke: hsl(210, 20%, 58%);
+		stroke-width: 0.8;
+		stroke-dasharray: 2 5;
+	}
+	.kdp__tank {
+		fill: hsl(200, 90%, 88%);
+		stroke: white;
+		stroke-width: 1.4;
+	}
+	.kdp__lead {
+		stroke: white;
+		stroke-width: 1;
+	}
+	.kdp .g7__svg .kdp__mu {
+		fill: hsl(200, 100%, 74%);
+	}
+	.kdp .g7__svg .kdp__tau {
+		fill: hsl(38, 100%, 62%);
+	}
+</style>
+
+<script>
+	import { loop } from '../../intro/scene';
+
+	const R = 84;
+	/** The share of tau neutrinos after a way of L units (2R = the diameter of the Earth). */
+	const tau = (L: number) => Math.sin(((Math.PI / 2) * L) / (2 * R)) ** 2;
+	const [BLUE, GOLD] = [
+		[122, 209, 255],
+		[255, 179, 61],
+	];
+	const color = (p: number) => `rgb(${BLUE.map((b, i) => Math.round(b + (GOLD[i] - b) * p)).join(' ')})`;
+	/** Ways to the detector: the direction they come from (degrees, 90 — from below) and their length in the picture. */
+	const WAYS = [
+		{ deg: 90, long: 2 * R },
+		{ deg: 44, long: 2 * R * Math.sin((44 * Math.PI) / 180) },
+		{ deg: 136, long: 2 * R * Math.sin((136 * Math.PI) / 180) },
+		{ deg: -78, long: 40 },
+		{ deg: -118, long: 40 },
+	];
+	const SPEED = 34; // units a second
+	const GAP = 42; // units between two neutrinos of one way
+	for (const root of document.querySelectorAll<HTMLElement>('[data-kdp]')) {
+		const box = root.querySelector('[data-nu]')!;
+		const flock = WAYS.flatMap(({ deg, long }, w) =>
+			Array.from({ length: Math.ceil(long / GAP) }, (_, i) => {
+				const el = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+				el.setAttribute('r', '4.6');
+				box.append(el);
+				const a = (deg * Math.PI) / 180;
+				return { el, long, span: Math.ceil(long / GAP) * GAP, at: i * GAP + w * 9, c: Math.cos(a), s: Math.sin(a), below: deg > 0 };
+			}),
+		);
+		let way = 0;
+		const draw = () => {
+			for (const f of flock) {
+				const l = (f.at + way) % f.span;
+				const left = f.long - l;
+				f.el.setAttribute('cx', (140 + f.c * left).toFixed(1));
+				f.el.setAttribute('cy', (48 + f.s * left).toFixed(1));
+				f.el.setAttribute('fill', color(f.below ? tau(l) : 0));
+				f.el.setAttribute('opacity', left < 0 ? '0' : Math.min(1, l / 6, left / 6).toFixed(2));
+			}
+		};
+		draw();
+		loop(root, (dt) => {
+			way = (way + SPEED * dt) % (GAP * 60);
+			draw();
+			return true;
+		});
+	}
+</script>

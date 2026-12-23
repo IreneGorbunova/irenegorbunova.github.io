@@ -1,0 +1,141 @@
+---
+/**
+ * The column of air of Manabe's calculation of 1967 (prize of 2021): on the left as it was, on the right with twice as much carbon dioxide. The ground sends
+ * infrared light up; a molecule of CO₂ takes it and sends it on in any direction, up or down, so with more molecules more of it comes back.
+ * The result of the calculation: over 2 °C warmer at the ground, colder in the upper air (nobelprize.org, popular information 2021). The way of a portion of
+ * light is drawn by chance; the molecules are drawn 6 and 12 and hugely enlarged, the thermometers show only the sign of the change.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+import { MOLECULES } from './warmth';
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm wmp not-content" data-wmp>
+	<svg class="g7__svg" viewBox="0 0 280 236" role="img" aria-label="Два столба воздуха. Земля посылает вверх инфракрасное излучение, молекулы углекислого газа поглощают его и посылают во все стороны. Где углекислого газа вдвое больше, у поверхности теплее, а наверху холоднее">
+		{MOLECULES.map((list, k) => (
+			<g transform={`translate(${k * 142} 0)`} data-air={k}>
+				<rect class="wmp__air" x="2" y="26" width="134" height="180" />
+				<path class="wmp__ground" d="M2 200 q20 -6 44 -2 t48 0 t42 0 V212 H2Z" />
+				{list.map(([x, y]) => (
+					<g transform={`translate(${x} ${y})`}>
+						<circle class="wmp__o" cx="-7" r="4.6" />
+						<circle class="wmp__o" cx="7" r="4.6" />
+						<circle class="wmp__c" r="5" />
+					</g>
+				))}
+				{Array.from({ length: 5 }, () => <path class="wmp__ray" data-ray />)}
+				{[44, 158].map((y, i) => (
+					<g transform={`translate(122 ${y})`}>
+						<rect class="wmp__tube" x="-4" y="-14" width="8" height="34" rx="4" />
+						<rect class="wmp__red" x="-1.7" y={k ? (i ? -9 : 7) : i ? 0 : 2} width="3.4" height={k ? (i ? 30 : 14) : i ? 21 : 19} />
+						<circle class="wmp__red" cy="22" r="6" />
+					</g>
+				))}
+				<text x="69" y="18" text-anchor="middle">{k ? 'вдвое больше CO₂' : 'CO₂'}</text>
+			</g>
+		))}
+		<text x="211" y="229" text-anchor="middle">теплее на 2 °C</text>
+	</svg>
+	<figcaption class="g7__caption">Красные волны — тепловое излучение Земли, тройные шарики — молекулы углекислого газа, увеличенные во много раз.</figcaption>
+</figure>
+
+<style is:global>
+	.wmp__air {
+		fill: color-mix(in oklab, var(--ig-vx) 16%, var(--sl-color-bg));
+	}
+	.wmp__ground {
+		fill: var(--g7-ground);
+	}
+	.wmp__o {
+		fill: color-mix(in oklab, var(--ig-vx) 70%, var(--sl-color-gray-3));
+	}
+	.wmp__c {
+		fill: var(--sl-color-gray-2);
+	}
+	.wmp__ray {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.wmp__tube {
+		fill: var(--sl-color-bg);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	.wmp__red {
+		fill: var(--g7-red);
+	}
+</style>
+
+<script>
+	import { loop } from '../../intro/scene';
+	import { LEFT, MOLECULES, RIGHT, TOP, GROUND } from './warmth';
+
+	const SPEED = 42; // units a second
+	interface Ray {
+		el: Element;
+		x: number;
+		y: number;
+		a: number; // direction, rad from «up»
+		last: number; // the molecule that sent it
+		wait: number;
+		life: number;
+	}
+	for (const root of document.querySelectorAll<HTMLElement>('[data-wmp]')) {
+		const airs = [...root.querySelectorAll('[data-air]')].map((g, k) => ({
+			list: MOLECULES[k],
+			rays: [...g.querySelectorAll('[data-ray]')].map((el, i): Ray => ({ el, x: 0, y: 0, a: 0, last: -1, wait: i * 0.9, life: -1 })),
+		}));
+		const born = (r: Ray) => Object.assign(r, { x: LEFT + 12 + Math.random() * (RIGHT - LEFT - 24), y: GROUND, a: (Math.random() - 0.5) * 0.7, last: -1, life: 0 });
+		const move = (r: Ray, list: number[][], dt: number) => {
+			if (r.life < 0) {
+				r.wait -= dt;
+				if (r.wait < 0) born(r);
+				return;
+			}
+			r.life += dt;
+			r.x += Math.sin(r.a) * SPEED * dt;
+			r.y -= Math.cos(r.a) * SPEED * dt;
+			if (r.x < LEFT || r.x > RIGHT) {
+				r.a = -r.a;
+				r.x = Math.min(RIGHT, Math.max(LEFT, r.x));
+				r.last = -1;
+			}
+			const hit = list.findIndex(([x, y], i) => i !== r.last && Math.hypot(x - r.x, y - r.y) < 9);
+			if (hit >= 0) {
+				[r.x, r.y] = list[hit];
+				r.last = hit;
+				r.a = Math.random() * 2 * Math.PI;
+				if (Math.abs(Math.cos(r.a)) < 0.35) r.a += 1; // not along the ground: such light only wanders
+			}
+			if (r.y < TOP || (r.y > GROUND && Math.cos(r.a) < 0)) {
+				r.life = -1;
+				r.wait = 0.3 + Math.random() * 0.6;
+			}
+		};
+		const draw = (r: Ray) => {
+			if (r.life < 0) return r.el.setAttribute('d', '');
+			const [s, c] = [Math.sin(r.a), -Math.cos(r.a)];
+			let d = '';
+			for (let i = 0; i <= 22; i++) {
+				const l = i - 11;
+				const w = 4.2 * Math.sin(i * 0.85) * Math.sin((Math.PI * i) / 22);
+				d += `${i ? 'L' : 'M'}${(r.x + s * l - c * w).toFixed(1)} ${(r.y + c * l + s * w).toFixed(1)}`;
+			}
+			r.el.setAttribute('d', d);
+		};
+		const step = (dt: number) => {
+			for (const { list, rays } of airs)
+				for (const r of rays) {
+					move(r, list, dt);
+					draw(r);
+				}
+		};
+		for (let i = 0; i < 160; i++) step(0.04); // the first look: the light is already on its way
+		loop(root, (dt) => {
+			step(dt);
+			return true;
+		});
+	}
+</script>

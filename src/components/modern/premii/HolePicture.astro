@@ -1,0 +1,85 @@
+---
+/**
+ * A cup of clay turns into a ring and back without tearing (prize of 2016): the shape changes all the time, the number of holes does not. The outline of the cup with its handle and
+ * the hole of the handle go over point by point into the two circles of the ring; the hollow of the cup is not a hole, it only gets shallower.
+ */
+import PremiiStyles from './PremiiStyles.astro';
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm hlp not-content" data-hlp>
+	<svg class="g7__svg" viewBox="0 0 280 210" role="img" aria-label="Кружка плавно превращается в бублик и обратно. Форма всё время меняется, а дырка остаётся одна">
+		<path class="hlp__clay" fill-rule="evenodd" data-clay></path>
+		<path class="hlp__shine" data-shine></path>
+		<ellipse class="hlp__hollow" data-hollow></ellipse>
+		<text x="140" y="200" text-anchor="middle">дырка одна</text>
+	</svg>
+	<figcaption class="g7__caption">Углубление кружки — не дырка: насквозь оно не проходит. Дырка у кружки одна, в ручке.</figcaption>
+</figure>
+
+<style is:global>
+	.hlp__clay {
+		fill: color-mix(in oklab, var(--ig-v) 62%, var(--sl-color-gray-3));
+		stroke: color-mix(in oklab, var(--ig-v) 60%, var(--sl-color-gray-5));
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+	.hlp__hollow {
+		fill: color-mix(in oklab, var(--ig-v) 45%, var(--sl-color-gray-5));
+	}
+	.hlp__shine {
+		fill: none;
+		stroke: hsl(0 0% 100% / 0.35);
+		stroke-width: 5;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { loop } from '../../intro/scene';
+
+	type P = [number, number];
+	const n = 180;
+	/** n points at equal steps along the closed outline of an SVG path, from its beginning. */
+	const sample = (d: string): P[] => {
+		const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+		p.setAttribute('d', d);
+		const len = p.getTotalLength();
+		return Array.from({ length: n }, (_, i) => {
+			const q = p.getPointAtLength((len * i) / n);
+			return [q.x, q.y];
+		});
+	};
+	/** A circle with the same number of points, clockwise from «up and to the left». */
+	const ring = (r: number, from: number): P[] => Array.from({ length: n }, (_, i) => [140 + r * Math.cos(from + (2 * Math.PI * i) / n), 90 + r * Math.sin(from + (2 * Math.PI * i) / n)]);
+	const path = (p: P[]) => `M${p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-hlp]')) {
+		const get = (k: string) => root.querySelector(`[data-${k}]`)!;
+		const [clay, hollow, shine] = [get('clay'), get('hollow'), get('shine')];
+		const cupOut = sample('M66 34 Q112 22 158 34 L157 50 Q214 40 214 88 Q214 134 152 134 L150 146 Q148 158 134 160 Q112 164 90 160 Q76 158 74 146 Z');
+		const cupIn = sample('M156 68 Q194 60 194 89 Q194 116 153 116 Z');
+		const [out, hole] = [ring(74, -2.3), ring(27, -2.5)];
+		const mix = (a: P[], b: P[], u: number) => a.map(([x, y], i): P => [x + (b[i][0] - x) * u, y + (b[i][1] - y) * u]);
+		const TOTAL = 9; // s: the cup 1,5, over 3, the ring 1,5, back 3
+		let t = 2.4;
+		const draw = () => {
+			const s = t < 1.5 ? 0 : t < 4.5 ? (t - 1.5) / 3 : t < 6 ? 1 : (9 - t) / 3;
+			const u = s * s * (3 - 2 * s);
+			clay.setAttribute('d', path(mix(cupOut, out, u)) + path(mix(cupIn, hole, u)));
+			const v = Math.max(0, 1 - 1.6 * u);
+			hollow.setAttribute('cx', (112 - 10 * u).toFixed(1));
+			hollow.setAttribute('cy', (37 + 14 * u).toFixed(1));
+			hollow.setAttribute('rx', (38 * v).toFixed(1));
+			hollow.setAttribute('ry', (6.5 * v).toFixed(1));
+			shine.setAttribute('d', 'M96 72 A52 52 0 0 1 128 41');
+			shine.setAttribute('opacity', Math.max(0, 3 * u - 2).toFixed(2));
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>
