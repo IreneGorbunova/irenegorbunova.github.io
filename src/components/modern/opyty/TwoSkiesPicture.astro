@@ -1,0 +1,119 @@
+---
+/**
+ * Why neutrino telescopes stand on both sides of the Earth: each looks down, through the Earth, because only neutrinos come from there (arXiv:2211.09447: «a complementary field of view»). IceCube at the South Pole sees the
+ * northern sky this way, Baikal-GVD at 51,8° N mostly the southern. The Earth in section through the axis, both telescopes drawn hugely enlarged; the neutrinos come along the
+ * vertical of the place. Not to scale, the clock is symbolic.
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+
+const [CX, CY, R] = [140, 112, 62];
+const LAT = (51.8 * Math.PI) / 180;
+const place = [CX + R * Math.cos(LAT), CY - R * Math.sin(LAT)];
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm tsk not-content" data-tsk>
+	<svg class="g7__svg" viewBox="0 0 280 224" role="img" aria-label="Земля и два телескопа: на Байкале и на Южном полюсе. Нейтрино приходят к каждому с противоположной стороны, сквозь всю Землю">
+		<rect class="pm__night" width="280" height="224"></rect>
+		{[[24, 30], [62, 14], [250, 70], [262, 150], [22, 120], [236, 208], [96, 210], [206, 12]].map(([x, y]) => <circle class="tsk__star" cx={x} cy={y} r="1.1" />)}
+		<circle class="tsk__earth" cx={CX} cy={CY} r={R}></circle>
+		<circle class="tsk__core" cx={CX} cy={CY} r={R * 0.546}></circle>
+		<path class="tsk__cap" d={`M${CX - 22} ${CY + Math.sqrt(R * R - 484)} A${R} ${R} 0 0 0 ${CX + 22} ${CY + Math.sqrt(R * R - 484)} Q${CX} ${CY + R - 8} ${CX - 22} ${CY + Math.sqrt(R * R - 484)}Z`}></path>
+		<path class="tsk__way" d={`M${place[0]} ${place[1]} L${CX - 138 * Math.cos(LAT)} ${CY + 138 * Math.sin(LAT)} M${CX} ${CY + R} V2`}></path>
+		<g data-nu></g>
+		<circle class="tsk__shine" cx={place[0]} cy={place[1]} r="0" data-shine></circle>
+		<circle class="tsk__shine" cx={CX} cy={CY + R} r="0" data-shine></circle>
+		<circle class="tsk__eye" cx={place[0]} cy={place[1]} r="6"></circle>
+		<circle class="tsk__eye" cx={CX} cy={CY + R} r="6"></circle>
+		<text class="on-night" x="192" y="60">Байкал</text>
+		<text class="on-night" x="154" y="194">Южный полюс</text>
+	</svg>
+	<figcaption class="g7__caption">Каждый телескоп смотрит вниз, сквозь Землю: оттуда прилетают только нейтрино. Поэтому один видит северное небо, другой — больше южное.</figcaption>
+</figure>
+
+<style is:global>
+	.tsk__star {
+		fill: white;
+	}
+	.tsk__earth {
+		fill: hsl(212, 30%, 36%);
+		stroke: hsl(205, 60%, 60%);
+		stroke-width: 1.6;
+	}
+	.tsk__core {
+		fill: hsl(212, 20%, 43%);
+	}
+	.tsk__cap {
+		fill: white;
+	}
+	.tsk__way {
+		fill: none;
+		stroke: hsl(210, 40%, 72%);
+		stroke-width: 1;
+		stroke-dasharray: 2 5;
+	}
+	.tsk__nu {
+		fill: none;
+		stroke: hsl(42, 100%, 68%);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	.tsk__eye {
+		fill: hsl(196, 100%, 78%);
+		stroke: hsl(228, 38%, 11%);
+		stroke-width: 2;
+	}
+	.tsk__shine {
+		fill: hsl(196, 100%, 78%);
+		fill-opacity: 0.5;
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const [CX, CY, R] = [140, 112, 62];
+	const LAT = (51.8 * Math.PI) / 180;
+	const V = 70; // units a second
+	const EVERY = 3.6; // s between two flashes of one telescope
+	/** Where each telescope stands (its vertical, up) and how long the way of the neutrinos to it is in the picture. */
+	const EYES = [
+		{ up: [Math.cos(LAT), -Math.sin(LAT)], long: 200, shift: 0 },
+		{ up: [0, 1], long: 172, shift: 0.5 },
+	];
+	const SIDES = [0, -20, 14, -9, 24]; // all but the first miss the telescope
+	for (const root of document.querySelectorAll<HTMLElement>('[data-tsk]')) {
+		const shine = [...root.querySelectorAll('[data-shine]')];
+		const flock = EYES.flatMap((eye, e) =>
+			SIDES.map((side, i) => {
+				const el = document.createElementNS(NS, 'path');
+				el.setAttribute('class', 'tsk__nu');
+				root.querySelector('[data-nu]')!.append(el);
+				return { el, eye, e, side, from: i / SIDES.length };
+			}),
+		);
+		let t = 1.2;
+		const draw = () => {
+			for (const f of flock) {
+				const [ux, uy] = f.eye.up;
+				const s = ((t / EVERY + f.eye.shift + f.from) % 1) * EVERY;
+				const l = V * s - f.eye.long; // before the telescope: less than zero
+				const [x, y] = [CX + ux * (R + l) - uy * f.side, CY + uy * (R + l) + ux * f.side];
+				f.el.setAttribute('d', `M${x.toFixed(1)} ${y.toFixed(1)} l${(-9 * ux).toFixed(1)} ${(-9 * uy).toFixed(1)}`);
+				f.el.setAttribute('opacity', f.side || l < 0 ? Math.min(1, s / 0.3, (EVERY - s) / 0.3).toFixed(2) : '0');
+				if (!f.side) {
+					const dt = (((l / V) % EVERY) + EVERY) % EVERY;
+					shine[f.e].setAttribute('r', (6 + 13 * clamp(dt / 0.5)).toFixed(1));
+					shine[f.e].setAttribute('opacity', (1 - clamp(dt / 1)).toFixed(2));
+				}
+			}
+		};
+		draw();
+		loop(root, (dt) => {
+			t += dt;
+			draw();
+			return true;
+		});
+	}
+</script>
