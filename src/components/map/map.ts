@@ -1,36 +1,50 @@
-// «Карта открытий» in the browser (DiscoveryMap.astro): a map of the world that is dragged, zoomed with the wheel,
-// the buttons or two fingers, with a star at every place of a discovery. Stars standing close together merge into a
-// cluster with their number; a tap on a cluster zooms into it, a tap on a star opens the card of the discovery.
+// The engine of the maps of the site («Карта открытий», «Эксперименты и институты»): a map of the world that is
+// dragged, zoomed with the wheel, the buttons or two fingers, with a star at every place. Stars standing close together
+// merge into a cluster with their number; a tap on a cluster zooms into it, a tap on a star opens the card of the place.
 // The land (land.json, Natural Earth) is drawn on a canvas in Web Mercator; the stars are buttons over it.
+// The markup is MapFrame.astro. What the places are and what a card says comes from outside, in a MapKind.
 
-import type { Topic } from './discoveries';
-
-interface Item {
+export interface MapPlace {
 	id: string;
-	year: number;
-	when: string;
-	place: string;
-	lat: number;
-	lon: number;
-	who: string;
-	portrait: string;
-	title: string;
-	text: string;
-	topic: Topic;
-	topicLabel: string;
-	href: string;
-	chapter: string;
-	x: number;
-	y: number;
+	/** Absent for a place that no map has (a telescope in space, the South Pole): it opens its card from a list only. */
+	lat?: number;
+	lon?: number;
+	/** The color of the star and the filter [data-topic-filter]. */
+	topic: string;
+	/** The other parts of the same device: rings with a name, shown while the place is chosen. */
+	also?: { lat: number; lon: number; name: string }[];
 }
-interface Cluster {
-	items: Item[];
-	x: number;
-	y: number;
-	el?: HTMLButtonElement;
-	/** The city under the star or under a circle whose discoveries share one place; empty for a mixed circle. */
-	city?: string;
+export interface MapKind<T extends MapPlace> {
+	/** The buttons data-act="…" that bring a region: lon west, lat south, lon east, lat north. */
+	regions: Record<string, [number, number, number, number]>;
+	/** How close the map comes, pixels per world unit (about 22 km in Moscow); places still nearer than a star open as a list. */
+	maxScale?: number;
+	/** How many times closer one tap on a circle may come (3.2). */
+	zoomStep?: number;
+	/** From which scale the names stand at the stars, in scales of the whole world (5); 0: always, where there is room. */
+	namesFrom?: number;
+	/** The order inside a circle; without it circles keep the order they were built in. */
+	order?: (a: T, b: T) => number;
+	/** The buttons data-era="…": the one group of a place (a century). */
+	group?: (d: T) => string;
+	/** The name at a single star. */
+	pinName: (d: T) => string;
+	/** The town that names a circle. */
+	town: (d: T) => string;
+	/** What a screen reader says at a star, at a circle in one town (town is empty for a mixed circle). */
+	pinLabel: (d: T) => string;
+	circleLabel: (town: string, n: number) => string;
+	/** The title of the list that a circle in one town opens, and a line of that list ([data-go] opens the card). */
+	listTitle: (n: number) => string;
+	listRow: (d: T) => string;
+	/** The card of a place, HTML; its neighbours in the shown order are for the buttons [data-go]. */
+	card: (d: T, prev: T | undefined, next: T | undefined) => string;
 }
+
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+export const CLOSE_BUTTON = '<button type="button" class="dm-card__close" data-close aria-label="Закрыть карточку">×</button>';
+
+type At = { x: number; y: number };
 
 const WORLD = 1000;
 const Y_TOP = 166; // about 76° N: room above the northernmost stars (70° N) for the row of buttons
@@ -39,25 +53,28 @@ const project = (lon: number, lat: number): [number, number] => [
 	((lon + 180) / 360) * WORLD,
 	WORLD / 2 - (WORLD / (2 * Math.PI)) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)),
 ];
-const REGIONS: Record<string, [number, number, number, number]> = {
-	// lon west, lat south, lon east, lat north
-	europe: [-11, 36, 33, 61],
-	russia: [26, 49, 92, 64],
-};
 const CLUSTER_PX = 34;
 /** Stars nearer than this (world units, about 5–10 km) stand in one town: the Panthéon and the Observatory are Paris. */
 const TOWN = 0.3;
 
-const root = document.querySelector<HTMLElement>('[data-dmap]');
-if (root) {
+/** Brings the map of `root` to life; returns `open`, which chooses a place by its id. */
+export function mountMap<T extends MapPlace>(root: HTMLElement, data: T[], kind: MapKind<T>) {
+	type Item = T & At;
+	interface Cluster extends At {
+		items: Item[];
+		el?: HTMLButtonElement;
+		/** The town under the star or under a circle whose places share one town; empty for a mixed circle. */
+		city?: string;
+	}
 	const view = root.querySelector<HTMLElement>('[data-dmap-view]')!;
 	const canvas = root.querySelector<HTMLCanvasElement>('canvas')!;
 	const pins = root.querySelector<HTMLElement>('[data-dmap-pins]')!;
 	const card = root.querySelector<HTMLElement>('[data-dmap-card]')!;
 	const hint = root.querySelector<HTMLElement>('[data-dmap-hint]')!;
 	const ctx = canvas.getContext('2d')!;
-	const all: Item[] = (JSON.parse(root.querySelector('[data-dmap-data]')!.textContent!) as Item[]).map((d) => {
-		const [x, y] = project(d.lon, d.lat);
+	const onMap = (d: T) => d.lat !== undefined && d.lon !== undefined;
+	const all: Item[] = data.map((d) => {
+		const [x, y] = onMap(d) ? project(d.lon!, d.lat!) : [NaN, NaN];
 		return { ...d, x, y };
 	});
 	const byId = new Map(all.map((d) => [d.id, d]));
@@ -69,7 +86,8 @@ if (root) {
 	let cx = WORLD / 2;
 	let cy = (Y_TOP + Y_BOTTOM) / 2;
 	let kMin = 1;
-	const K_MAX = 170;
+	const K_MAX = kind.maxScale ?? 170;
+	const NAMES = kind.namesFrom ?? 5;
 	// The map goes round the globe: along the horizontal it repeats every WORLD units and scrolls without an end;
 	// along the vertical it stops at the edges.
 	const clamp = () => {
@@ -159,9 +177,10 @@ if (root) {
 	let selected: Item | null = null;
 	let clusters: Cluster[] = [];
 	let clusteredAt = 0;
-	const eraOf = (y: number) => (y < 1600 ? 'a' : y < 1700 ? '17' : y < 1800 ? '18' : y < 1900 ? '19' : '20');
-	const shown = () => all.filter((d) => (era === 'all' || eraOf(d.year) === era) && (!topics.size || topics.has(d.topic)));
-	const cityOf = (d: Item) => d.place.split(',')[0].replace(/ \(.*$/, '');
+	/** The rings of the chosen place: the other parts of the same device. */
+	let spots: (At & { el: HTMLElement })[] = [];
+	const shown = () => all.filter((d) => (era === 'all' || kind.group?.(d) === era) && (!topics.size || topics.has(d.topic)));
+	const shownOnMap = () => shown().filter(onMap);
 
 	/** The difference a − b of two world x, the short way round the globe. */
 	const dx = (a: number, b: number) => a - b - Math.round((a - b) / WORLD) * WORLD;
@@ -174,7 +193,7 @@ if (root) {
 		// greedy: a star joins the first cluster nearer than CLUSTER_PX on the screen, else starts its own
 		const out: Cluster[] = [];
 		const r = CLUSTER_PX / k;
-		for (const d of shown()) {
+		for (const d of shownOnMap()) {
 			const c = out.find((c) => Math.hypot(dx(c.x, d.x), c.y - d.y) < r);
 			if (c) {
 				c.items.push(d);
@@ -198,12 +217,12 @@ if (root) {
 			}
 		}
 		for (const c of out) {
-			c.items.sort((a, b) => a.year - b.year);
+			if (kind.order) c.items.sort(kind.order);
 			const d = c.items[0];
 			// the circle is named after the name most of its stars carry, when they all stand in one town or when
 			// three quarters of them carry it (London with Slough)
 			const n = new Map<string, number>();
-			for (const i of c.items) n.set(cityOf(i), (n.get(cityOf(i)) ?? 0) + 1);
+			for (const i of c.items) n.set(kind.town(i), (n.get(kind.town(i)) ?? 0) + 1);
 			const [name, most] = [...n].sort((a, b) => b[1] - a[1])[0];
 			c.city = most >= 0.75 * c.items.length || c.items.every((i) => Math.hypot(dx(i.x, d.x), i.y - d.y) < TOWN) ? name : '';
 		}
@@ -218,10 +237,10 @@ if (root) {
 				if (one) {
 					const d = c.items[0];
 					b.dataset.topic = d.topic;
-					b.setAttribute('aria-label', `${d.title}. ${d.who}, ${d.when}, ${d.place}`);
-					b.innerHTML = `<span class="dm-pin__star" aria-hidden="true"></span><span class="dm-pin__label" aria-hidden="true">${esc(cityOf(d))}</span>`;
+					b.setAttribute('aria-label', kind.pinLabel(d));
+					b.innerHTML = `<span class="dm-pin__star" aria-hidden="true"></span><span class="dm-pin__label" aria-hidden="true">${esc(kind.pinName(d))}</span>`;
 				} else {
-					b.setAttribute('aria-label', c.city ? `${c.city}: открытий здесь ${c.items.length}` : `Открытий рядом: ${c.items.length}. Приблизить`);
+					b.setAttribute('aria-label', kind.circleLabel(c.city!, c.items.length));
 					b.textContent = String(c.items.length);
 					b.insertAdjacentHTML('beforeend', `<span class="dm-pin__label" aria-hidden="true">${esc(c.city!)}</span>`);
 				}
@@ -233,6 +252,7 @@ if (root) {
 				c.el = b;
 				return b;
 			}),
+			...spots.map((s) => s.el),
 		);
 		markSelected();
 	};
@@ -241,6 +261,10 @@ if (root) {
 			const [x, y] = toScreen(c.x, c.y);
 			c.el!.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 			c.el!.hidden = x < -40 || y < -40 || x > vw + 40 || y > vh + 40;
+		}
+		for (const s of spots) {
+			const [x, y] = toScreen(s.x, s.y);
+			s.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 		}
 	};
 	// The names of the cities: shown when the map is close (and always at the chosen star), each to the right of its
@@ -254,7 +278,7 @@ if (root) {
 		measure.font = `${fs}px ${cs.fontFamily}`;
 		const h = fs * 1.5;
 		const pad = fs * 0.77; // the label's padding, 0.3rem on each side
-		const all = (labelsAll = k > kMin * 5);
+		const all = (labelsAll = k > kMin * NAMES);
 		const pos = clusters.map((c) => [dx(c.x, cx) * k, (c.y - cy) * k]);
 		const rad = clusters.map((c) => (c.items.length > 1 ? 16 : 8));
 		const boxes: number[][] = [];
@@ -270,7 +294,7 @@ if (root) {
 			let side = '';
 			const sel = el.classList.contains('is-sel');
 			// a circle of several places that holds the chosen star is named by the chosen star's city
-			const text = c.city || (sel && selected ? cityOf(selected) : '');
+			const text = c.items.length > 1 ? c.city || (sel && selected ? kind.town(selected) : '') : kind.pinName(c.items[0]);
 			if (c.items.length > 1) el.querySelector('.dm-pin__label')!.textContent = text;
 			if (text && (all || sel)) {
 				const w = measure.measureText(text).width + pad;
@@ -287,6 +311,22 @@ if (root) {
 			el.classList.toggle('dm-pin--left', side === 'left');
 		}
 	};
+	/** Another place (or none) is chosen: its rings take the places of the old ones. */
+	const choose = (d: Item | null) => {
+		selected = d;
+		for (const s of spots) s.el.remove();
+		spots = (d?.also ?? []).map((s) => {
+			const [x, y] = project(s.lon, s.lat);
+			const el = document.createElement('span');
+			el.className = 'dm-spot';
+			el.dataset.topic = d!.topic;
+			el.innerHTML = `<span class="dm-spot__name">${esc(s.name)}</span>`;
+			return { x, y, el };
+		});
+		pins.append(...spots.map((s) => s.el));
+		root.classList.toggle('has-spots', spots.length > 0);
+		if (spots.length) place();
+	};
 	const markSelected = () => {
 		for (const c of clusters) c.el!.classList.toggle('is-sel', !!selected && c.items.includes(selected));
 		layoutLabels();
@@ -299,7 +339,7 @@ if (root) {
 			raf = 0;
 			clamp();
 			if (Math.abs(Math.log(k / clusteredAt)) > 0.04) cluster();
-			else if (k > kMin * 5 !== labelsAll) layoutLabels();
+			else if (k > kMin * NAMES !== labelsAll) layoutLabels();
 			draw();
 			place();
 		});
@@ -344,14 +384,13 @@ if (root) {
 	};
 
 	// ---------- the card ----------
-	const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 	/** The address carries the chosen discovery (/uchebnik/otkrytiya/#ohm), so the link can be shared. */
 	const setHash = (id: string) => {
 		if (location.hash.slice(1) !== id) history.replaceState(history.state, '', id ? `#${id}` : location.pathname + location.search);
 	};
 	const showIntro = () => {
 		setHash('');
-		selected = null;
+		choose(null);
 		markSelected();
 		root.classList.remove('has-card');
 		card.hidden = false;
@@ -362,7 +401,7 @@ if (root) {
 	/** The card goes away altogether; the button «i» on the map brings the first one back. */
 	const closeCard = () => {
 		setHash('');
-		selected = null;
+		choose(null);
 		markSelected();
 		root.classList.remove('has-card');
 		const focused = card.contains(document.activeElement);
@@ -383,38 +422,25 @@ if (root) {
 	/** The scale at which the star d parts from its nearest neighbour at another place. */
 	const partingScale = (d: Item) => {
 		let m = Infinity;
-		for (const o of shown()) {
+		for (const o of shownOnMap()) {
 			const r = Math.hypot(dx(o.x, d.x), o.y - d.y);
-			if (r >= TOWN) m = Math.min(m, r);
+			if (r >= TOWN && r * K_MAX >= CLUSTER_PX * 1.3) m = Math.min(m, r);
 		}
 		return (CLUSTER_PX * 1.3) / m;
 	};
 	const select = (d: Item, flyThere: boolean) => {
-		selected = d;
+		choose(d);
 		setHash(d.id);
 		const list = shown();
 		const i = list.indexOf(d);
-		const prev = list[i - 1];
-		const next = list[i + 1];
-		fillCard(`
-			<button type="button" class="dm-card__close" data-close aria-label="Закрыть карточку">×</button>
-			<p class="dm-card__when"><span class="dm-dot" data-topic="${d.topic}"></span>${esc(d.when)} · ${esc(d.place)}</p>
-			<h3 class="dm-card__title">${esc(d.title)}</h3>
-			<div class="dm-card__who">
-				${d.portrait ? `<img class="dm-card__portrait" src="${d.portrait}" alt="" width="72" height="72" loading="lazy" />` : '<span class="dm-card__portrait dm-card__portrait--none" aria-hidden="true"></span>'}
-				<span><span class="dm-card__name">${esc(d.who)}</span><span class="dm-card__topic">${esc(d.topicLabel)}</span></span>
-			</div>
-			<p class="dm-card__text">${esc(d.text)}</p>
-			${d.href ? `<a class="dm-card__link" href="${d.href}">Читать в учебнике: ${esc(d.chapter)}</a>` : '<p class="dm-card__soon">Глава об этом в учебнике ещё не написана.</p>'}
-			<div class="dm-card__nav">
-				<button type="button" class="dm-btn" data-go="${prev?.id ?? ''}" ${prev ? '' : 'disabled'}>← Раньше${prev ? `<span>${esc(prev.when)}</span>` : ''}</button>
-				<button type="button" class="dm-btn" data-go="${next?.id ?? ''}" ${next ? '' : 'disabled'}>Позже →${next ? `<span>${esc(next.when)}</span>` : ''}</button>
-			</div>`);
+		fillCard(kind.card(d, list[i - 1], list[i + 1]));
 		markSelected();
 		paintList();
 		// close enough that the chosen star is not hidden in a circle with its neighbours (but not closer than a region)
-		if (flyThere) flyTo(d.x, d.y, Math.max(k, Math.min(kMin * 9, 60), Math.min(partingScale(d), kMin * 24)));
-		card.hidden = false;
+		if (!flyThere || !onMap(d)) return;
+		// the rings of a device stand on other continents: the whole world
+		if (spots.length) flyTo(d.x, d.y, kMin);
+		else flyTo(d.x, d.y, Math.max(k, Math.min(kMin * 9, 60), Math.min(partingScale(d), kMin * 24)));
 	};
 	const openCluster = (c: Cluster) => {
 		const spread = Math.max(...c.items.map((i) => Math.hypot(near(i.x) - near(c.x), i.y - c.y)));
@@ -424,18 +450,16 @@ if (root) {
 			const ys = c.items.map((i) => i.y);
 			const w = Math.max(...xs) - Math.min(...xs);
 			const h = Math.max(...ys) - Math.min(...ys);
-			flyTo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, Math.min(Math.min((vw - cardWidth()) / (w || 1e-9), vh / (h || 1e-9)) * 0.55, K_MAX, Math.max(k * 3.2, kMin * 4)));
+			flyTo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, Math.min(Math.min((vw - cardWidth()) / (w || 1e-9), vh / (h || 1e-9)) * 0.55, K_MAX, Math.max(k * (kind.zoomStep ?? 3.2), kMin * 4)));
 			return;
 		}
-		// one place, several discoveries: the list to choose from
-		selected = null;
+		// one place, several stars: the list to choose from
+		choose(null);
 		fillCard(`
-			<button type="button" class="dm-card__close" data-close aria-label="Закрыть карточку">×</button>
-			<p class="dm-card__when">${esc(c.city || cityOf(c.items[0]))}</p>
-			<h3 class="dm-card__title">Открытий здесь: ${c.items.length}</h3>
-			<ul class="dm-card__list">${c.items
-				.map((d) => `<li><button type="button" class="dm-row" data-go="${d.id}"><span class="dm-dot" data-topic="${d.topic}"></span><span class="dm-row__when">${esc(d.when)}</span><span class="dm-row__title">${esc(d.title)}</span><span class="dm-row__who">${esc(d.who)}</span></button></li>`)
-				.join('')}</ul>`);
+			${CLOSE_BUTTON}
+			<p class="dm-card__when">${esc(c.city || kind.town(c.items[0]))}</p>
+			<h3 class="dm-card__title">${esc(kind.listTitle(c.items.length))}</h3>
+			<ul class="dm-card__list">${c.items.map((d) => `<li>${kind.listRow(d)}</li>`).join('')}</ul>`);
 		for (const x of clusters) x.el!.classList.toggle('is-sel', x === c);
 	};
 	card.addEventListener('click', (e) => {
@@ -543,7 +567,7 @@ if (root) {
 		render();
 	};
 	// on the whole screen the map leaves the page's column (the site's menu would lie over it) and comes back after
-	const home = document.createComment('карта открытий');
+	const home = document.createComment('карта');
 	const setFull = (on: boolean) => {
 		if (on === root.classList.contains('is-full')) return;
 		if (on) {
@@ -572,7 +596,7 @@ if (root) {
 		else if (act === 'world') fitWorld();
 		else if (act === 'info') (card.hidden || !card.querySelector<HTMLElement>('[data-dmap-intro]')!.hidden ? (card.hidden ? showIntro() : closeCard()) : showIntro());
 		else if (act === 'full') setFull(!root.classList.contains('is-full'));
-		else if (REGIONS[act]) fitBox(...REGIONS[act]);
+		else if (kind.regions[act]) fitBox(...kind.regions[act]);
 	});
 
 	// dragging and pinching
@@ -694,11 +718,17 @@ if (root) {
 	}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	resize();
 	paintList();
-	// a link to one discovery: /uchebnik/otkrytiya/#ohm
+	// a link to one place: /uchebnik/otkrytiya/#ohm
 	const fromHash = () => {
 		const d = byId.get(decodeURIComponent(location.hash.slice(1)));
 		if (d) select(d, true);
 	};
 	addEventListener('hashchange', fromHash);
 	fromHash();
+	return {
+		open: (id: string) => {
+			const d = byId.get(id);
+			if (d) select(d, true);
+		},
+	};
 }
