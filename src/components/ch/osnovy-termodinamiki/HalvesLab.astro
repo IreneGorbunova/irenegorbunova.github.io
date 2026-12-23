@@ -1,0 +1,261 @@
+---
+/**
+ * Model «Молекулы в двух половинах» (optional section «Почему тепло не возвращается»): 4, 10, 20 or 100 molecules fly in a
+ * box; at the start all are in the left half. Once per second of the model's clock («момент») the molecules in the left half
+ * are counted; the histogram shows the share of the moments with each number, the outline behind it the expected share
+ * C(N, n)/2ᴺ. «Быстрее» runs the same motion 200 times faster.
+ * Motion: straight flight, no collisions between the molecules; the side walls are rough (after a hit the velocity is drawn
+ * anew), so the positions at two moments 1 с apart are almost independent (checked in python with the same motion:
+ * all four on the left in 6,3 % of 60 000 moments, 1/16 = 6,25 %). The first three moments are not counted.
+ * Expected: 1/16, 1/1024, 1/1 048 576, 1/1,3·10³⁰; with 100 molecules 40…60 on the left in 96 % of the moments.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+---
+
+<G7Styles />
+<figure class="g7 g7--wide hv fs2 fs2--wide not-content" data-halves>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 360 300" role="img" aria-label="Молекулы летают в коробке из двух половин; ниже — столбики: в какой доле моментов слева было столько-то молекул">
+			<text x="92" y="18" text-anchor="middle">слева <tspan class="t-strong t-num" data-nl></tspan></text>
+			<text x="268" y="18" text-anchor="middle">справа <tspan class="t-strong t-num" data-nr></tspan></text>
+			<rect class="hv-box" x="8" y="26" width="344" height="122" rx="3"></rect>
+			<path class="hv-mid" d="M180 26 V148"></path>
+			<g data-mols></g>
+			<g data-exp></g>
+			<g data-bars></g>
+			<path class="hv-axis" d="M30 268 H346"></path>
+			<g data-ticks></g>
+			<text class="t-small" x="30" y="172">доля моментов</text>
+			<text class="t-small" x="346" y="296" text-anchor="end">молекул слева</text>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__label">Молекул в коробке</div>
+			<div class="g7__seg" data-n>
+				<button type="button" class="g7__btn" aria-pressed="true" data-v="4">4</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="10">10</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="20">20</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-v="100">100</button>
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-play>Пуск</button>
+				<button type="button" class="g7__btn" data-fast aria-pressed="false">Быстрее</button>
+				<button type="button" class="g7__btn" data-reset>Сначала</button>
+			</div>
+			<ul class="g7__read">
+				<li><span>прошло моментов</span> <b data-m></b></li>
+				<li class="is-warm"><span>из них все слева</span> <b data-all></b></li>
+				<li><span>ожидается</span> <b data-want></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Момент — раз в секунду модель считает молекулы слева. Столбики — что получилось, контур позади них — чего ждать в среднем.</figcaption>
+</figure>
+
+<style is:global>
+	.hv-box {
+		fill: color-mix(in oklab, var(--ig-vx) 7%, var(--sl-color-bg));
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 2;
+	}
+	.hv-mid {
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.2;
+		stroke-dasharray: 5 5;
+	}
+	.hv-mol {
+		fill: var(--g7-blue);
+	}
+	.hv-mol.is-left {
+		fill: var(--g7-gold);
+	}
+	.hv-bar {
+		fill: var(--g7-gold);
+	}
+	.hv-exp {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 26%, transparent);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 0.9;
+	}
+	.hv-axis {
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
+	@media (max-width: 40rem) {
+		.hv .g7__svg .t-small {
+			font-size: 12.5px;
+		}
+	}
+</style>
+
+<script>
+	import { el, fmtInt, loop, segment } from '../g7/kit';
+
+	const W = 344;
+	const H = 122;
+	const FAST = 200;
+	const WANT: Record<number, string> = { 4: '1 раз из 16', 10: '1 раз из 1024', 20: '1 раз из 1 048 576', 100: '1 раз из 10³⁰' };
+	const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+	type P = { x: number; y: number; vx: number; vy: number };
+	const V = 220; // px/с, the spread of a velocity component
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-halves]')) {
+		const $ = <T extends Element>(s: string) => root.querySelector<T>(s)!;
+		const gm = $<SVGGElement>('[data-mols]');
+		const gb = $<SVGGElement>('[data-bars]');
+		const ge = $<SVGGElement>('[data-exp]');
+		const gt = $<SVGGElement>('[data-ticks]');
+		const play = $<HTMLButtonElement>('[data-play]');
+		const fast = $<HTMLButtonElement>('[data-fast]');
+		let N = 4;
+		let R = 7;
+		let ps: P[] = [];
+		let hist: number[] = [];
+		let moments = 0;
+		let skip = 3;
+		let clock = 0;
+		let on = false;
+		let quick = false;
+		let top = 1; // the share at the full height of the graph
+		let dots: SVGCircleElement[] = [];
+		let bars: SVGRectElement[] = [];
+
+		const speed = () => V * Math.sqrt(-2 * Math.log(1 - Math.random())); // of a molecule that leaves a wall
+		const step = (p: P, dt: number) => {
+			let left = dt;
+			// straight flight from wall to wall in x, a simple mirror in y
+			for (let k = 0; k < 200 && left > 0; k++) {
+				const xw = p.vx > 0 ? W - R : R;
+				const tw = p.vx === 0 ? Infinity : (xw - p.x) / p.vx;
+				if (tw >= left) {
+					p.x += p.vx * left;
+					break;
+				}
+				p.x = xw;
+				left -= Math.max(0, tw);
+				p.vx = p.vx > 0 ? -speed() : speed();
+			}
+			const h = H - 2 * R;
+			let y = p.y - R + p.vy * dt;
+			y = ((y % (2 * h)) + 2 * h) % (2 * h);
+			if (y > h) {
+				y = 2 * h - y;
+				p.vy = -p.vy;
+			}
+			p.y = y + R;
+		};
+		const nLeft = () => ps.reduce((s, p) => s + (p.x < W / 2 ? 1 : 0), 0);
+		const xAt = (n: number) => 38 + (300 * (n + 0.5)) / (N + 1);
+		const bw = () => 300 / (N + 1) - (N > 50 ? 0.4 : 3);
+		const drawBox = () => {
+			ps.forEach((p, i) => {
+				dots[i].setAttribute('cx', (8 + p.x).toFixed(1));
+				dots[i].setAttribute('cy', (26 + p.y).toFixed(1));
+				dots[i].setAttribute('class', p.x < W / 2 ? 'hv-mol is-left' : 'hv-mol');
+			});
+			const n = nLeft();
+			$('[data-nl]').textContent = String(n);
+			$('[data-nr]').textContent = String(N - n);
+		};
+		const drawHist = () => {
+			bars.forEach((b, n) => {
+				const h = moments ? Math.min(92, (88 * hist[n]) / moments / top) : 0;
+				b.setAttribute('height', h.toFixed(1));
+				b.setAttribute('y', (268 - h).toFixed(1));
+			});
+			$('[data-m]').textContent = fmtInt(moments);
+			$('[data-all]').textContent = fmtInt(hist[N]);
+		};
+		const count = () => {
+			if (skip > 0) {
+				skip--;
+				return;
+			}
+			hist[nLeft()]++;
+			moments++;
+		};
+		const reset = () => {
+			R = N > 50 ? 3.6 : N > 15 ? 5.5 : 7;
+			ps = Array.from({ length: N }, () => ({
+				x: R + Math.random() * (W / 2 - 2 * R),
+				y: R + Math.random() * (H - 2 * R),
+				vx: gauss() * V,
+				vy: gauss() * V,
+			}));
+			gm.replaceChildren();
+			dots = ps.map(() => {
+				const c = el('circle', { class: 'hv-mol', r: R });
+				gm.append(c);
+				return c;
+			});
+			hist = new Array(N + 1).fill(0);
+			moments = 0;
+			skip = 3;
+			clock = 0;
+			// C(N, n)/2ᴺ
+			const pr = [2 ** -N];
+			for (let n = 1; n <= N; n++) pr.push((pr[n - 1] * (N - n + 1)) / n);
+			top = Math.max(...pr);
+			ge.replaceChildren();
+			gb.replaceChildren();
+			gt.replaceChildren();
+			const w = bw();
+			pr.forEach((q, n) => {
+				const h = (88 * q) / top;
+				ge.append(el('rect', { class: 'hv-exp', x: (xAt(n) - w / 2).toFixed(2), y: (268 - h).toFixed(1), width: w.toFixed(2), height: h.toFixed(1) }));
+			});
+			bars = pr.map((_, n) => {
+				const b = el('rect', { class: 'hv-bar', x: (xAt(n) - w * 0.3).toFixed(2), y: 268, width: (w * 0.6).toFixed(2), height: 0 });
+				gb.append(b);
+				return b;
+			});
+			const dn = N <= 10 ? 1 : N === 20 ? 5 : 20;
+			for (let n = 0; n <= N; n += dn) gt.append(el('text', { class: 't-small', x: xAt(n).toFixed(1), y: 282, 'text-anchor': 'middle' }, String(n)));
+			$('[data-want]').textContent = WANT[N];
+			drawBox();
+			drawHist();
+		};
+		const wake = loop($('svg'), (dt) => {
+			if (!on) return false;
+			if (quick) {
+				// whole moments; the box shows the last of them
+				clock += dt * FAST;
+				while (clock >= 1) {
+					clock -= 1;
+					for (const p of ps) step(p, 1);
+					count();
+				}
+			} else {
+				for (const p of ps) step(p, dt);
+				clock += dt;
+				if (clock >= 1) {
+					clock -= 1;
+					count();
+				}
+			}
+			drawBox();
+			drawHist();
+			return true;
+		});
+		const setPlay = (v: boolean) => {
+			on = v;
+			play.textContent = v ? 'Пауза' : 'Пуск';
+			wake();
+		};
+		play.addEventListener('click', () => setPlay(!on));
+		fast.addEventListener('click', () => {
+			quick = !quick;
+			fast.setAttribute('aria-pressed', String(quick));
+			if (quick && !on) setPlay(true);
+		});
+		$('[data-reset]').addEventListener('click', () => {
+			setPlay(false);
+			reset();
+		});
+		segment($('[data-n]'), (b) => {
+			N = +b.dataset.v!;
+			setPlay(false);
+			reset();
+		});
+		reset();
+	}
+</script>
