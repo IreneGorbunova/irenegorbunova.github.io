@@ -1,0 +1,339 @@
+---
+/**
+ * Model «Скорость и ускорение как производные» (grade 10): three graphs under one another with one time axis, x(t),
+ * υx(t), ax(t). The pupil pulls the moment t (the dashed line with the knob, or the slider; «Пуск» moves it by itself).
+ * The tangent rolls along x(t) with the triangle Δt, Δx; its slope Δx/Δt is the point of υx(t) below, which is drawn
+ * from 0 to t. The tangent of υx(t) with Δt, Δυx gives the point of ax(t) in the same way. The triangle's Δx, Δυx are
+ * measured along the tangent, so Δx/Δt is the slope exactly.
+ * Motions:
+ *   ball: thrown up with 14,7 м/с, Ox upward, x = 14,7t − 4,9t², 0…3 с; υx = 14,7 − 9,8t, ax = −9,8 м/с²; the top 11,0 м
+ *     at 1,5 с;
+ *   bus between two stops: ax = 1 м/с² for 10 с up to 10 м/с, even 12 с, −1,25 м/с² for 8 с; 50 + 120 + 40 = 210 м;
+ *     at 10 с and 22 с the acceleration jumps (a real driver changes it smoothly);
+ *   swing (length 2,24 м, period 3 с): x = 0,6 cos(2πt/3) м, 0…6 с; υmax = 1,26 м/с, amax = 2,63 м/с².
+ * Colors of the chapter: x green, υx blue, ax red. Every graph has its own vertical scale.
+ */
+import RdStyles from './RdStyles.astro';
+---
+
+<RdStyles />
+<figure class="g7 g7--wide rdm fs2 fs2--wide not-content" data-deriv>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 400 434" role="img" aria-label="Три графика один под другим: координата, проекция скорости и проекция ускорения от времени. Наклон касательной к верхнему графику равен значению среднего, наклон касательной к среднему — значению нижнего" data-svg>
+			<g data-frame></g>
+			<g data-now class="drag dv-now" tabindex="0" role="slider" aria-label="Момент времени, секунды" aria-valuemin="0">
+				<rect x="-15" y="14" width="30" height="418" fill="transparent"></rect>
+				<line class="rd-cursor" x1="0" y1="20" x2="0" y2="409"></line>
+				<circle class="dv-knob" cy="417" r="9"></circle>
+				<path class="dv-grip" d="M-2 413.5 l-3 3.5 l3 3.5 M2 413.5 l3 3.5 l-3 3.5"></path>
+			</g>
+			<g class="dv-live" data-live></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Движение" data-motion>
+				<button type="button" class="g7__btn" aria-pressed="true" data-m="ball">мяч</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-m="bus">автобус</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-m="swing">качели</button>
+			</div>
+			<p class="g7__note" data-about></p>
+			<label class="g7__slider"><span>Момент времени <i>t</i></span><output data-ot></output><input type="range" min="0" max="3" step="0.1" value="0" data-t aria-label="Момент времени, секунды" /></label>
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go" data-go>Пуск</button>
+			</div>
+			<ul class="g7__lines" data-calc></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Пунктир — касательные в выбранный момент. Изменения Δ<i>x</i> и Δ<i>υ<sub>x</sub></i> отсчитаны вдоль касательных: наклон касательной к верхнему графику даёт точку среднего, наклон касательной к среднему — точку нижнего. Масштаб по вертикали у каждого графика свой.</figcaption>
+</figure>
+
+<style is:global>
+	[data-deriv] .dv-live {
+		pointer-events: none;
+	}
+	[data-deriv] .dv-now {
+		outline: none;
+	}
+	[data-deriv] .dv-knob {
+		fill: var(--sl-color-accent);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	[data-deriv] .dv-now:focus-visible .dv-knob {
+		stroke: var(--sl-color-white);
+		stroke-width: 2.5;
+	}
+	[data-deriv] .dv-grip {
+		fill: none;
+		stroke: var(--sl-color-black);
+		stroke-width: 1.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	[data-deriv] .dv-leg {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.8;
+	}
+	[data-deriv] .dv-tri {
+		fill: color-mix(in oklab, var(--sl-color-gray-3) 22%, transparent);
+	}
+	[data-deriv] .dv-leg--v {
+		stroke: var(--g7-blue);
+		stroke-width: 3;
+	}
+	[data-deriv] .dv-leg--a {
+		stroke: var(--g7-red);
+		stroke-width: 3;
+	}
+	[data-deriv] .g7__lines li {
+		font-size: 1rem;
+	}
+	[data-deriv] .g7__note {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+</style>
+
+<script>
+	import { drag, fmt, fmtTrim, k, loop, segment, tex } from '../g7/kit';
+	import { numT } from './rd';
+
+	const X0 = 52; // t = 0
+	const W = 322; // px for the whole time
+	const H = 88; // the height of a graph
+	const TOP = [28, 164, 300];
+	const SWEEP = 9; // s of the screen for the whole time
+	const HOLD = 1.5;
+
+	type Fn = (t: number) => number;
+	interface Motion {
+		T: number;
+		step: number;
+		dt: number; // Δt of the triangles, с
+		tick: number;
+		about: string;
+		cuts: number[]; // moments where ax jumps
+		f: [Fn, Fn, Fn];
+		range: [number, number][];
+		ticks: number[][];
+		dig: [number, number, number];
+	}
+	const w = (2 * Math.PI) / 3;
+	const M: Record<string, Motion> = {
+		ball: {
+			T: 3,
+			step: 0.1,
+			dt: 0.5,
+			tick: 1,
+			about: 'Мяч бросили вертикально вверх. Ось Ox направлена вверх, сопротивление воздуха мало.',
+			cuts: [],
+			f: [(t) => 14.7 * t - 4.9 * t * t, (t) => 14.7 - 9.8 * t, () => -9.8],
+			range: [[0, 12], [-24, 24], [-12, 0]],
+			ticks: [[0, 5, 10], [-15, 0, 15], [-10, 0]],
+			dig: [2, 2, 1],
+		},
+		bus: {
+			T: 30,
+			step: 0.5,
+			dt: 4,
+			tick: 5,
+			about: 'Автобус разгоняется, едет равномерно и тормозит у следующей остановки.',
+			cuts: [10, 22],
+			f: [
+				(t) => (t < 10 ? (t * t) / 2 : t < 22 ? 50 + 10 * (t - 10) : 170 + 10 * (t - 22) - 0.625 * (t - 22) ** 2),
+				(t) => (t < 10 ? t : t < 22 ? 10 : 10 - 1.25 * (t - 22)),
+				(t) => (t < 10 ? 1 : t < 22 ? 0 : -1.25),
+			],
+			range: [[0, 220], [0, 12], [-1.5, 1.5]],
+			ticks: [[0, 100, 200], [0, 5, 10], [-1, 0, 1]],
+			dig: [1, 1, 2],
+		},
+		swing: {
+			T: 6,
+			step: 0.05,
+			dt: 0.5,
+			tick: 1,
+			about: 'Качели длиной 2,2 м. Начало оси Ox — в положении равновесия.',
+			cuts: [],
+			f: [(t) => 0.6 * Math.cos(w * t), (t) => -0.6 * w * Math.sin(w * t), (t) => -0.6 * w * w * Math.cos(w * t)],
+			range: [[-0.75, 0.75], [-1.5, 1.5], [-3, 3]],
+			ticks: [[-0.5, 0, 0.5], [-1, 0, 1], [-2, 0, 2]],
+			dig: [2, 2, 2],
+		},
+	};
+	const NAME = ['x', 'υ', 'a'];
+	const UNIT = ['м', 'м/с', 'м/с²'];
+	const CLS = ['rd-x', 'rd-v', 'rd-a'];
+	const f1 = (v: number) => v.toFixed(1);
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-deriv]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = $<SVGSVGElement>('[data-svg]');
+		const slider = $<HTMLInputElement>('[data-t]');
+		const go = $<HTMLButtonElement>('[data-go]');
+		const now = $<SVGGElement>('[data-now]');
+		let m = M.ball;
+		let t = 0;
+		let run = false;
+		let hold = 0;
+		const X = (tt: number) => X0 + (tt / m.T) * W;
+		const Y = (i: number, v: number) => TOP[i] + H - ((v - m.range[i][0]) / (m.range[i][1] - m.range[i][0])) * H;
+
+		const frame = () => {
+			let s = '';
+			for (let i = 0; i < 3; i++) {
+				const y0 = Y(i, 0);
+				for (const v of m.ticks[i]) {
+					if (v !== 0) s += `<path class="rd-grid" d="M${X0} ${f1(Y(i, v))} H${X0 + W}"/>`;
+					s += `<text class="t-num" x="${X0 - 6}" y="${f1(Y(i, v) + 4.5)}" text-anchor="end">${fmtTrim(v, 1)}</text>`;
+				}
+				for (let a = m.tick; a <= m.T + 1e-9; a += m.tick) s += `<path class="rd-grid" d="M${f1(X(a))} ${TOP[i]} V${TOP[i] + H}"/>`;
+				s += `<path class="rd-axis" d="M${X0} ${f1(y0)} H${X0 + W + 10} M${X0} ${TOP[i] + H} V${TOP[i] - 8}"/>`;
+				s += `<path class="rd-axis-head" d="M${X0 + W + 16} ${f1(y0)} l-8 -3.5 v7 Z M${X0} ${TOP[i] - 14} l-3.5 8 h7 Z"/>`;
+				s += `<text class="${['rd-label-green', 'rd-label-blue', 'rd-label-red'][i]}" x="${X0 + 9}" y="${TOP[i] - 7}"><tspan class="t-i">${NAME[i]}</tspan>${i ? '<tspan class="t-i t-sub" dy="3">x</tspan><tspan dy="-3">' : '<tspan>'}, ${UNIT[i]}</tspan></text>`;
+				// the numbers of the time axis stand under every graph
+				for (let a = m.tick; a <= m.T - (m.T > 10 ? 1 : 0.1); a += m.tick) s += `<text class="t-num" x="${f1(X(a))}" y="${TOP[i] + H + 16}" text-anchor="middle">${a}</text>`;
+				s += `<text x="${X0 + W + 20}" y="${TOP[i] + H + 16}" text-anchor="end"><tspan class="t-i">t</tspan>, с</text>`;
+			}
+			$('[data-frame]').innerHTML = s;
+			$('[data-about]').textContent = m.about;
+			slider.max = String(m.T);
+			slider.step = String(m.step);
+			now.setAttribute('aria-valuemax', String(m.T));
+		};
+
+		/** The graph i from t0 to t1, broken where the acceleration jumps. */
+		const curve = (i: number, t1: number) => {
+			let d = '';
+			const ends = [...m.cuts, m.T];
+			let from = 0;
+			for (const e of ends) {
+				const to = Math.min(e, t1);
+				if (to < from) break;
+				for (let j = 0; j <= 60; j++) {
+					const tt = from + ((to - from) * j) / 60;
+					d += `${j ? 'L' : 'M'}${f1(X(tt))} ${f1(Y(i, m.f[i](Math.min(tt, e - 1e-6))))}`;
+				}
+				from = e;
+			}
+			return d;
+		};
+		/** The tangent of the graph i at t with its triangle; the legs carry Δt and the change. */
+		const tangent = (i: 0 | 1) => {
+			const v = m.f[i](t);
+			const slope = m.f[i + 1](t);
+			const px = X(t);
+			const py = Y(i, v);
+			const kx = W / m.T;
+			const ky = H / (m.range[i][1] - m.range[i][0]);
+			const g = (-slope * ky) / kx; // px down per px right
+			// the line, kept inside the graph's band
+			const cut = (dir: number) => {
+				let dx = dir > 0 ? Math.min(kx * m.dt * 1.7, X0 + W + 4 - px) : Math.max(-kx * m.dt * 1.7, X0 - px);
+				const lim = (y: number) => (y - py) / g;
+				if (Math.abs(g) > 1e-6) {
+					const a = lim(TOP[i] - 2);
+					const b = lim(TOP[i] + H + 2);
+					const mx = dir > 0 ? Math.max(a, b) : Math.min(a, b);
+					dx = dir > 0 ? Math.min(dx, mx) : Math.max(dx, mx);
+				}
+				return dx;
+			};
+			const R = cut(1);
+			const L = cut(-1);
+			// the triangle stands ahead of the point; where it does not fit, behind it
+			const wd = kx * m.dt;
+			const s = R >= wd - 0.5 || R >= -L ? 1 : -1;
+			const x2 = px + s * wd;
+			const y2 = py + s * wd * g;
+			const flat = Math.abs(y2 - py) < 1.5;
+			// the horizontal leg goes from the earlier end of the hypotenuse, the vertical one closes at the later end
+			const [xa, ya, xb, yb] = s > 0 ? [px, py, x2, y2] : [x2, y2, px, py];
+			const down = yb > ya;
+			const tri = flat ? '' : `<path class="dv-tri" d="M${f1(xa)} ${f1(ya)} H${f1(xb)} V${f1(yb)} Z"/><path class="dv-leg ${i ? 'dv-leg--a' : 'dv-leg--v'}" d="M${f1(xb)} ${f1(ya)} V${f1(yb)}"/>`;
+			const right = xb + 40 < X0 + W + 24;
+			const my = Math.min(TOP[i] + H - 2, Math.max(TOP[i] + 8, (ya + yb) / 2 + 5));
+			const lab = `<text class="t-halo" x="${f1((xa + xb) / 2)}" y="${f1(down ? ya - 6 : ya + 15)}" text-anchor="middle">Δ<tspan class="t-i">t</tspan></text>${
+				flat ? '' : `<text class="t-halo ${i ? 'rd-label-red' : 'rd-label-blue'}" x="${f1(right ? xb + 6 : xb - 6)}" y="${f1(my)}" text-anchor="${right ? 'start' : 'end'}">Δ<tspan class="t-i">${NAME[i]}</tspan>${i ? '<tspan class="t-i t-sub" dy="3">x</tspan>' : ''}</text>`
+			}`;
+			return {
+				line: `${tri}<path class="dv-leg" d="M${f1(xa)} ${f1(ya)} H${f1(xb)}"/><path class="rd-tan" d="M${f1(px + L)} ${f1(py + L * g)} L${f1(px + R)} ${f1(py + R * g)}"/>`,
+				lab,
+			};
+		};
+
+		const draw = () => {
+			const [x, v, a] = m.f.map((f) => f(t));
+			now.setAttribute('transform', `translate(${f1(X(t))} 0)`);
+			now.setAttribute('aria-valuenow', String(Math.round(t * 100) / 100));
+			slider.value = String(t);
+			$('[data-ot]').textContent = `${fmt(t, 2)} с`;
+			const A = tangent(0);
+			const B = tangent(1);
+			let s = `<path class="${CLS[0]}" d="${curve(0, m.T)}"/><path class="${CLS[1]}" d="${curve(1, t)}"/><path class="${CLS[2]}" d="${curve(2, t)}"/>`;
+			s += A.line + B.line + A.lab + B.lab;
+			for (let i = 0; i < 3; i++) s += `<circle class="rd-dot" cx="${f1(X(t))}" cy="${f1(Y(i, [x, v, a][i]))}" r="4.4"/>`;
+			$('[data-live]').innerHTML = s;
+			const n = (q: number, d: number) => tex(numT(q, d));
+			const dt = tex(fmtTrim(m.dt, 1));
+			const near = (q: number, d: number, step: number) => (Math.abs(q * step - Number((q * step).toFixed(d))) < 1e-9 ? '=' : '\\approx');
+			const eqV = near(v * m.dt, 2, 1) === '=' && near(v, m.dig[1], 1) === '=' ? '=' : '\\approx';
+			const eqA = near(a * m.dt, 2, 1) === '=' && near(a, m.dig[2], 1) === '=' ? '=' : '\\approx';
+			$('[data-calc]').innerHTML = [
+				`x = ${n(x, m.dig[0])}~\\text{м}`,
+				`\\upsilon_x = \\dfrac{\\Delta x}{\\Delta t} ${eqV} \\dfrac{${n(v * m.dt, 2)}~\\text{м}}{${dt}~\\text{с}} ${eqV} ${n(v, m.dig[1])}~\\text{м/с}`,
+				`a_x = \\dfrac{\\Delta\\upsilon_x}{\\Delta t} ${eqA} \\dfrac{${n(a * m.dt, 2)}~\\text{м/с}}{${dt}~\\text{с}} ${eqA} ${n(a, m.dig[2])}~\\text{м/с}^2`,
+			]
+				.map((z) => `<li>${k(z)}</li>`)
+				.join('');
+		};
+
+		const setT = (v: number) => {
+			t = Math.min(m.T, Math.max(0, Math.round(v / m.step) * m.step));
+			draw();
+		};
+		const wake = loop(root, (d) => {
+			if (!run) return false;
+			if (t >= m.T) {
+				hold += d;
+				if (hold < HOLD) return true;
+				t = 0;
+				hold = 0;
+			} else t = Math.min(m.T, t + (d * m.T) / SWEEP);
+			draw();
+			return true;
+		});
+		const setRun = (on: boolean) => {
+			run = on;
+			go.textContent = on ? 'Пауза' : 'Пуск';
+			if (on) wake();
+		};
+		drag(now, svg, {
+			start: () => setRun(false),
+			move: (p) => setT(((p.x - X0) / W) * m.T),
+		});
+		now.addEventListener('keydown', (ev) => {
+			const e = ev as KeyboardEvent;
+			const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+			if (!d) return;
+			e.preventDefault();
+			setRun(false);
+			setT(t + d * m.step);
+		});
+		slider.addEventListener('input', () => {
+			setRun(false);
+			setT(Number(slider.value));
+		});
+		segment($('[data-motion]'), (b) => {
+			m = M[b.dataset.m!];
+			t = 0;
+			hold = 0;
+			frame();
+			draw();
+		});
+		go.addEventListener('click', () => setRun(!run));
+		frame();
+		draw();
+		setRun(true);
+	}
+</script>
