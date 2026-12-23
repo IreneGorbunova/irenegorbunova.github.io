@@ -481,6 +481,7 @@ export function mountMap<T extends MapPlace>(root: HTMLElement, data: T[], kind:
 	// Escape closes the card first (when the focus is on the map or the map fills the screen), then the whole-screen view
 	document.addEventListener('keydown', (e) => {
 		if (e.key !== 'Escape' || e.defaultPrevented) return;
+		if (document.querySelector('[popover]:popover-open')) return; // a note in the card closes first, by the browser itself
 		const full = root.classList.contains('is-full');
 		if (root.classList.contains('has-card') && (full || root.contains(document.activeElement))) closeCard();
 		else if (full) setFull(false);

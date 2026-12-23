@@ -15,6 +15,9 @@ const plain = (html: string) => html.replace(/&nbsp;/g, '\u00a0');
 const go = (d: PlaceOnMap | undefined, label: string) =>
 	`<button type="button" class="dm-btn" data-go="${d?.id ?? ''}" ${d ? '' : 'disabled'}>${label}${d ? `<span>${esc(d.short)}</span>` : ''}</button>`;
 
+/** The button in the text that brought the reader to the map: its card leads back there. */
+let cameFrom: HTMLElement | null = null;
+
 const PLACES_MAP: MapKind<PlaceOnMap> = {
 	regions: { russia: [26, 41, 118, 62] },
 	// Moscow and Novosibirsk open a list: the land has no streets to come closer to
@@ -33,6 +36,7 @@ const PLACES_MAP: MapKind<PlaceOnMap> = {
 			<p class="dm-card__when"><span class="dm-dot" data-topic="${d.topic}"></span><span>${d.line}</span></p>
 			<h3 class="dm-card__title">${d.name}</h3>
 			${bodyOf(d.id)}
+			${cameFrom ? '<button type="button" class="dm-btn pl-return" data-return>↓ Вернуться к тексту</button>' : ''}
 			<div class="dm-card__nav">${go(prev, '← Назад')}${go(next, 'Дальше →')}</div>`,
 };
 
@@ -43,8 +47,14 @@ if (root) {
 	for (const b of document.querySelectorAll<HTMLElement>('[data-map-open]')) {
 		b.hidden = false;
 		b.addEventListener('click', () => {
+			cameFrom = b;
 			map.open(b.dataset.mapOpen!);
 			view.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		});
 	}
+	root.addEventListener('click', (e) => {
+		if (!cameFrom || !(e.target as Element).closest('[data-return]')) return;
+		cameFrom.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		cameFrom.focus({ preventScroll: true });
+	});
 }

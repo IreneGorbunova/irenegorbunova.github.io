@@ -70,7 +70,7 @@ const atom = (svg: SVGSVGElement): Drawing => {
 	rods.forEach((r) => r.setAttribute('clip-path', `url(#${id})`));
 	mk(svg, 'rect', { class: 'j-metal', x: 110, y: top, width: 13, height: bottom - top });
 	const bar = mk(svg, 'rect', { class: 'j-glow', x: 112 });
-	text(svg, 72, 130, 'стержни и мощность', { 'text-anchor': 'middle' });
+	text(svg, 72, 130, 'стержни, мощность', { 'text-anchor': 'middle' });
 	mk(svg, 'path', { class: 'j-metal', d: `M146 ${FLOOR}V110L152 104H186L190 110V${FLOOR}Z` });
 	const lever = mk(svg, 'path', { class: 'j-line', style: 'stroke-width: 3' });
 	const knob = mk(svg, 'circle', { class: 'j-bob', r: 3.6 });
@@ -107,6 +107,8 @@ const space = (svg: SVGSVGElement): Drawing => {
 	mk(svg, 'path', { class: 'j-line', d: 'M114 84h50M114 101h50M139 66v52', opacity: 0.45 });
 	mk(svg, 'path', { class: 'j-metal', d: 'M139 66v-10M124 44Q139 66 154 44Z' });
 	mk(svg, 'path', { class: 'j-line', d: 'M139 51V38' });
+	text(svg, 52, 126, 'солнечная', { 'text-anchor': 'middle' });
+	text(svg, 52, 142, 'батарея', { 'text-anchor': 'middle' });
 	const woman = person(svg, { H: 168, shirt: 'hm-green', hair: 'pony', dir: -1, name: 'engineer of a satellite' });
 	const box = mk(svg, 'rect', { class: 'j-dark', width: 15, height: 9, rx: 2 });
 	return {
