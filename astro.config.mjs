@@ -51,6 +51,7 @@ export default defineConfig({
 				// visit counter, no cookies: https://irenegorbunova.goatcounter.com
 				{ tag: 'script', attrs: { 'data-goatcounter': GOATCOUNTER, async: true, src: '//gc.zgo.at/count.js' } },
 			],
+			routeMiddleware: './src/routeData.ts',
 			components: {
 				Footer: './src/components/Footer.astro',
 				Head: './src/components/Head.astro',
