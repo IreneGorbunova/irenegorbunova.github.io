@@ -47,7 +47,8 @@ const lift = (rides: Ride[]): Scene => (svg) => {
 				set(spring, { d: `M${d} 86${Array.from({ length: 8 }, (_, i) => `L${d + (i % 2 ? 5 : -5)} ${n1(86 + ((y - 86) * (i + 0.5)) / 8)}`).join('')}L${d} ${y}` });
 				set(rod, { d: `M${d} ${y}V${y + 38}` });
 				set(load, { transform: `translate(${d} ${y + 38})` });
-				for (const e of [spring, pointer]) show(e, shown);
+				// until the answer nothing says how far the load hangs
+				for (const e of [spring, pointer, rod, load]) show(e, shown);
 				text.textContent = label;
 			},
 		};
@@ -150,11 +151,11 @@ const box: Scene = (svg) => {
 const still: Scene = () => () => {};
 export const scenes: Scene[] = [
 	lift([
-		{ v: (t) => -90 * between(t, 0.6, 3), run: 3, reading: 8, a: -1 },
-		{ v: (t) => -90 * between(t, 0.6, 3), run: 3, reading: 8, a: -1, known: true },
+		{ v: (t) => -90 * between(t, 0, 2.4), run: 2.4, reading: 8, a: -1 },
+		{ v: (t) => -90 * between(t, 0, 2.4), run: 2.4, reading: 8, a: -1, known: true },
 	]),
 	lift([
-		{ v: (t) => -90 * (1 - between(t, 0, 2.4)), run: 3.1, reading: 12, a: 1 },
+		{ v: (t) => -90 * (1 - between(t, 0, 2.4)), run: 2.4, reading: 12, a: 1 },
 		{ v: () => 60, run: 4, reading: 10, a: 0 },
 	]),
 	still,
