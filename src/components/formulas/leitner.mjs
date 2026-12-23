@@ -144,6 +144,12 @@ const MOVES = [
 		to: 'uchebnik/10-klass/zakony-sohraneniya/zakon-sohraneniya-mehanicheskoy-energii',
 		ids: ['zakon-sohraneniya-mehanicheskoy-energii', 'energiya-v-pole-tyagoteniya', 'vtoraya-kosmicheskaya-skorost', 'energiya-i-trenie', 'ballisticheskiy-mayatnik'],
 	},
+	// 23 Dec 2026: «Законы постоянного тока» was split into «Закон Ома. Соединение проводников» and «ЭДС. Закон Ома для полной цепи».
+	{
+		from: 'uchebnik/10-klass/elektrodinamika/zakony-postoyannogo-toka',
+		to: 'uchebnik/10-klass/elektrodinamika/zakon-oma-dlya-polnoy-cepi',
+		ids: ['storonnie-sily', 'eds', 'zakon-oma-polnoy-cepi', 'napryazhenie-na-polyusah', 'korotkoe-zamykanie', 'kpd-istochnika', 'kondensator-v-cepi'],
+	},
 ];
 
 /** Old card key → new card key. */

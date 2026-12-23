@@ -31,13 +31,15 @@ const zem = 'uchebnik/8-klass/elektromagnitnye-yavleniya/magnitnoe-pole-zemli';
 const orp = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-i-prelomlenie';
 const otr = 'uchebnik/8-klass/svetovye-yavleniya/otrazhenie-sveta';
 const pre = 'uchebnik/8-klass/svetovye-yavleniya/prelomlenie-sveta';
-assert.equal(Object.keys(MOVED).length, 71);
+assert.equal(Object.keys(MOVED).length, 78);
 const es = 'uchebnik/10-klass/elektrodinamika/';
 assert.equal(MOVED[`${es}elektrostatika/potencial`], `${es}potencial/potencial`);
 assert.equal(MOVED[`${es}elektrostatika/zakon-kulona`], undefined); // stays in «Электрическое поле»
 const zs = 'uchebnik/10-klass/zakony-sohraneniya/';
 assert.equal(MOVED[`${zs}mehanicheskaya-energiya/vtoraya-kosmicheskaya-skorost`], `${zs}zakon-sohraneniya-mehanicheskoy-energii/vtoraya-kosmicheskaya-skorost`);
 assert.equal(MOVED[`${zs}mehanicheskaya-energiya/rabota-sily`], undefined); // stays in «Работа и энергия»
+assert.equal(MOVED[`${es}zakony-postoyannogo-toka/eds`], `${es}zakon-oma-dlya-polnoy-cepi/eds`);
+assert.equal(MOVED[`${es}zakony-postoyannogo-toka/zakon-oma-uchastka`], undefined); // stays in «Закон Ома. Соединение проводников»
 const ed = 'uchebnik/11-klass/elektrodinamika/';
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-lorenca-11`], `${ed}sila-lorenca/sila-lorenca-11`);
 assert.equal(MOVED[`${ed}magnitnoe-pole/sila-ampera-11`], undefined); // stays in «Магнитное поле. Сила Ампера»
