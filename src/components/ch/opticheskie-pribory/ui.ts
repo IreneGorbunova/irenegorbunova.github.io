@@ -53,6 +53,13 @@ export const ext = (p: Plot, a: P, b: P, cls = '') => path(p, [a, b], `op-ext ${
 /** The point of a straight line at x. */
 export const along = (a: P, slope: number, x: number): P => [x, a[1] + slope * (x - a[0])];
 
+/** Cells of `step` world units over the plot of the height H px, so that a construction can be counted; the center of the lens is a node. */
+export const cells = (p: Plot, step: number, H: number) => {
+	let d = '';
+	for (let x = Math.ceil(p.x0 / step) * step; x <= p.x1; x += step) d += `M${f1(p.X(x))} 0V${f1(H)}`;
+	for (let y = Math.ceil((p.Y(0) - H) / p.sy / step) * step; p.Y(y) >= 0; y += step) d += `M${f1(p.X(p.x0))} ${f1(p.Y(y))}H${f1(p.X(p.x1))}`;
+	return `<path class="op-cells" d="${d}"/>`;
+};
 /** The principal axis over the whole plot. */
 export const axis = (p: Plot, a = p.x0, b = p.x1) => path(p, [[a, 0], [b, 0]], 'op-axis');
 /** The school symbol of a lens at x: arrowheads out for a converging lens, in for a diverging one. `half` in world units. */
