@@ -5,7 +5,8 @@
  * the record of the detector in Hanford (fig1-observed-H.txt, 35–350 Гц, every eighth point), both from gwosc.org, the data behind figures 1 and 2 of
  * Abbott et al., Phys. Rev. Lett. 116, 061102 (2016). Earlier than 0,1 с before the collision the curve is continued by the law of the slow approach,
  * f ∝ (t₀ − t)^(−3/8), height ∝ f^(2/3), fitted to its last 50 мс. The masses 36 and 29 M☉ and 410 Мпк = 1,3 млрд св. лет: the same paper.
- * Simplified: the ratio of the masses stays 36 : 29, no rotation of the holes; the stretching of the wave by the expansion of the Universe (by 1,09)
+ * The published curve (simulation SXS:BBH:0305) has rotating holes, spins 0,33 and −0,44, and belongs to a pair of about 68 M☉: at 65 the model draws it as it is, the
+ * difference is within the error of the measured mass. Simplified: the ratio of the masses stays 36 : 29 and the spins do not change; the stretching of the wave by the expansion of the Universe (by 1,09)
  * is that of GW150914 at every distance.
  */
 import data from './chirp.json';

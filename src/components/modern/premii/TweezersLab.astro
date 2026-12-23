@@ -3,7 +3,8 @@
  * The model of the prize of 2018: a glass ball in water and a laser beam that a lens below gathers into one bright place. The forces and the motion are computed ray by ray
  * (tweezers.ts); everything is drawn to one scale, the time runs three times slower. Four rays of the cone are drawn: refraction at both sides of the ball by the law of
  * refraction, the push of a ray (its momentum before less its momentum after) as a golden arrow. The green arrow is the force of the whole beam.
- * The lens stands far below the drawing. The beam is moved by the knob under the drawing of the water or by the buttons.
+ * The lens stands far below the drawing; the rays bend at the border of glass and water too. The beam is moved by the knob under the drawing of the water or by the
+ * buttons, also during the pause: the ball stands still then and the arrows show the forces at this place.
  */
 import LabStyles from './LabStyles.astro';
 ---
@@ -17,6 +18,7 @@ import LabStyles from './LabStyles.astro';
 				<button type="button" class="g7__btn g7__btn--go plt-on" data-on>Включить луч</button>
 				<button type="button" class="g7__btn" data-lead="20">Вести медленно</button>
 				<button type="button" class="g7__btn" data-lead="200">Вести быстро</button>
+				<button type="button" class="g7__btn plt-pause" data-pause>Пауза</button>
 			</div>
 			<ul class="g7__read gx-read" style="--n: 2; --nm: 1">
 				<li class="is-key"><span>Сила света</span><b data-F></b></li>
@@ -31,6 +33,9 @@ import LabStyles from './LabStyles.astro';
 <style is:global>
 	.plt .plt-on {
 		min-width: 9.5rem;
+	}
+	.plt .plt-pause {
+		min-width: 6rem;
 	}
 	.plt .plt-water {
 		fill: color-mix(in oklab, var(--ig-vx) 20%, var(--sl-color-bg));
@@ -95,6 +100,9 @@ import LabStyles from './LabStyles.astro';
 	const HEIGHT = 5.5; // мкм of the brightest place over the bottom
 	const VIEW = 16.5; // мкм from the lower edge of the drawing to the upper one
 	const GLASS = 2.4; // мкм of them are glass
+	const DENSER = 1.33 / 1.52; // the sine of the angle in glass against that in water
+	/** The tangent of the angle in the glass of a ray that goes in water at the angle with the sine s. */
+	const inGlass = (s: number) => (s * DENSER) / Math.sqrt(1 - (s * DENSER) ** 2);
 	const DRAWN = [-0.8, -0.4, 0.4, 0.8].map((k) => k * EDGE); // sin of the angles of the rays that are drawn
 	const PUSH = 200; // px for the whole momentum of a ray
 	const FORCE = 60; // px for 1 пН
@@ -109,6 +117,7 @@ import LabStyles from './LabStyles.astro';
 		let beam = 0; // мкм from the middle of the drawing
 		let side = 7; // мкм, how far to a side the beam goes
 		let lit = false;
+		let still = false; // the pause
 		let held = false; // the ball was in the beam: to tell a lost ball from one that waits
 		let lead: { to: number; speed: number } | null = null;
 		let paint = () => {};
@@ -136,7 +145,8 @@ import LabStyles from './LabStyles.astro';
 			const slope = EDGE / Math.sqrt(1 - EDGE * EDGE);
 			const rim = (k: number) => Array.from({ length: 166 }, (_, i): [number, number] => {
 				const y = -HEIGHT - GLASS + (i * VIEW) / 165;
-				return [k * S * Math.hypot(0.45, y * slope), -S * y];
+				const deep = Math.max(0, -HEIGHT - y); // мкм under the surface of the glass
+				return [k * S * (Math.hypot(0.45, Math.max(y, -HEIGHT) * slope) + deep * inGlass(EDGE)), -S * y];
 			});
 			const cone = mk(svg, 'path', { fill: `url(#${id})`, d: `${poly([...rim(-1), ...rim(1).reverse()])}Z` });
 			const body = mk(svg, 'circle', { class: 'plt-ball', r: f1(R * S), fill: `url(#${idb})` });
@@ -183,13 +193,14 @@ import LabStyles from './LabStyles.astro';
 				DRAWN.forEach((s, i) => {
 					const up = Math.sqrt(1 - s * s);
 					const d = { x: s, y: up };
-					const start = { x: beam - (s * (HEIGHT + GLASS)) / up, y: -GLASS };
+					const start = { x: beam - (s * HEIGHT) / up, y: 0 }; // here the ray leaves the glass
+					const below = { x: start.x - GLASS * inGlass(s), y: -GLASS };
 					const w = trace(start, d, ball);
-					const end = (p: P, v: P): P => ({ x: p.x + (v.x * (VIEW - p.y)) / v.y, y: VIEW - GLASS + 2 });
-					const way = w ? [start, w.a, w.b, end(w.b, w.out)] : [start, end(start, d)];
+					const end = (p: P, v: P): P => ({ x: p.x + (v.x * (VIEW - GLASS + 2 - p.y)) / v.y, y: VIEW - GLASS + 2 });
+					const way = w ? [below, start, w.a, w.b, end(w.b, w.out)] : [below, start, end(start, d)];
 					rays[i].setAttribute('d', lit ? poly(way.map((p) => [X(p.x), Y(p.y)])) : '');
 					// an arrowhead on the way in
-					const p = { x: start.x + (d.x * 3.4) / up, y: start.y + 3.4 };
+					const p = { x: start.x + d.x / up, y: 1 };
 					const [hx, hy] = [X(p.x), Y(p.y)];
 					const turn = Math.atan2(-d.y, d.x);
 					tips[i].setAttribute('d', lit ? `M${f1(hx - 9 * Math.cos(turn - 0.45))} ${f1(hy - 9 * Math.sin(turn - 0.45))}L${f1(hx)} ${f1(hy)}L${f1(hx - 9 * Math.cos(turn + 0.45))} ${f1(hy - 9 * Math.sin(turn + 0.45))}` : '');
@@ -215,8 +226,8 @@ import LabStyles from './LabStyles.astro';
 				: near
 					? 'Шарик держится у самого яркого места. Когда он отходит в сторону, лучи тянут его назад.'
 					: held && Math.abs(ball.x - beam) > 3
-						? 'Луч ушёл слишком быстро, шарик отстал и тонет. Подведите луч к нему ещё раз.'
-						: 'Лучи преломляются в шарике, и он получает толчки туда, где свет ярче.';
+						? `Луч ушёл слишком быстро, шарик отстал и ${ball.y > R + 0.3 ? 'тонет' : 'утонул'}. Подведите луч к нему ещё раз.`
+						: 'Каждый луч преломляется в шарике и толкает его в свою сторону, а все вместе они тянут его туда, где свет ярче.';
 			if (msg.textContent !== s) msg.textContent = s;
 		};
 		const label_ = () => {
@@ -234,7 +245,9 @@ import LabStyles from './LabStyles.astro';
 				lead = { to: beam > 0 ? -side : side, speed: +b.dataset.lead! };
 			});
 		label_();
-		loop(fig, (dt) => {
+		const pause = q<HTMLButtonElement>('[data-pause]');
+		const wake = loop(fig, (dt) => {
+			if (still) return false;
 			const h = dt / SLOW;
 			if (lead) {
 				const d = lead.to - beam;
@@ -247,5 +260,13 @@ import LabStyles from './LabStyles.astro';
 			say();
 			return true;
 		});
+		const hold = (v: boolean) => {
+			still = v;
+			pause.textContent = still ? 'Дальше' : 'Пауза';
+			wake();
+		};
+		pause.addEventListener('click', () => hold(!still));
+		// the beam that is switched on or led by a button sets everything going again
+		for (const b of [on, ...leads]) b.addEventListener('click', () => still && hold(false));
 	}
 </script>
