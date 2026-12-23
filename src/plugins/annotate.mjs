@@ -147,6 +147,14 @@ export const annotate = (tex, gloss) => {
 					continue;
 				}
 			}
+			// a script letter with its index is one symbol: \mathcal{E}, \mathcal{E}_1
+			if (name === 'mathcal') {
+				const letter = /^\\mathcal\s*\{[^{}]*\}/.exec(rest);
+				if (letter) {
+					sym(i, i + letter[0].length);
+					continue;
+				}
+			}
 			if (TEXTISH.has(name)) {
 				let k = i + 1 + name.length;
 				while (tex[k] === ' ') k++;
