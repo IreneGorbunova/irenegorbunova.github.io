@@ -41,7 +41,7 @@ import ImpPicStyles from './ImpPicStyles.astro';
 			<circle class="spn__pin" cx="115" cy="42" r="3.6"></circle><circle class="spn__pin" cx="115" cy="150" r="3.6"></circle>
 		</svg>
 	</div>
-	<div class="ip-pic__foot"><figcaption>Слева: чем ближе руки к оси, тем быстрее вращение. Справа: палуба качается, а ось быстрого колеса держит направление.</figcaption></div>
+	<div class="ip-pic__foot"><figcaption>Чем ближе руки к оси, тем быстрее вращается фигуристка. Палуба качается, а ось быстрого колеса держит направление; колесо показано вращающимся медленнее, чем на самом деле.</figcaption></div>
 </figure>
 
 <style is:global>
@@ -101,7 +101,7 @@ import ImpPicStyles from './ImpPicStyles.astro';
 
 <script>
 	import { loop } from '../g7/kit';
-	import { SKELETON, mk } from '@components/people';
+	import { ROLL, SKELETON, hand as drawHand, handShape, mk } from '@components/people';
 
 	type V = [number, number, number]; // right, up, toward the viewer; parts of the height
 	const T = 9;
@@ -134,7 +134,8 @@ import ImpPicStyles from './ImpPicStyles.astro';
 		const arms = [-1, 1].map((s) => {
 			const host = mk(mid, 'g', {});
 			const sleeve = line('hm-limb hm-red', 0.05, host);
-			const hand = mk(host, 'ellipse', { class: 'hm-skin', rx: f(0.035 * u), ry: f(0.02 * u) });
+			// just long enough for a hand with fingers (DETAIL of the kit)
+			const hand = drawHand(host, { cls: 'hm-skin', side: s < 0 ? 'R' : 'L', Lh: Math.max(18.1, k.hand * u) });
 			return { s, host, sleeve, hand };
 		});
 		const r = k.headR * u;
@@ -212,7 +213,13 @@ import ImpPicStyles from './ImpPicStyles.astro';
 				const p3 = add(p2, d2, 0.045);
 				const [q0, q1, q2, q3] = [P(p0), P(p1), P(p2), P(p3)];
 				sleeve(`M${f(q0.x)} ${f(q0.y)}L${f(q1.x)} ${f(q1.y)}L${f(q2.x)} ${f(q2.y)}`);
-				hand.setAttribute('transform', `translate(${f(q3.x)} ${f(q3.y)}) rotate(${f((Math.atan2(q3.y - q2.y, q3.x - q2.x) * 180) / Math.PI)})`);
+				// palm down with the arms out, its back to us at the chest; shorter when the arm points toward us
+				const dir = Math.atan2(q3.y - q2.y, q3.x - q2.x);
+				const down = Math.cos(dir) >= 0 ? ROLL.palmCw : -ROLL.palmCcw;
+				hand.set({ wrist: { x: q2.x, y: q2.y }, dir, roll: down + (ROLL.backViewer - down) * cl }, handShape('relaxed'));
+				const deg = f((dir * 180) / Math.PI);
+				const len = Math.max(0.3, Math.min(1, Math.hypot(q3.x - q2.x, q3.y - q2.y) / (0.045 * u)));
+				hand.g.setAttribute('transform', `translate(${f(q2.x)} ${f(q2.y)}) rotate(${deg}) scale(${len.toFixed(2)} 1) rotate(-${deg}) translate(${f(-q2.x)} ${f(-q2.y)})`.replace('--', ''));
 				(q1.z + q2.z > 0 ? front : back).append(host);
 			}
 			return w;
