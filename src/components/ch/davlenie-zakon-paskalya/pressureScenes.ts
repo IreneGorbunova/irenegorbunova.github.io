@@ -62,7 +62,7 @@ const force = (g: SVGGElement, x: number) => {
 	const a = add(g, 'g', { 'data-help': '' });
 	add(a, 'path', { class: 'pct-f', d: `M${x} ${TABLE}v${ARROW - 9}` });
 	add(a, 'path', { class: 'pct-fh', d: `M${x} ${TABLE + ARROW}l-5.5 -11h11z` });
-	add(a, 'text', { class: 't-i t-red', x: x + 9, y: TABLE + ARROW - 4 }, 'F');
+	add(a, 'text', { class: 't-i t-red t-halo', x: x + 9, y: TABLE + ARROW - 4 }, 'F');
 	return a;
 };
 const FOOT = 198; // the footprints seen from above

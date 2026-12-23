@@ -4,7 +4,7 @@
  *             go up. The man (people kit) is drawn 1,5 times larger than the parachute.
  *   bag       a girl (150 см, people kit) carries a bag along a level corridor at 1,2 м/с; 0,72 units per см.
  *   puck      a puck has left the stick at 3 м/с and slides 4,5 м to rest, friction gives it 1 м/с² (coefficient 0,1), so 3 с.
- *             40 units per meter, the puck drawn twice as large; the player (people kit, 160 см) glides no farther.
+ *             40 units per meter, the puck drawn 2,5 times as large; the player (people kit, 160 см) glides no farther.
  *   lift      the cabin goes down evenly, its floor from 15 м to 3 м: s = 12 м, the cable pulls with 8 кН, A = −8 · 12 = −96 кДж.
  *   satellite a circular orbit, seen from above the plane; the Earth and the orbit in one scale: radius of the orbit 2 radii of the
  *             Earth, so 6400 км above the ground (one turn takes about 4 ч); the satellite is drawn much larger.

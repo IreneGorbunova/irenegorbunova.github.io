@@ -8,7 +8,7 @@
  *            exp(−r²/2σ²)) of the light, so the edge, where 30 % are hidden, is 17 and 20 мм from the middle. 2,6 units per мм, a day in 5 s.
  *   smoke    grains of smoke in air under a microscope, each on its own random walk.
  *   scent    one molecule of perfume (molar mass 150 г/моль) among 80 molecules of air (29): elastic disks in the plane, computed
- *            collision by collision. A real one flies at √(8kT/πm) ≈ 200 м/с, as the question says.
+ *            collision by collision. A real one flies at √(8kT/πm) ≈ 200 м/с.
  *   balloon  a rubber balloon with helium in a day: 30 → 19 см across. At 19 см (3,6 л) the helium still lifts the 3 г of rubber and the
  *            thread: 1,02 г per liter. 3 units per см.
  */
