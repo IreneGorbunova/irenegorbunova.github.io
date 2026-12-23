@@ -4,7 +4,8 @@
 import { bearing } from '../g9/taskVector';
 
 const on = (c: { x: number; y: number; r: number }, deg: number) => ({ x: c.x + c.r * bearing(deg).x, y: c.y + c.r * bearing(deg).y });
-export const CAROUSEL = { x: 162, y: 150, r: 92, at: 60 };
+/** the car stands 5 cells to the right of the center and 3 up, so its velocity goes 3 cells to the left and 5 up (Cells.astro) */
+export const CAROUSEL = { x: 162, y: 150, r: 92, at: (Math.atan2(5, 3) * 180) / Math.PI };
 export const WHEEL = { x: 170, y: 118, r: 82 };
 /** the wide turn goes to the left round (118, 152), the tight one to the right round (246, 152) */
 export const ROAD = { wide: { x: 118, y: 152, r: 90 }, tight: { x: 246, y: 152, r: 38 }, a: { x: 52, y: 242 }, b: 135, c: 315 };
