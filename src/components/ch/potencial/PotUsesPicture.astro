@@ -1,10 +1,20 @@
 ---
 /**
- * «Где это встречается» of «Потенциал. Разность потенциалов», one picture per call: pic="eel" (an electric eel as a
- * battery, head «+», tail «−», lines of its field) or pic="wire" (a fallen power line, circles of equal potential, a
- * person far away leaves in small steps). PLACEHOLDER for the drawings: an empty frame.
+ * «Где это встречается» of «Потенциал. Разность потенциалов», one picture per call.
+ *
+ * pic="eel": an electric eel as a battery: head «+», tail «−» (the discharge is head-positive), the plates of the electric
+ *   organs along the body, up to 860 В between head and tail (Electrophorus voltai, 1,2 м long). The lines of the field are
+ *   traced at build time for two opposite charges at the head and the tail; the water of the rivers is brown. The lines
+ *   brighten with every discharge (shown much slower than it is).
+ * pic="wire": a fallen power line on the wet ground. The circles of equal potential are drawn for equal steps of the potential,
+ *   φ ~ 1/r: 8; 4; 2,7; 2; 1,6; 1,3; 1,1; 1 м, so they crowd toward the wire. The ground is seen at a slant (the circles are
+ *   flattened to 0,2), 17,8 units per meter, the person (175 см) to the same scale. The person leaves from 5,2 to 8,7 м
+ *   heel to toe, the feet stay on the ground. Below, the footprints of a wide step (80 см) and of a small one (a foot, 27 см)
+ *   from above, 45 units per meter, at the same place 2 м from the wire: the voltage between the feet is the number of lines
+ *   between them (1/2 − 1/2,8 : 1/2 − 1/2,27 = 2,4 : 1).
  */
 import G7Styles from '../g7/G7Styles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
 
 interface Props {
 	pic: 'eel' | 'wire';
@@ -14,9 +24,337 @@ const label = {
 	eel: 'Электрический угорь: голова заряжена положительно, хвост отрицательно, вокруг линии напряжённости',
 	wire: 'Провод упал на землю: вокруг него окружности равного потенциала; человек вдали уходит мелкими шагами',
 }[pic];
+
+// ---- the eel: the middle line of the body, the lines of the field
+type P = { x: number; y: number };
+const Y = 78;
+const mid = (k: number): P => ({ x: 34 + 134 * k, y: Y + 3.2 * Math.sin(k * 7 - 0.6) * k });
+const half = (k: number) => (k < 0.1 ? 7.4 * Math.sqrt(1 - ((0.1 - k) / 0.1) ** 2 * 0.97) : 7.4 - 5.6 * ((k - 0.1) / 0.9) ** 1.3);
+const ks = Array.from({ length: 49 }, (_, i) => (i < 9 ? 0.05 * (i / 8) ** 2 : 0.05 + 0.95 * ((i - 8) / 40)));
+const xy = (p: P) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+const top = ks.map((k) => ({ x: mid(k).x, y: mid(k).y - half(k) }));
+const bottom = ks.map((k) => ({ x: mid(k).x, y: mid(k).y + half(k) }));
+const bodyPath = `M${top.map(xy).join('L')}L${[...bottom].reverse().map(xy).join('L')}Z`;
+const finK = ks.filter((k) => k >= 0.24);
+const fin = `M${finK.map((k) => xy({ x: mid(k).x, y: mid(k).y + half(k) - 0.6 })).join('L')}L${[...finK].reverse().map((k, i) => xy({ x: mid(k).x + 1.5, y: mid(k).y + half(k) + 4.4 * Math.min(1, (k - 0.2) / 0.12) + 0.6 * (i % 2) })).join('L')}Z`;
+const plates = Array.from({ length: 23 }, (_, i) => 0.24 + i * 0.027).map((k) => `M${mid(k).x.toFixed(1)} ${(mid(k).y - half(k) + 2.2).toFixed(1)}V${(mid(k).y + half(k) - 1.8).toFixed(1)}`).join('');
+const [plus, minus]: P[] = [mid(0.1), mid(0.95)];
+const trace = (deg: number) => {
+	const a = (deg * Math.PI) / 180;
+	let p = { x: plus.x + 9 * Math.cos(a), y: plus.y + 9 * Math.sin(a) };
+	const pts = [p];
+	for (let i = 0; i < 700; i++) {
+		let [ex, ey] = [0, 0];
+		for (const [s, q] of [[plus, 1], [minus, -1]] as const) {
+			const [dx, dy] = [p.x - s.x, p.y - s.y];
+			const r3 = Math.hypot(dx, dy) ** 3 + 1e-6;
+			ex += (q * dx) / r3;
+			ey += (q * dy) / r3;
+		}
+		const n = Math.hypot(ex, ey);
+		p = { x: p.x + ex / n, y: p.y + ey / n };
+		pts.push(p);
+		if (Math.hypot(p.x - minus.x, p.y - minus.y) < 7 || p.x < -4 || p.x > 204 || p.y < -4 || p.y > 154) break;
+	}
+	const m = Math.min(Math.floor(pts.length / 2), pts.length - 4);
+	const turn = (Math.atan2(pts[m + 2].y - pts[m - 2].y, pts[m + 2].x - pts[m - 2].x) * 180) / Math.PI;
+	return { d: `M${pts.filter((_, i) => i % 3 === 0 || i === pts.length - 1).map(xy).join('L')}`, tip: `translate(${xy(pts[m])}) rotate(${turn.toFixed(0)})` };
+};
+const lines = pic === 'eel' ? [-170, -150, -62, -40, 170, 150, 40, 22].map(trace) : [];
+
+// ---- the wire
+const O: P = { x: 30, y: 88 };
+const M = 17.8; // units per meter
+const TILT = 0.2;
+const rings = Array.from({ length: 8 }, (_, i) => 8 / (i + 1));
+// the strip with the footprints: lines of equal potential from 1,8 м from the wire, seen from above
+const F = 45;
+const FY = 152;
+const arcs = Array.from({ length: 16 }, (_, i) => 1 / (0.5 - (i - 2) * 0.0215));
+const SOLE = 'M-4 -0.3C-4 -1.7 -2.6 -1.8 -1.4 -1.5C0 -1.2 0.8 -1.9 2.2 -1.9C3.6 -1.9 4.1 -0.9 4.1 0.1C4.1 1.2 3 1.7 1.800 1.6C0.4 1.5 -0.4 1.1 -1.6 1.3C-3 1.500 -4 1 -4 -0.3Z';
 ---
 
 <G7Styles />
+{pic === 'wire' && <PeopleStyles />}
 <figure class="g7 g7--pic not-content" style="max-width: 27rem; margin-inline: auto" data-potuses={pic}>
-	<svg class="g7__svg" viewBox="0 0 200 150" role="img" aria-label={label}></svg>
+	{pic === 'eel' ? (
+		<svg class="g7__svg" viewBox="0 0 200 150" role="img" aria-label={label}>
+			<rect class="pu__river" width="200" height="150" />
+			<path class="pu__weed" d="M12 146q-5 -14 1 -24t-2 -20M20 146q4 -10 0 -18t2 -12M190 146q5 -12 0 -22t2 -16" />
+			<path class="pu__bed" d="M0 142Q30 137 62 142T124 141T200 140V150H0Z" />
+			<g class="pu__field">
+				{lines.map((l) => (
+					<>
+						<path class="pu__line" d={l.d} />
+						<path class="pu__tip" d="M3.6 0L-3 -2.6V2.6Z" transform={l.tip} />
+					</>
+				))}
+			</g>
+			<path class="pu__fin" d={fin} />
+			<path class="pu__eel" d={bodyPath} />
+			<path class="pu__throat" d={`M${xy(mid(0.03))}Q${xy({ x: mid(0.08).x, y: mid(0.08).y + 6 })} ${xy({ x: mid(0.24).x, y: mid(0.24).y + 6 })}L${xy({ x: mid(0.1).x, y: mid(0.1).y + 7 })}Q${xy({ x: mid(0.02).x, y: mid(0.02).y + 5 })} ${xy(mid(0.03))}Z`} />
+			<path class="pu__plates" d={plates} />
+			<circle class="pu__eye" cx={mid(0.045).x} cy={mid(0.045).y - 2.4} r="1.1" />
+			<path class="pu__mouth" d={`M${xy({ x: mid(0).x + 0.6, y: mid(0).y + 1.6 })}l5 0.6`} />
+			<g transform={`translate(${xy(mid(0.155))})`}>
+				<circle class="pu__plus" r="5.2" />
+				<path class="pu__sign" d="M-2.8 0H2.8M0 -2.8V2.8" />
+			</g>
+			<g transform={`translate(${xy(mid(0.95))})`}>
+				<circle class="pu__minus" r="5.2" />
+				<path class="pu__sign" d="M-2.8 0H2.8" />
+			</g>
+			<text class="t-title pu__t" x="8" y="16">Электрический угорь</text>
+			<path class="pu__dim" d={`M36 119V127M166 119V127M37 123H165`} />
+			<path class="pu__dim-tip" d="M36.500 123l6 -2.4v4.8zM165.500 123l-6 -2.4v4.8z" />
+			<text class="pu__t t-strong" x="101" y="136" text-anchor="middle">до 860 В</text>
+		</svg>
+	) : (
+		<svg class="g7__svg" viewBox="0 0 200 200" role="img" aria-label={label}>
+			<defs><clipPath id="pu-ground"><rect y="52" width="200" height="74" /></clipPath><clipPath id="pu-wide"><rect y="131" width="98" height="40" /></clipPath><clipPath id="pu-small"><rect x="103" y="131" width="97" height="40" /></clipPath></defs>
+			<rect class="pu__sky" width="200" height="126" />
+			<path class="pu__cloud" d="M96 26q2 -9 12 -8q6 -9 17 -4q12 -3 14 7q9 1 8 7H94q-4 0 2 -2zM146 38q3 -5 9 -4q6 -6 13 -1q9 -1 9 6H144z" />
+			<path class="pu__wood" d="M0 53Q10 45 20 50Q30 42 44 49Q60 44 74 50Q92 45 108 50Q126 44 142 50Q160 45 176 49Q190 45 200 49V56H0Z" />
+			<rect class="pu__soil" y="53" width="200" height="73" />
+			<g clip-path="url(#pu-ground)">
+				<ellipse class="pu__zone" cx={O.x} cy={O.y} rx={8 * M} ry={8 * M * TILT} />
+				<path class="pu__puddle" d="M44 96q10 -4 20 -1q10 1 6 5q-8 4 -20 2q-10 -2 -6 -6zM98 74q8 -2 14 0q4 2 -3 3q-9 1 -13 -1q-1 -1 2 -2zM150 108q9 -3 18 0q5 3 -5 4q-12 0 -15 -2q0 -1 2 -2z" />
+				{rings.map((r, i) => <ellipse class:list={[i ? 'pu__eq' : 'pu__edge']} cx={O.x} cy={O.y} rx={(r * M).toFixed(1)} ry={(r * M * TILT).toFixed(1)} />)}
+			</g>
+			<!-- far posts of the line, the fallen wire -->
+			<path class="pu__post" d="M176 53V28M171 32H181M146 52V34M142.500 37H149.500M124 51V38M121.500 40H126.500" />
+			<path class="pu__far" d="M171 32Q158 40 142.500 37M181 32Q166 40 149.500 37M142.500 37Q132 43 121.500 40M149.500 37Q138 43 126.500 40M181 32Q191 37 200 36M171 32Q186 38 200 32" />
+			<path class="pu__wire" d={`M-2 14C8 26 6 62 17 ${O.y - 8}Q22 ${O.y - 1} ${O.x} ${O.y}Q36 ${O.y + 1} 38 ${O.y + 4}`} />
+			<path class="pu__flash" d={`M${O.x} ${O.y - 6}l1.6 4.400l4.400 1.600l-4.400 1.600l-1.600 4.400l-1.600 -4.400l-4.400 -1.600l4.400 -1.600z`} />
+			<g data-pu-man></g>
+			<path class="pu__dim" d={`M${O.x} 109V118M${O.x + 8 * M} 109V118M${O.x + 1} 114H${O.x + 8 * M - 1}`} />
+			<path class="pu__dim-tip" d={`M${O.x + 0.5} 114l6 -2.400v4.800zM${O.x + 8 * M - 0.5} 114l-6 -2.400v4.800z`} />
+			<text class="t-strong pu__halo" x="98" y="118.500" text-anchor="middle">8 м</text>
+			<text class="t-title" x="8" y="16">Упавший провод</text>
+			<!-- the footprints from above -->
+			<rect class="pu__soil" y="131" width="98" height="69" />
+			<rect class="pu__soil" x="103" y="131" width="97" height="69" />
+			{[{ clip: 'wide', x: 14, step: 36 }, { clip: 'small', x: 120, step: 12.4 }].map((c) => (
+				<>
+					<g clip-path={`url(#pu-${c.clip})`}>
+						{arcs.map((r) => <circle class="pu__eq" cx={c.x - 2 * F} cy={FY} r={(r * F).toFixed(1)} />)}
+					</g>
+					<path class="pu__shoe" d={SOLE} transform={`translate(${c.x} ${FY + 4}) scale(1.5)`} />
+					<path class="pu__shoe" d={SOLE} transform={`translate(${c.x + c.step} ${FY - 4}) scale(1.5 -1.5)`} />
+				</>
+			))}
+			<text class="t-small pu__cap" x="49" y="181.5" text-anchor="middle">широкий шаг</text>
+			<text class="t-strong" x="49" y="194.5" text-anchor="middle"><tspan class="t-i">U</tspan> больше</text>
+			<text class="t-small pu__cap" x="151" y="181.5" text-anchor="middle">пятка к носку</text>
+			<text class="t-strong" x="151" y="194.5" text-anchor="middle"><tspan class="t-i">U</tspan> меньше</text>
+		</svg>
+	)}
 </figure>
+
+<style is:global>
+	[data-potuses] .pu__river {
+		fill: color-mix(in oklab, hsl(34, 48%, 40%) 46%, var(--g7-paper));
+	}
+	[data-potuses] .pu__bed {
+		fill: color-mix(in oklab, hsl(30, 45%, 30%) 62%, var(--g7-paper));
+	}
+	[data-potuses] .pu__weed {
+		fill: none;
+		stroke: color-mix(in oklab, hsl(95, 40%, 34%) 65%, var(--g7-paper));
+		stroke-width: 2.4;
+		stroke-linecap: round;
+	}
+	[data-potuses] .pu__line {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1;
+	}
+	[data-potuses] .pu__tip {
+		fill: var(--sl-color-gray-1);
+	}
+	[data-potuses] .pu__field {
+		animation: pu-field 2.4s ease-in-out infinite;
+	}
+	@keyframes pu-field {
+		0%,
+		60%,
+		100% {
+			opacity: 0.5;
+		}
+		10%,
+		28% {
+			opacity: 1;
+		}
+	}
+	[data-potuses] .pu__eel {
+		fill: hsl(32, 22%, 27%);
+		stroke: hsl(30, 30%, 11%);
+		stroke-width: 0.9;
+		stroke-linejoin: round;
+	}
+	[data-potuses] .pu__fin {
+		fill: hsl(30, 20%, 38%);
+		stroke: hsl(30, 30%, 11%);
+		stroke-width: 0.5;
+	}
+	[data-potuses] .pu__throat {
+		fill: hsl(22, 72%, 52%);
+	}
+	[data-potuses] .pu__plates {
+		fill: none;
+		stroke: hsl(46, 90%, 66%);
+		stroke-width: 1.2;
+	}
+	[data-potuses] .pu__eye {
+		fill: hsl(48, 60%, 82%);
+	}
+	[data-potuses] .pu__mouth {
+		fill: none;
+		stroke: hsl(30, 30%, 8%);
+		stroke-width: 0.8;
+		stroke-linecap: round;
+	}
+	[data-potuses] .pu__plus {
+		fill: var(--g7-red);
+	}
+	[data-potuses] .pu__minus {
+		fill: var(--g7-blue);
+	}
+	[data-potuses] .pu__sign {
+		stroke: var(--sl-color-black);
+		stroke-width: 1.6;
+	}
+	[data-potuses] .pu__t {
+		fill: var(--sl-color-white);
+	}
+	[data-potuses] .pu__dim {
+		fill: none;
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 0.9;
+	}
+	[data-potuses] .pu__dim-tip {
+		fill: var(--sl-color-gray-1);
+	}
+	/* the wire */
+	[data-potuses] .pu__sky {
+		fill: color-mix(in oklab, hsl(212, 30%, 58%) 34%, var(--g7-paper));
+	}
+	[data-potuses] .pu__cloud {
+		fill: color-mix(in oklab, hsl(212, 14%, 62%) 50%, var(--g7-paper));
+	}
+	[data-potuses] .pu__wood {
+		fill: color-mix(in oklab, hsl(150, 26%, 34%) 60%, var(--g7-paper));
+	}
+	[data-potuses] .pu__soil {
+		fill: color-mix(in oklab, hsl(74, 26%, 44%) 38%, var(--g7-paper));
+	}
+	[data-potuses] .pu__zone {
+		fill: var(--g7-red);
+		opacity: 0.12;
+	}
+	[data-potuses] .pu__puddle {
+		fill: color-mix(in oklab, var(--g7-blue) 45%, var(--g7-paper));
+		opacity: 0.6;
+	}
+	[data-potuses] .pu__eq {
+		fill: none;
+		stroke: var(--g7-green);
+		stroke-width: 1;
+		stroke-dasharray: 4 2.4;
+	}
+	[data-potuses] .pu__edge {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 1.6;
+	}
+	[data-potuses] .pu__post,
+	[data-potuses] .pu__far {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.6;
+	}
+	[data-potuses] .pu__far {
+		stroke-width: 0.6;
+	}
+	[data-potuses] .pu__wire {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	[data-potuses] .pu__flash {
+		fill: var(--g7-gold);
+	}
+	[data-potuses] .pu__halo {
+		paint-order: stroke fill;
+		stroke: color-mix(in oklab, hsl(74, 26%, 44%) 38%, var(--g7-paper));
+		stroke-width: 5px;
+	}
+	[data-potuses] .g7__svg .pu__cap {
+		fill: var(--sl-color-gray-1);
+	}
+	[data-potuses] .pu__shoe {
+		fill: var(--g7-gold);
+		stroke: var(--sl-color-black);
+		stroke-width: 0.4;
+	}
+</style>
+
+<script>
+	import { loop } from '@components/intro/scene';
+	import { ANKLE_CM, clamp, figure, mk } from '@components/people';
+
+	for (const fig of document.querySelectorAll<SVGSVGElement>('[data-potuses="wire"] svg')) {
+		const g = fig.querySelector<SVGGElement>('[data-pu-man]')!;
+		const K = 4; // he is drawn four times larger and scaled down, so that the outlines and the eye stay thin
+		const S = 0.178 * K;
+		const H = 175;
+		const GROUND = 90 * K;
+		const man = figure(mk(g, 'g', { transform: `scale(${1 / K})` }), { s: S, H, clothes: 'indoor', shirt: 'hm-blue', name: 'walker' });
+		const FOOT = 27.5 * S; // the length of a shoe: the heel is put to the toe
+		const ONE = 0.75; // s for a step
+		const STEPS = 13;
+		const FROM = 122 * K;
+		const REST = 1.1;
+		const T = REST + STEPS * ONE + REST;
+		let t = 0;
+		const draw = () => {
+			const q = clamp((t - REST) / ONE, 0, STEPS - 0.0001);
+			const n = Math.floor(q);
+			const e = clamp((q - n) / 0.8, 0, 1);
+			const go = e * e * (3 - 2 * e);
+			// each step moves the back foot two lengths on, along the ground
+			const at = (i: 0 | 1) => {
+				const done = Math.floor((n + 1 - i) / 2); // steps this foot has finished
+				const moving = n % 2 === i;
+				return { x: FROM + FOOT * (i - 1 + 2 * done + (moving ? 2 * go : 0)), moving };
+			};
+			const feet = [at(0), at(1)];
+			const hip = (feet[0].x + feet[1].x) / 2 + 4;
+			const seen = t > 0.1 && t < T - 0.1; // between two walks he is not drawn
+			man.pose({
+				hip: { x: hip, y: GROUND - 0.513 * H * S },
+				lean: 0.06,
+				head: 0.16,
+				ankles: [
+					{ x: feet[0].x, y: GROUND + 2 - ANKLE_CM.trainer * S },
+					{ x: feet[1].x, y: GROUND - 2 - ANKLE_CM.trainer * S },
+				],
+				feet: [0, 0],
+				planted: [seen && !feet[0].moving, seen && !feet[1].moving],
+				hands: [
+					{ arm: [1.5, 0.35], pose: 'relaxed' },
+					{ arm: [1.42, 0.35], pose: 'relaxed' },
+				],
+			});
+			g.setAttribute('opacity', Math.min(1, t / 0.4, (T - t) / 0.4).toFixed(2));
+		};
+		loop(fig, (dt) => {
+			t = (t + dt) % T;
+			draw();
+			return true;
+		});
+		t = 0.4;
+		draw();
+	}
+</script>
