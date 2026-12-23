@@ -138,6 +138,12 @@ const MOVES = [
 		to: 'uchebnik/10-klass/elektrodinamika/potencial',
 		ids: ['potencial', 'zaryazhennyy-shar', 'raznost-potencialov'],
 	},
+	// 23 Dec 2026: «Работа и энергия. Закон сохранения энергии» of grade 10 was split into «Работа и энергия» and «Закон сохранения энергии».
+	{
+		from: 'uchebnik/10-klass/zakony-sohraneniya/mehanicheskaya-energiya',
+		to: 'uchebnik/10-klass/zakony-sohraneniya/zakon-sohraneniya-mehanicheskoy-energii',
+		ids: ['zakon-sohraneniya-mehanicheskoy-energii', 'energiya-v-pole-tyagoteniya', 'vtoraya-kosmicheskaya-skorost', 'energiya-i-trenie', 'ballisticheskiy-mayatnik'],
+	},
 ];
 
 /** Old card key → new card key. */
