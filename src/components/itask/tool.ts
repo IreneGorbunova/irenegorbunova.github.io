@@ -13,6 +13,8 @@ export interface Tool {
 	/** Shows the right answer and locks the tool. */
 	finish: (rule: Rule) => void;
 	onChange: (f: () => void) => void;
+	/** Takes the choice back, for a tool that hides the rest once something is chosen: «выбрать заново», and by itself after a wrong point. */
+	clear?: () => void;
 }
 
 /** A tap, Enter or Space on a part of the drawing or on a card. */

@@ -169,6 +169,8 @@ const setUp = (root: HTMLElement) => {
 		const v = judge(now.rule, given);
 		if (v.result === 'right') return finish(true);
 		const input = now.find<HTMLInputElement>('[data-input]');
+		// the wrong one of close points: all of them are shown again, then the hint
+		if (v.result === 'wrong' && v.keys[0]?.startsWith('point:')) now.tool?.clear?.();
 		if (v.result === 'wrong') {
 			misses++;
 			option?.classList.add('is-wrong');
@@ -188,6 +190,12 @@ const setUp = (root: HTMLElement) => {
 			const e = now.find(`[data-set="${place}"]`);
 			if (e) e.textContent = text;
 		}
+		const again = now.find<HTMLElement>('[data-again]');
+		const given = now.tool?.given();
+		if (again) {
+			again.hidden = !now.tool?.clear;
+			again.classList.toggle('is-idle', given?.kind !== 'arrow' || !given.at);
+		}
 	};
 
 	for (const p of panels) {
@@ -203,6 +211,7 @@ const setUp = (root: HTMLElement) => {
 				if (o.getAttribute('aria-disabled') !== 'true') answer({ kind: 'option', index }, o);
 			}),
 		);
+		p.find('[data-again]')?.addEventListener('click', () => p.tool!.clear!());
 		p.find('[data-solve]')!.addEventListener('click', () => finish(false));
 		p.find('[data-next]')!.addEventListener('click', () => {
 			if (!p.last) return open(panels[panels.indexOf(p) + 1], true);

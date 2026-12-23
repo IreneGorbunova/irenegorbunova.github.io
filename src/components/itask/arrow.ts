@@ -16,6 +16,7 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 	const rose = q<SVGGElement>('[data-rose]');
 	const set = q<SVGGElement>('[data-set]');
 	const letter = q<SVGTextElement>('[data-letter]');
+	const tight = root.dataset.tight !== undefined;
 	let pt: SVGGElement | null = null;
 	let dir: Dir | null = null;
 	let locked = true;
@@ -25,6 +26,7 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 	const paint = () => {
 		for (const p of points) p.setAttribute('aria-pressed', String(p === pt));
 		for (const m of marks) m.setAttribute('aria-pressed', String(m.dataset.dir === dir));
+		root.classList.toggle('is-chosen', !!pt);
 		rose.classList.toggle('is-on', !!pt && !locked);
 		set.classList.toggle('is-on', !!pt && !!dir);
 		if (!pt) return;
@@ -45,23 +47,36 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 		changed();
 	};
 
+	let again = false; // a second tap on the chosen one of close points: the choice is open again
 	for (const p of points) {
 		p.addEventListener('pointerdown', (e) => {
 			if (locked || e.button !== 0) return;
-			choose(p, p === pt ? dir : null);
-			p.setPointerCapture(e.pointerId);
+			// the places to tap overlap where points are close: the nearest one is meant
+			const at = svgPoint(svg, e);
+			const far = (o: SVGGElement) => Math.hypot(at.x - Number(o.dataset.x), at.y - Number(o.dataset.y));
+			const goal = tight && pt ? pt : points.reduce((a, o) => (far(o) < far(a) ? o : a));
+			again = tight && goal === pt;
+			choose(goal, goal === pt ? dir : null);
+			goal.setPointerCapture(e.pointerId);
 		});
 		p.addEventListener('pointermove', (e) => {
 			if (locked || !p.hasPointerCapture(e.pointerId)) return;
 			const at = svgPoint(svg, e);
 			const { x, y } = place();
-			if (Math.hypot(at.x - x, at.y - y) >= PULL) choose(p, snap(at.x - x, at.y - y));
+			if (Math.hypot(at.x - x, at.y - y) < PULL) return;
+			again = false;
+			choose(p, snap(at.x - x, at.y - y));
+		});
+		p.addEventListener('pointerup', () => {
+			if (again) choose(null, null);
+			again = false;
 		});
 		p.addEventListener('keydown', (e) => {
 			const d = KEYS[e.key];
 			if (!d && e.key !== 'Enter' && e.key !== ' ') return;
 			e.preventDefault();
-			choose(p, d ?? (p === pt ? dir : null));
+			if (tight && p === pt && !d) choose(null, null);
+			else choose(p, d ?? (p === pt ? dir : null));
 		});
 	}
 	for (const m of marks)
@@ -88,7 +103,6 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 			locked = !active;
 			root.classList.remove('is-done');
 			root.style.removeProperty('--it-arrow');
-			root.style.removeProperty('--it-mid');
 			letter.replaceChildren();
 			for (const p of [...points, ...marks]) p.tabIndex = active ? 0 : -1;
 			paint();
@@ -102,7 +116,6 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 			root.style.setProperty('--it-arrow', `var(--g7-${r.color})`);
 			for (const p of [...points, ...marks]) p.tabIndex = -1;
 			const { x, y } = place();
-			if (pt.dataset.mid) root.style.setProperty('--it-mid', `${Number(pt.dataset.mid) - x}px`);
 			const v = vector(dir);
 			// the letter stands to the right of the arrow's tip, above it when the arrow is horizontal
 			const flat = Math.abs(v.y) < 0.1;
@@ -123,5 +136,6 @@ export const arrowTool = (svg: SVGSVGElement, root: SVGGElement): Tool => {
 			paint();
 		},
 		onChange: (f) => (changed = f),
+		clear: tight ? () => choose(null, null) : undefined,
 	};
 };
