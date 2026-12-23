@@ -395,7 +395,7 @@ export const teplovye: RefTable[] = [
 			row('ртуть', ['470', '0,470']),
 		],
 		note: 'При 20 °C, на границе с воздухом.',
-		links: [],
+		links: ['10-klass/molekulyarnaya-fizika/nasyshchennyy-par#для-любознательных-поверхностное-натяжение'],
 		sources: [
 			{ id: 'rymkevich', at: 'с. 170, табл. 3 (8 жидкостей)' },
 			{ id: 'myakishevMol', at: 'с. 253, табл. 4 (вода, мыло, спирт, эфир, ртуть)' },
