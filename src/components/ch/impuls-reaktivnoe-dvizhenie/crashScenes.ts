@@ -74,7 +74,8 @@ const hit =
 		const buffer = add(A.root, 'path', { class: stick ? 'cst-clay' : 'ird-spring cst-spring' });
 		const top = add(g, 'g');
 		const names = v.map((x, i) => {
-			const a = vector(top, { cls: 'is-blue', letter: 'υ', sub: String(i + 1), dx: x < 0 ? -25 : 6, dy: 6 });
+			// the letter stands behind the arrow: before it the other cart comes near
+			const a = vector(top, { cls: 'is-blue', letter: 'υ', sub: String(i + 1), dx: x < 0 ? 7 - x * LONG : -22 - x * LONG, dy: 6 });
 			const value = add(top, 'text', { class: 't-num t-halo t-strong cst-value', 'text-anchor': 'middle' }, x ? `${Math.abs(x)} м/с` : 'стоит');
 			return { a, value };
 		});

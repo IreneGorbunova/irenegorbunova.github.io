@@ -58,7 +58,7 @@ export const COLOR = {
 	jupiter: 'color-mix(in oklab, color-mix(in oklab, var(--ig-vy) 42%, var(--ig-v)) 72%, var(--sl-color-gray-2))',
 	saturn: 'color-mix(in oklab, var(--ig-v) 62%, var(--sl-color-gray-2))',
 	uranus: 'color-mix(in oklab, var(--ig-vx) 46%, var(--sl-color-gray-2))',
-	neptune: 'color-mix(in oklab, var(--ig-vx) 52%, hsl(272, 75%, 62%))',
+	neptune: 'color-mix(in oklab, var(--ig-vx) 70%, hsl(250, 80%, 58%))',
 	pluto: 'color-mix(in oklab, var(--ig-vy) 20%, var(--sl-color-gray-3))',
 	comet: 'color-mix(in oklab, var(--ig-vx) 28%, var(--sl-color-gray-1))',
 	/** protons and electrons that leave the Sun: the wind, fast particles, clouds of plasma */
