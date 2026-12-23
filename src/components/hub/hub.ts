@@ -44,8 +44,8 @@ if (root) {
 	};
 	const draw = () => {
 		ctx.clearRect(0, 0, w, h);
-		// the wave stands on the right of the text on a wide screen; on a phone, in the room kept free under the text
-		const wide = w > 640;
+		// the wave stands on the right of the text on a wide panel; on a narrow one in the room kept free under the text (Hub.astro, 720 px)
+		const wide = w > 720;
 		let cx = w * 0.72;
 		let top = h * 0.06;
 		let room = h * 0.8 - 12;
