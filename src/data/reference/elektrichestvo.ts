@@ -99,7 +99,7 @@ export const elektrichestvo: RefTable[] = [
 			row('спирт', '27'),
 			row('вода', '81'),
 		],
-		links: ['10-klass/elektrodinamika/elektrostatika#закон-кулона', '10-klass/elektrodinamika/kondensatory#ёмкость-плоского-конденсатора'],
+		links: ['10-klass/elektrodinamika/elektrostatika#диэлектрики', '10-klass/elektrodinamika/kondensatory#ёмкость-плоского-конденсатора'],
 		sources: [
 			{ id: 'rymkevich', at: 'с. 172, табл. 8 (9 веществ; «масло» 2,5)' },
 			{ id: 'enohovich', at: 'с. 173, табл. 211 (промежутки: стекло 6–10, слюда 5,7–7,2, эбонит 2,7–3,5, масло 2,1–2,4, спирт 25,2)' },

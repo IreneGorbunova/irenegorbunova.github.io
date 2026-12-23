@@ -9,7 +9,8 @@
  * 5·10⁵ м/с: 2,40 мм toward «−».
  * Scale 45 px per сантиметр in both directions. The arrows: 42 px for 2·10⁷ м/с (electron) or 5·10⁵ м/с (proton):
  * υₓ blue, υ_y red, their sum gold (the site's colors of a velocity and its parts). A flight at the first speed lasts
- * 2,4 s between the plates; the time is stretched the same for every speed of one particle. The line of the flight
+ * 2,4 s between the plates; the time is stretched the same for every speed of one particle. Behind the plates the particle flies on straight to
+ * the edge of the picture; the arrows stay at the exit, where the speed stopped changing (a pale ring). The line of the flight
  * before stays as a thin dashed one for comparison.
  */
 import G7Styles from '../g7/G7Styles.astro';
@@ -36,6 +37,7 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 			<path class="arrow arrow--red" data-ay d=""></path><path class="head--red" data-hy d=""></path>
 			<path class="arrow arrow--gold" data-a d=""></path><path class="head--gold" data-h d=""></path>
 			<g data-lx></g><g data-ly></g><g data-l></g>
+			<circle class="dfl__ghost" data-ghost r="6" />
 			<circle class="dfl__p" data-p r="6" />
 			<path class="dfl__s" data-s />
 		</svg>
@@ -71,7 +73,7 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 			</div>
 		</div>
 	</div>
-	<figcaption class="g7__caption">Пластины и путь в одном масштабе. Сила тяжести и поле у краёв пластин не учитываются. На самом деле полёт длится миллиардные доли секунды у электрона и десятимиллионные у протона. Штриховая линия — предыдущий полёт.</figcaption>
+	<figcaption class="g7__caption">Пластины и путь в одном масштабе. Сила тяжести и поле у краёв пластин не учитываются. На самом деле полёт длится миллиардные доли секунды у электрона и десятимиллионные у протона. Прямая штриховая линия — направление влёта, изогнутая — предыдущий полёт.</figcaption>
 </figure>
 
 <style is:global>
@@ -122,6 +124,11 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 		stroke-width: 1.4;
 		stroke-dasharray: 5 4;
 	}
+	[data-dfl] .dfl__ghost {
+		fill: var(--sl-color-black);
+		stroke: var(--sl-color-gray-2);
+		stroke-width: 1.2;
+	}
 	[data-dfl] .dfl__p {
 		fill: var(--g7-blue);
 		stroke: var(--sl-color-white);
@@ -149,6 +156,8 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 	const PX = 4500; // px per метр
 	const D = 0.02;
 	const L = 0.05;
+	const XO = 0.053; // the arrows go with the particle up to here
+	const XF = 0.0695; // the edge of the picture
 	const KIND = {
 		e: { m: 9.11e-31, sign: -1, unit: 1e7, first: 2, base: 2e7, nm: 'Электрон' },
 		p: { m: 1.67e-27, sign: 1, unit: 2.5e5, first: 2, base: 5e5, nm: 'Протон' },
@@ -188,7 +197,7 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 		};
 		const xEnd = () => {
 			const tHit = Math.sqrt(D / Math.max(1, Math.abs(a())));
-			return Math.min(0.053, tHit * v0() < L ? tHit * v0() : 0.053);
+			return tHit * v0() < L ? tHit * v0() : XF;
 		};
 		const mm = (y: number) => `${sig(Math.round(Math.abs(y) * 1e5) / 100)}\u00a0мм`;
 
@@ -219,11 +228,19 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 			p.setAttribute('cy', f1(py));
 			$('[data-s]').setAttribute('d', P().sign > 0 ? `M${f1(px - 3)} ${f1(py)} h6 M${f1(px)} ${f1(py - 3)} v6` : `M${f1(px - 3)} ${f1(py)} h6`);
 			$('[data-way]').setAttribute('d', trail);
+			// the arrows: at the particle, behind the plates at the exit
+			const xa = Math.min(x, XO);
+			const pxa = XL + xa * PX;
+			const pya = CY - at(xa).y * PX;
+			const ghost = $<SVGElement>('[data-ghost]');
+			ghost.style.display = x > XO ? '' : 'none';
+			ghost.setAttribute('cx', f1(pxa));
+			ghost.setAttribute('cy', f1(pya));
 			const K = 42 / P().base;
 			const ax = v0() * K;
 			const ay = s.vy * K;
-			const put = (sel: string, h: string, dx: number, dy: number, x0 = px) => {
-				const q = arrow(x0, py, x0 + dx, py + dy, 8);
+			const put = (sel: string, h: string, dx: number, dy: number, x0 = pxa) => {
+				const q = arrow(x0, pya, x0 + dx, pya + dy, 8);
 				$(sel).setAttribute('d', q.line);
 				$(h).setAttribute('d', q.head);
 			};
@@ -231,17 +248,17 @@ import VlabStyles from '../elektrostatika/VlabStyles.astro';
 			const both = Math.abs(ay) > 2 && !stop;
 			put('[data-ax]', '[data-hx]', both ? ax : 0, 0);
 			// υ_y stands at the tip of υₓ (triangle of the sum): beside the particle its dot would hide it
-			put('[data-ay]', '[data-hy]', 0, both ? -ay : 0, px + ax);
+			put('[data-ay]', '[data-hy]', 0, both ? -ay : 0, pxa + ax);
 			put('[data-a]', '[data-h]', stop ? 0 : ax, stop ? 0 : -ay);
 			const up = ay >= 0 ? 1 : -1;
 			const move = (g: SVGGElement, gx: number, gy: number, on: boolean) => {
 				g.style.display = on ? '' : 'none';
 				g.setAttribute('transform', `translate(${f1(gx)} ${f1(gy)})`);
 			};
-			// υₓ on the outer side of its arrow, υ⃗ on the other side, υ_y at the right of its own
-			move(lx, px + ax * 0.55, py + (up > 0 ? 21 : -9), both);
-			move(ly, px + ax + 13, py - ay / 2 + 6, both);
-			move(lv, px + ax * 0.5, py - ay * 0.6 + (up > 0 ? -11 : 24), !stop);
+			// υₓ and υ_y on the outer side of υₓ, where the way does not go on, υ⃗ on the other side
+			move(lx, pxa + ax * 0.55, pya + (up > 0 ? 21 : -9), both);
+			move(ly, pxa + ax + (ax > 55 ? 7 : 12), pya + (up > 0 ? 21 : ax > 55 ? -15 : -9), both);
+			move(lv, pxa + ax * 0.5, pya - ay * 0.6 + (up > 0 ? -11 : 24), !stop);
 			const t = Math.max(0, Math.min(x, L)) / v0();
 			$('[data-ra]').textContent = U() ? nb(sci(Math.abs(a())), 'м/с²') : '0';
 			$('[data-rt]').textContent = nb(sig(Math.round(t * 1e11) / 100), 'нс');
