@@ -52,6 +52,9 @@ if (root) {
 			view.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		});
 	}
+	// a button of another page leads here by the address: the map stands in sight
+	const here = decodeURIComponent(location.hash.slice(1));
+	if (here && document.getElementById(`mesto-${here}`)) view.scrollIntoView({ block: 'center' });
 	root.addEventListener('click', (e) => {
 		if (!cameFrom || !(e.target as Element).closest('[data-return]')) return;
 		cameFrom.scrollIntoView({ block: 'center', behavior: 'smooth' });
