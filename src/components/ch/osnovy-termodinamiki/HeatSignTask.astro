@@ -1,0 +1,304 @@
+---
+/**
+ * «Какие знаки у Q, A′ и ΔU?», the interactive task of «Первый закон термодинамики для изопроцессов» (frame: itask/Itask.astro). As in the
+ * chapter, A′ is the work of the gas, Q the heat given to the gas, Q = ΔU + A′. A monatomic ideal gas, p in кПа, V in л (1 кПа·л = 1 Дж).
+ * Five cases:
+ *   1 isobaric compression from 5 to 2 л at 300 кПа: A′ < 0, ΔU < 0, Q < 0;
+ *   2 isotherm 1–2 (pV = 400 Дж, 1 → 4 л), isobar 2–3 (100 кПа), isochor 3–1: no work on 3–1, heat received on 1–2 and 3–1;
+ *   3 isotherm and adiabat (pV^(5/3) constant) from one state, 1 → 3 л: the steeper one is the adiabat; more work on the isotherm; Q = 0;
+ *   4 a straight line from 300 кПа, 2 л to 200 кПа, 3 л: pV = 600 Дж at both ends, ΔU = 0, Q = A′ = 250 Дж (the heat keeps its sign all
+ *     along: dQ/dV = 2,5p + 1,5V·dp/dV = 1250 − 400V > 0 up to 3,125 л);
+ *   5 a rectangle against the clock, 1 → 4 л at 100 кПа, back at 300 кПа: heat received on 1–2 and 2–3, A′ = 300 − 900 = −600 Дж, Q < 0.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Graph from '@components/itask/Graph.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case } from '@components/itask/spec';
+import { noBreak } from '../g9/noBreak';
+
+type Pt = [number, number];
+const BOX: [number, number, number, number] = [0, 0, 340, 270];
+const LEFT = 44;
+const [VMAX, PMAX] = [5, 400];
+// the plane of Graph.astro with this box
+const X = (V: number) => LEFT + ((340 - 18 - LEFT) * V) / VMAX;
+const Y = (p: number) => 234 - (198 * p) / PMAX;
+const at = ([V, p]: Pt) => `${X(V).toFixed(1)} ${Y(p).toFixed(1)}`;
+const curve = (p: (V: number) => number, a: number, b: number): Pt[] => Array.from({ length: 41 }, (_, i) => [a + ((b - a) * i) / 40, p(a + ((b - a) * i) / 40)] as Pt);
+const isotherm = (V: number) => 400 / V;
+const adiabat = (V: number) => 400 / V ** (5 / 3);
+
+interface Leg {
+	pts: Pt[];
+	/** where the arrow of the direction stands, a share of the leg */
+	head?: number;
+	color?: 'blue' | 'violet';
+}
+interface Plot {
+	states: { at: Pt; name: string; shift: [number, number] }[];
+	legs: Leg[];
+}
+const plots: Plot[] = [
+	{ states: [{ at: [5, 300], name: '1', shift: [-6, -12] }, { at: [2, 300], name: '2', shift: [0, -12] }], legs: [{ pts: [[5, 300], [2, 300]], head: 0.5 }] },
+	{
+		states: [{ at: [1, 400], name: '1', shift: [12, 0] }, { at: [4, 100], name: '2', shift: [12, -4] }, { at: [1, 100], name: '3', shift: [-13, -4] }],
+		legs: [{ pts: curve(isotherm, 1, 4), head: 0.72 }, { pts: [[4, 100], [1, 100]], head: 0.8 }, { pts: [[1, 100], [1, 400]], head: 0.8 }],
+	},
+	{
+		states: [{ at: [1, 400], name: '1', shift: [12, 0] }, { at: [3, isotherm(3)], name: '2', shift: [12, -2] }, { at: [3, adiabat(3)], name: '3', shift: [12, 8] }],
+		legs: [{ pts: curve(isotherm, 1, 3), head: 0.8 }, { pts: curve(adiabat, 1, 3), head: 0.75, color: 'violet' }],
+	},
+	{ states: [{ at: [2, 300], name: '1', shift: [-2, -12] }, { at: [3, 200], name: '2', shift: [13, 0] }], legs: [{ pts: [[2, 300], [3, 200]], head: 0.6 }] },
+	{
+		states: [{ at: [1, 100], name: '1', shift: [-12, 16] }, { at: [4, 100], name: '2', shift: [12, 16] }, { at: [4, 300], name: '3', shift: [12, -6] }, { at: [1, 300], name: '4', shift: [-12, -6] }],
+		legs: [{ pts: [[1, 100], [4, 100]], head: 0.75 }, { pts: [[4, 100], [4, 300]], head: 0.8 }, { pts: [[4, 300], [1, 300]], head: 0.75 }, { pts: [[1, 300], [1, 100]], head: 0.8 }],
+	},
+];
+const head = (leg: Leg) => {
+	const n = leg.pts.length - 1;
+	const t = (leg.head ?? 0.5) * n;
+	const i = Math.min(Math.floor(t), n - 1);
+	const [[ax, ay], [bx, by]] = [leg.pts[i], leg.pts[i + 1]].map(([V, p]) => [X(V), Y(p)]);
+	const turn = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+	return `translate(${(ax + (bx - ax) * (t - i)).toFixed(1)} ${(ay + (by - ay) * (t - i)).toFixed(1)}) rotate(${turn.toFixed(1)})`;
+};
+const under = (pts: Pt[]) => `M${X(pts[0][0]).toFixed(1)} ${Y(0)}L${pts.map(at).join('L')}V${Y(0)}Z`;
+
+const signs = (letter: string, right: 0 | 1 | 2, hints: [string, string]) => {
+	const wrong = [...hints];
+	return { kind: 'choice' as const, right, options: ['&gt;', '=', '&lt;'].map((s, i) => ({ text: `${letter} ${s} 0`, hint: i === right ? undefined : wrong.shift() })) };
+};
+const [Q, A, U] = ['<i>Q</i>', '<i>A′</i>', 'Δ<i>U</i>'];
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Газ перешёл из состояния 1 в состояние 2. Какой знак у <b>работы газа</b>?',
+				answer: signs(A, 2, ['Так было бы при расширении. А как меняется объём газа здесь?', 'Работа газа равна нулю, когда объём не меняется. А здесь?']),
+				why: 'Объём уменьшился, Δ<i>V</i>&nbsp;&lt;&nbsp;0, поэтому и <i>A′</i> = <i>p</i>Δ<i>V</i>&nbsp;&lt;&nbsp;0: газ сжимают внешние силы.',
+			},
+			{
+				ask: 'Какой знак у <b>изменения внутренней энергии</b> газа?',
+				answer: signs(U, 2, [
+					'Внутренняя энергия растёт вместе с температурой. Давление постоянно, а объём уменьшился. Что стало с температурой?',
+					'Внутренняя энергия не меняется, если постоянна температура. А здесь постоянно давление.',
+				]),
+				why: 'Давление постоянно, объём уменьшился, значит, понизилась и температура, а с ней внутренняя энергия.',
+			},
+			{
+				ask: 'Какой знак у <b>количества теплоты</b>, переданного газу?',
+				answer: signs(Q, 2, ['Примените первый закон: <i>Q</i> = Δ<i>U</i> + <i>A′</i>. Какие знаки у слагаемых?', 'Без теплообмена газ при сжатии нагрелся бы. А этот газ остыл.']),
+				why: '<i>Q</i> = Δ<i>U</i> + <i>A′</i>, оба слагаемых отрицательны. Значит, газ отдавал теплоту.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Газ прошёл путь 1–2–3–1, участок 1–2 — изотерма. Отметьте участок, на котором газ <b>не совершал работы</b>.',
+				answer: {
+					kind: 'pick',
+					right: ['s31'],
+					exact: true,
+					wrong: {
+						s12: 'На изотерме постоянна температура. А объём здесь меняется?',
+						s23: 'Здесь постоянно давление. Равна ли нулю площадь под этим участком?',
+					},
+				},
+				why: 'На участке 3–1 объём не меняется, площадь под ним равна нулю, и <i>A′</i>&nbsp;=&nbsp;0.',
+			},
+			{
+				ask: 'Отметьте <b>все</b> участки, на которых газ <b>получал</b> теплоту.',
+				answer: {
+					kind: 'pick',
+					right: ['q12', 'q31'],
+					wrong: { q23: 'Здесь газ и сжимается, и охлаждается. Какой знак у суммы Δ<i>U</i> + <i>A′</i>?' },
+					missing: 'Отмечено верно, но не всё. Теплота нужна газу и для нагревания, и для работы при постоянной температуре.',
+				},
+				why: 'На 1–2 Δ<i>U</i>&nbsp;=&nbsp;0 и <i>A′</i>&nbsp;&gt;&nbsp;0, на 3–1 <i>A′</i>&nbsp;=&nbsp;0 и Δ<i>U</i>&nbsp;&gt;&nbsp;0. В обоих случаях <i>Q</i>&nbsp;&gt;&nbsp;0.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Газ дважды расширили из состояния 1: изотермически и адиабатно. Отметьте линию <b>адиабатного</b> процесса.',
+				answer: { kind: 'pick', right: ['adiabat'], exact: true, wrong: { isotherm: 'Расширяясь без теплообмена, газ охлаждается. В каком из состояний, 2 или 3, температура ниже?' } },
+				hint2: 'В состояниях 2 и 3 объём одинаков. Сравните давления: как при этом соотносятся температуры?',
+				why: 'При том же объёме давление в состоянии 3 меньше, значит, газ там холоднее: он охладился без теплообмена.',
+			},
+			{
+				ask: 'При каком расширении газ совершил бо́льшую работу?',
+				answer: {
+					kind: 'choice',
+					right: 0,
+					options: [
+						{ text: '1–2' },
+						{ text: '1–3', hint: 'Работа газа равна площади под линией. Под какой линией площадь больше?' },
+						{ text: 'одинаковую', hint: 'Объём изменился одинаково, а давление на двух путях разное.' },
+					],
+				},
+				why: 'Площадь под изотермой больше: давление на ней падает медленнее.',
+			},
+			{
+				ask: 'Какой знак у количества теплоты, переданного газу на участке <b>1–3</b>?',
+				answer: signs(Q, 1, [
+					'Теплота нужна была бы, чтобы температура осталась прежней. А здесь газ охладился.',
+					'Газ действительно охладился. Но отдавал ли он теплоту другим телам?',
+				]),
+				why: 'Процесс адиабатный, <i>Q</i>&nbsp;=&nbsp;0. Газ охладился потому, что совершил работу за счёт внутренней энергии.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Какой знак у изменения внутренней энергии газа при переходе из 1 в 2?',
+				answer: signs(U, 1, [
+					'Объём вырос, но давление уменьшилось. Сравните произведения <i>pV</i> в состояниях 1 и 2.',
+					'Давление уменьшилось, но объём вырос. Сравните произведения <i>pV</i> в состояниях 1 и 2.',
+				]),
+				why: '300·2 = 200·3: произведения <i>pV</i> равны, значит, равны и температуры в состояниях 1 и 2.',
+			},
+			{
+				ask: 'Сколько теплоты получил газ? Напомним: 1&nbsp;кПа·1&nbsp;л = 1&nbsp;Дж.',
+				answer: {
+					kind: 'number',
+					value: 250,
+					unit: 'Дж',
+					traps: [
+						{ value: 0, hint: 'Внутренняя энергия не изменилась, но газ расширился. Совершил ли он работу?' },
+						{ value: 300, hint: 'Так было бы, если бы давление оставалось 300&nbsp;кПа. А оно уменьшалось.' },
+						{ value: 200, hint: 'Так было бы, если бы давление всё время было 200&nbsp;кПа.' },
+						{ value: 500, hint: 'Площадь трапеции равна произведению полусуммы оснований на высоту.' },
+						{ value: 600, hint: 'Это произведение <i>pV</i>. А работа газа равна площади под графиком.' },
+					],
+				},
+				hint: 'Δ<i>U</i>&nbsp;=&nbsp;0, поэтому <i>Q</i> = <i>A′</i>. Какая фигура лежит под отрезком 1–2?',
+				why: '<i>Q</i> = <i>A′</i>, а <i>A′</i> — площадь трапеции: (300 + 200)&nbsp;: 2 · 1 = 250&nbsp;Дж.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Газ прошёл путь 1–2–3–4–1. Отметьте <b>все</b> участки, на которых газ <b>получал</b> теплоту.',
+				answer: {
+					kind: 'pick',
+					right: ['r12', 'r23'],
+					wrong: {
+						r34: 'Здесь газ сжимают при постоянном давлении. Что происходит с его температурой?',
+						r41: 'Объём постоянен, а давление падает. Что происходит с температурой газа?',
+					},
+					missing: 'Отмечено верно, но не всё. На каких участках растёт произведение <i>pV</i>, а с ним и температура?',
+				},
+				why: 'На 1–2 газ нагревается и расширяется, на 2–3 нагревается при постоянном объёме.',
+			},
+			{
+				ask: 'Чему равна работа газа на всём пути 1–2–3–4–1? Запишите её <b>со знаком</b>.',
+				answer: {
+					kind: 'number',
+					value: -600,
+					unit: 'Дж',
+					traps: [
+						{ value: 600, hint: 'Проверьте знак: при каком давлении газ расширялся, а при каком его сжимали?' },
+						{ value: 300, hint: 'Это работа на участке 1–2. А на участке 3–4?' },
+						{ value: -900, hint: 'Это работа на участке 3–4. А на участке 1–2?' },
+						{ value: 1200, hint: 'На участке 3–4 газ сжимают. Какой там знак у работы газа?' },
+					],
+				},
+				hint: 'Объём меняется только на двух участках. Найдите работу на каждом и сложите с учётом знаков.',
+				why: 'На 1–2 работа 100·3 = 300&nbsp;Дж, на 3–4 она −300·3 = −900&nbsp;Дж. Вместе −600&nbsp;Дж.',
+			},
+			{
+				ask: 'Какой знак у количества теплоты, переданного газу на всём пути?',
+				answer: signs(Q, 2, [
+					'Газ вернулся в состояние 1. Чему равно Δ<i>U</i> за весь путь и какой знак у работы?',
+					'Внутренняя энергия не изменилась, Δ<i>U</i>&nbsp;=&nbsp;0. Но есть ещё работа газа.',
+				]),
+				why: 'Газ вернулся в состояние 1, Δ<i>U</i>&nbsp;=&nbsp;0, поэтому <i>Q</i> = <i>A′</i> = −600&nbsp;Дж: отдал он больше, чем получил.',
+			},
+		],
+	},
+];
+const labels = [
+	'График давления от объёма. Состояние 1: 5 литров, 300 килопаскалей. Состояние 2: 2 литра, 300 килопаскалей',
+	'График давления от объёма. От 1 к 2 кривая вниз: от 1 литра и 400 килопаскалей к 4 литрам и 100. От 2 к 3 давление 100 килопаскалей, объём уменьшается до 1 литра. От 3 к 1 объём 1 литр, давление растёт',
+	'График давления от объёма. Из состояния 1 две кривые идут к объёму 3 литра: верхняя к состоянию 2, нижняя к состоянию 3',
+	'График давления от объёма. Отрезок от состояния 1, 2 литра и 300 килопаскалей, до состояния 2, 3 литра и 200 килопаскалей',
+	'График давления от объёма. Прямоугольник: 1 — 1 литр, 100 килопаскалей; 2 — 4 литра, 100; 3 — 4 литра, 300; 4 — 1 литр, 300; потом снова 1',
+];
+const axes = { x: { max: VMAX, step: 1, letter: 'V', unit: 'л' }, y: { max: PMAX, step: 100, letter: 'p', unit: 'кПа' } };
+/** the rings on the legs of a path: id, name, the point of the graph */
+const rings: Record<number, { when: string; items: [string, string, Pt][] }[]> = {
+	1: [
+		{ when: '0', items: [['s12', 'участок 1–2', [2, 200]], ['s23', 'участок 2–3', [2.5, 100]], ['s31', 'участок 3–1', [1, 250]]] },
+		{ when: '1', items: [['q12', 'участок 1–2', [2, 200]], ['q23', 'участок 2–3', [2.5, 100]], ['q31', 'участок 3–1', [1, 250]]] },
+	],
+	2: [{ when: '0', items: [['isotherm', 'линия 1–2', [2.2, isotherm(2.2)]], ['adiabat', 'линия 1–3', [1.45, adiabat(1.45)]]] }],
+	4: [{ when: '0', items: [['r12', 'участок 1–2', [2.5, 100]], ['r23', 'участок 2–3', [4, 200]], ['r34', 'участок 3–4', [2.5, 300]], ['r41', 'участок 4–1', [1, 200]]] }],
+};
+---
+
+<Itask id="g10-heat-signs" label="Какие знаки у количества теплоты, работы и изменения внутренней энергии?" cases={noBreak(cases)} caption="Газ во всех заданиях идеальный, его масса постоянна. <i>Q</i> — количество теплоты, переданное газу, <i>A′</i> — работа газа.">
+	{plots.map((plot, i) => (
+		<svg class="g7__svg pv" viewBox="0 0 340 270" role={rings[i] ? 'group' : 'img'} aria-label={labels[i]}>
+			{i === 0 && <path class="pv-area pv-area--minus" data-when="0.done" d={under([[2, 300], [5, 300]])} />}
+			{i === 2 && <path class="pv-area" data-when="1.done" d={under(curve(isotherm, 1, 3))} />}
+			{i === 2 && <path class="pv-area pv-area--violet" data-when="1.done" d={under(curve(adiabat, 1, 3))} />}
+			{i === 3 && <path class="pv-area" data-when="1.hint" d={under([[2, 300], [3, 200]])} />}
+			{i === 4 && <path class="pv-area pv-area--minus" data-when="1.done 2" d={under([[1, 300], [4, 300]])} />}
+			{i === 4 && <path class="pv-area" data-when="1.done 2" d={under([[1, 100], [4, 100]])} />}
+			<Graph box={BOX} left={LEFT} {...axes} lines={plot.legs.map((l) => ({ pts: l.pts, color: l.color ?? 'blue' }))} />
+			{plot.legs.map((l) => <path class={`pv-head pv-head--${l.color ?? 'blue'}`} transform={head(l)} d="M8 0L-6 -6.5V6.5Z" />)}
+			{plot.states.map((s) => (
+				<g>
+					<circle class="pv-state" cx={X(s.at[0])} cy={Y(s.at[1])} r="4.5" />
+					<text class="pv-name t-strong t-halo" x={X(s.at[0]) + s.shift[0]} y={Y(s.at[1]) + s.shift[1] + 5} text-anchor="middle">{s.name}</text>
+				</g>
+			))}
+			{i === 2 && <g data-when="0.done 1 2"><text class="pv-label pv-label--blue t-halo" x={X(2)} y={Y(isotherm(2)) - 10}>изотерма</text><text class="pv-label pv-label--violet t-halo" x={X(1.9)} y={Y(adiabat(1.9)) + 22} text-anchor="end">адиабата</text></g>}
+			{i === 3 && <text class="pv-label t-halo" data-when="1.done" x={X(2.5)} y={Y(110)} text-anchor="middle">250 Дж</text>}
+			{i === 4 && <g data-when="1.done 2"><text class="pv-label t-halo" x={X(2.5)} y={Y(40)} text-anchor="middle">+300 Дж</text><text class="pv-label t-halo" x={X(2.5)} y={Y(190)} text-anchor="middle">−900 Дж</text></g>}
+			{rings[i]?.map((group) => <g data-when={group.when}>{group.items.map(([id, name, p]) => <Item id={id} name={name} x={X(p[0])} y={Y(p[1])} />)}</g>)}
+		</svg>
+	))}
+</Itask>
+
+<style is:global>
+	.pv-head--blue {
+		fill: var(--g7-blue);
+	}
+	.pv-head--violet {
+		fill: var(--g7-violet);
+	}
+	.pv-state {
+		fill: var(--g7-paper);
+		stroke: var(--sl-color-white);
+		stroke-width: 2.4;
+	}
+	.it .g7__svg.pv .pv-name {
+		font-size: 15px;
+	}
+	.it .g7__svg.pv .pv-label {
+		font-size: 13.5px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.pv .pv-label--blue {
+		fill: var(--g7-blue);
+	}
+	.it .g7__svg.pv .pv-label--violet {
+		fill: var(--g7-violet);
+	}
+	/* the work of the gas: blue when it expands, red when it is compressed */
+	.pv-area {
+		fill: color-mix(in oklab, var(--g7-blue) 26%, transparent);
+	}
+	.pv-area--violet {
+		fill: color-mix(in oklab, var(--g7-violet) 40%, transparent);
+	}
+	.pv-area--minus {
+		fill: color-mix(in oklab, var(--g7-red) 24%, transparent);
+	}
+</style>
