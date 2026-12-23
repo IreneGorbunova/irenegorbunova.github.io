@@ -1,0 +1,251 @@
+---
+/**
+ * The model of the prize of 2018: a glass ball in water and a laser beam that a lens below gathers into one bright place. The forces and the motion are computed ray by ray
+ * (tweezers.ts); everything is drawn to one scale, the time runs three times slower. Four rays of the cone are drawn: refraction at both sides of the ball by the law of
+ * refraction, the push of a ray (its momentum before less its momentum after) as a golden arrow. The green arrow is the force of the whole beam.
+ * The lens stands far below the drawing. The beam is moved by the knob under the drawing of the water or by the buttons.
+ */
+import LabStyles from './LabStyles.astro';
+---
+
+<LabStyles />
+<figure class="g7 g7--stack gx pl plt fs2 fs2--wide not-content" style="--h: 360px; --hm: 330px; --ar: 1.35" data-pl-tweezers>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw" role="img" aria-label="Прозрачный шарик в воде и лазерный луч, который сходится в одной точке и расходится. Лучи преломляются в шарике, стрелки показывают силы"></svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<button type="button" class="g7__btn g7__btn--go plt-on" data-on>Включить луч</button>
+				<button type="button" class="g7__btn" data-lead="20">Вести медленно</button>
+				<button type="button" class="g7__btn" data-lead="200">Вести быстро</button>
+			</div>
+			<ul class="g7__read gx-read" style="--n: 2; --nm: 1">
+				<li class="is-key"><span>Сила света</span><b data-F></b></li>
+				<li><span>До самого яркого места</span><b data-d></b></li>
+			</ul>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Шарик из стекла диаметром 4&nbsp;мкм, луч мощностью 3&nbsp;мВт. Масштаб верный, время замедлено в три раза. Из всех лучей нарисованы четыре, отражения не показаны. Линза находится далеко внизу. Пиконьютон (пН) — 10⁻¹²&nbsp;Н.</figcaption>
+</figure>
+
+<style is:global>
+	.plt .plt-on {
+		min-width: 9.5rem;
+	}
+	.plt .plt-water {
+		fill: color-mix(in oklab, var(--ig-vx) 20%, var(--sl-color-bg));
+	}
+	.plt .plt-glass {
+		fill: color-mix(in oklab, var(--ig-vx) 18%, hsl(228, 10%, 42%));
+	}
+	.plt .g7__svg .plt-white {
+		fill: white;
+	}
+	.plt .plt-ray {
+		fill: none;
+		stroke: hsl(350, 95%, 66%);
+		stroke-width: 2.4;
+		stroke-linejoin: round;
+	}
+	:root[data-theme='light'] .plt .plt-ray {
+		stroke: hsl(350, 80%, 45%);
+	}
+	.plt .plt-ball {
+		stroke: var(--sl-color-white);
+		stroke-width: 1.2;
+	}
+	.plt .plt-knob {
+		fill: hsl(350, 80%, 45%);
+		stroke: white;
+		stroke-width: 1.6;
+	}
+	.plt .plt-hand {
+		fill: none;
+		stroke: white;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.plt .drag:focus-visible {
+		outline: none;
+	}
+	.plt .drag:focus-visible .plt-knob {
+		stroke-width: 3.5;
+	}
+	.plt .gx-ar {
+		stroke-width: 3;
+	}
+	.plt .g7__svg :is(.t-push, .t-force) {
+		font-weight: 700;
+	}
+	.plt .g7__svg .t-push {
+		fill: var(--g7-gold);
+	}
+	.plt .g7__svg .t-force {
+		fill: var(--g7-green);
+	}
+</style>
+
+<script>
+	import { arrow, clamp, f1, fmt, label, loop, mk, place, poly, scheme, uid } from '../../ch/vselennaya/draw';
+	import { drag } from '../../ch/g7/kit';
+	import { EDGE, R, force, step, trace, type P } from './tweezers';
+
+	const SLOW = 3;
+	const HEIGHT = 5.5; // мкм of the brightest place over the bottom
+	const VIEW = 16.5; // мкм from the lower edge of the drawing to the upper one
+	const GLASS = 2.4; // мкм of them are glass
+	const DRAWN = [-0.8, -0.4, 0.4, 0.8].map((k) => k * EDGE); // sin of the angles of the rays that are drawn
+	const PUSH = 200; // px for the whole momentum of a ray
+	const FORCE = 60; // px for 1 пН
+	/** A number with the mean 0 and the spread 1 (Box and Muller). */
+	const hits = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-pl-tweezers]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const [svg, on, msg] = [q<SVGSVGElement>('.gx-draw'), q<HTMLButtonElement>('[data-on]'), q<HTMLElement>('[data-msg]')];
+		const leads = [...fig.querySelectorAll<HTMLButtonElement>('[data-lead]')];
+		let ball: P = { x: -3, y: R };
+		let beam = 0; // мкм from the middle of the drawing
+		let side = 7; // мкм, how far to a side the beam goes
+		let lit = false;
+		let held = false; // the ball was in the beam: to tell a lost ball from one that waits
+		let lead: { to: number; speed: number } | null = null;
+		let paint = () => {};
+		const go = (x: number) => (beam = Math.max(-side, Math.min(side, x)));
+		const away = () => Math.hypot(ball.x - beam, ball.y - HEIGHT);
+
+		scheme(svg, (W, H) => {
+			svg.replaceChildren();
+			const S = H / VIEW;
+			const X = (x: number) => W / 2 + S * x;
+			const Y = (y: number) => H - S * (GLASS + y);
+			side = W / 2 / S - 3;
+			go(beam);
+			const [id, idb] = [uid('beam'), uid('ball')];
+			const defs = mk(svg, 'defs');
+			const light = mk(defs, 'radialGradient', { id, gradientUnits: 'userSpaceOnUse', cx: 0, cy: 0, r: f1(12 * S) });
+			for (const [o, a] of [[0, 1], [0.06, 0.8], [0.2, 0.42], [0.5, 0.2], [1, 0.1]]) mk(light, 'stop', { offset: o, 'stop-color': 'hsl(350, 95%, 62%)', 'stop-opacity': a });
+			const shine = mk(defs, 'radialGradient', { id: idb, cx: 0.36, cy: 0.32 });
+			for (const [o, c, a] of [[0, 'white', 0.75], [0.45, 'hsl(200, 85%, 74%)', 0.35], [1, 'hsl(205, 80%, 52%)', 0.5]] as const) mk(shine, 'stop', { offset: o, 'stop-color': c, 'stop-opacity': a });
+			mk(svg, 'rect', { class: 'plt-water', width: f1(W), height: f1(H) });
+			mk(svg, 'rect', { class: 'plt-glass', y: f1(Y(0)), width: f1(W), height: f1(S * GLASS) });
+			label(svg, 'вода', W - 10, 20, 't-axis', 'end');
+			label(svg, 'стекло', 10, H - 8, 'plt-white', 'start');
+			// the cone of light: its edge goes at the steepest angle, the brightest place is a waist about 1 мкм wide
+			const slope = EDGE / Math.sqrt(1 - EDGE * EDGE);
+			const rim = (k: number) => Array.from({ length: 166 }, (_, i): [number, number] => {
+				const y = -HEIGHT - GLASS + (i * VIEW) / 165;
+				return [k * S * Math.hypot(0.45, y * slope), -S * y];
+			});
+			const cone = mk(svg, 'path', { fill: `url(#${id})`, d: `${poly([...rim(-1), ...rim(1).reverse()])}Z` });
+			const body = mk(svg, 'circle', { class: 'plt-ball', r: f1(R * S), fill: `url(#${idb})` });
+			const rays = DRAWN.map(() => mk(svg, 'path', { class: 'plt-ray' }));
+			const tips = DRAWN.map(() => mk(svg, 'path', { class: 'plt-ray' }));
+			const pushes = DRAWN.map(() => arrow(svg, 'var(--g7-gold)', 9, 5));
+			const net = arrow(svg, 'var(--g7-green)', 11, 6);
+			arrow(svg, 'var(--g7-gold)', 9, 5)(10, 16, 32, 16);
+			label(svg, 'толчок одного луча', 38, 20, 't-push t-halo', 'start');
+			arrow(svg, 'var(--g7-green)', 11, 6)(10, 35, 32, 35);
+			label(svg, 'сила всего света', 38, 39, 't-force t-halo', 'start');
+			const knob = mk(svg, 'g', { class: 'drag', tabindex: 0, role: 'slider', 'aria-label': 'Положение луча', 'aria-valuemin': -10, 'aria-valuemax': 10 });
+			mk(knob, 'circle', { r: 24, fill: 'transparent' });
+			mk(knob, 'circle', { class: 'plt-knob', r: 14 });
+			mk(knob, 'path', { class: 'plt-hand', d: 'M-3 -5l-5 5l5 5M3 -5l5 5l-5 5' });
+			let from = 0;
+			drag(knob, svg, {
+				start: () => {
+					from = beam;
+					lead = null;
+				},
+				move: (_, d) => {
+					go(from + d.dx / S);
+					paint();
+				},
+			});
+			knob.addEventListener('keydown', (e) => {
+				const d = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key];
+				if (!d) return;
+				e.preventDefault();
+				lead = null;
+				go(beam + d);
+				paint();
+			});
+
+			paint = () => {
+				place(knob, X(beam), Y(-GLASS / 2));
+				knob.setAttribute('aria-valuenow', fmt(beam, 1).replace(',', '.').replace('−', '-'));
+				body.setAttribute('cx', f1(X(ball.x)));
+				body.setAttribute('cy', f1(Y(ball.y)));
+				place(cone, X(beam), Y(HEIGHT));
+				cone.style.display = lit ? '' : 'none';
+				const f = lit ? force({ x: ball.x - beam, y: ball.y - HEIGHT }) : { x: 0, y: 0 };
+				DRAWN.forEach((s, i) => {
+					const up = Math.sqrt(1 - s * s);
+					const d = { x: s, y: up };
+					const start = { x: beam - (s * (HEIGHT + GLASS)) / up, y: -GLASS };
+					const w = trace(start, d, ball);
+					const end = (p: P, v: P): P => ({ x: p.x + (v.x * (VIEW - p.y)) / v.y, y: VIEW - GLASS + 2 });
+					const way = w ? [start, w.a, w.b, end(w.b, w.out)] : [start, end(start, d)];
+					rays[i].setAttribute('d', lit ? poly(way.map((p) => [X(p.x), Y(p.y)])) : '');
+					// an arrowhead on the way in
+					const p = { x: start.x + (d.x * 3.4) / up, y: start.y + 3.4 };
+					const [hx, hy] = [X(p.x), Y(p.y)];
+					const turn = Math.atan2(-d.y, d.x);
+					tips[i].setAttribute('d', lit ? `M${f1(hx - 9 * Math.cos(turn - 0.45))} ${f1(hy - 9 * Math.sin(turn - 0.45))}L${f1(hx)} ${f1(hy)}L${f1(hx - 9 * Math.cos(turn + 0.45))} ${f1(hy - 9 * Math.sin(turn + 0.45))}` : '');
+					if (!lit || !w) return pushes[i](0, 0, 0, 0);
+					const m = { x: X((w.a.x + w.b.x) / 2), y: Y((w.a.y + w.b.y) / 2) };
+					pushes[i](m.x, m.y, m.x + PUSH * w.push.x, m.y - PUSH * w.push.y);
+				});
+				const [cx, cy] = [X(ball.x), Y(ball.y)];
+				net(cx, cy, cx + FORCE * f.x, cy - FORCE * f.y);
+				q('[data-F]').textContent = lit ? `${fmt(Math.hypot(f.x, f.y), 1)}\u00a0пН` : '0\u00a0пН';
+				q('[data-d]').textContent = `${fmt(away(), 1)}\u00a0мкм`;
+			};
+			paint();
+		});
+
+		const say = () => {
+			const near = away() < 1.6;
+			held = lit && (held || near);
+			const s = !lit
+				? ball.y > R + 0.3
+					? 'Луча нет: шарик тонет.'
+					: 'Шарик лежит на дне и дрожит: его толкают молекулы воды. Включите луч.'
+				: near
+					? 'Шарик держится у самого яркого места. Когда он отходит в сторону, лучи тянут его назад.'
+					: held && Math.abs(ball.x - beam) > 3
+						? 'Луч ушёл слишком быстро, шарик отстал и тонет. Подведите луч к нему ещё раз.'
+						: 'Лучи преломляются в шарике, и он получает толчки туда, где свет ярче.';
+			if (msg.textContent !== s) msg.textContent = s;
+		};
+		const label_ = () => {
+			on.textContent = lit ? 'Выключить луч' : 'Включить луч';
+			for (const b of leads) b.disabled = !lit;
+		};
+		on.addEventListener('click', () => {
+			lit = !lit;
+			held = false;
+			lead = null;
+			label_();
+		});
+		for (const b of leads)
+			b.addEventListener('click', () => {
+				lead = { to: beam > 0 ? -side : side, speed: +b.dataset.lead! };
+			});
+		label_();
+		loop(fig, (dt) => {
+			const h = dt / SLOW;
+			if (lead) {
+				const d = lead.to - beam;
+				beam += Math.sign(d) * Math.min(Math.abs(d), lead.speed * h);
+				if (beam === lead.to) lead = null;
+			}
+			ball = step(ball, lit ? { x: beam, y: HEIGHT } : null, 0, h, hits);
+			ball.x = clamp((ball.x + side + 3 - R) / (2 * (side + 3 - R))) * 2 * (side + 3 - R) - (side + 3 - R); // the edge of the drawing is a wall
+			paint();
+			say();
+			return true;
+		});
+	}
+</script>

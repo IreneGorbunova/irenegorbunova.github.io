@@ -1,0 +1,228 @@
+---
+/**
+ * The model of the prize of 2017: two black holes come together, their wave changes the arms of the detector and the light at its exit, and is compared with the record of
+ * 14 September 2015 (chirp.ts: the shape of the wave is the one computed for GW150914, the record is that of the detector in Hanford). The black holes are drawn to scale
+ * with each other: their gravitational radii and the distance by Kepler's third law. 0,2 с last 8 с here, so the time is 40 times slower.
+ * The exit is dark without a wave; its brightness is sin² of the change, as the eye sees it (power 1/2,2). The change of the arms is about 10²⁰ times enlarged.
+ */
+import LabStyles from './LabStyles.astro';
+---
+
+<LabStyles />
+<figure class="g7 g7--stack gx pl plv fs2 fs2--wide not-content" style="--h: 400px; --hm: 430px; --ar: 1.3" data-pl-wave>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw" role="img" aria-label="Две чёрные дыры сближаются и сливаются. Детектор с двумя плечами и свет на его выходе. График: измеренный сигнал 14 сентября 2015 года и рассчитанная волна"></svg>
+		<div class="g7__side">
+			<button type="button" class="g7__btn g7__btn--go plv-play" data-play>Пустить волну</button>
+			<div class="pl-sliders" style="--n: 2">
+				<label class="g7__slider"><span>Масса двух чёрных дыр вместе</span><output data-o="mass"></output><input type="range" min="30" max="120" step="5" value="90" data-in="mass" /></label>
+				<label class="g7__slider"><span>Расстояние, млрд св.&nbsp;лет</span><output data-o="distance"></output><input type="range" min="0.5" max="3" step="0.1" value="2.5" data-in="distance" /></label>
+			</div>
+			<ul class="g7__read gx-read" style="--n: 2; --nm: 1">
+				<li><span>Частота в конце</span><b data-f></b></li>
+				<li><span>Наибольшая высота</span><b data-h></b></li>
+			</ul>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Серая линия — запись детектора LIGO в Хэнфорде 14&nbsp;сентября 2015&nbsp;года. Время замедлено в 40&nbsp;раз, изменение плеч увеличено невообразимо. В расчёте чёрные дыры не вращаются, а их массы относятся как 36&nbsp;:&nbsp;29.</figcaption>
+</figure>
+
+<style is:global>
+	.plv .plv-play {
+		justify-self: start;
+		min-width: 9.5rem;
+	}
+	.plv .plv-sky {
+		fill: var(--sl-color-bg);
+	}
+	.plv .plv-room {
+		fill: color-mix(in oklab, var(--ig-vx) 7%, var(--sl-color-bg));
+	}
+	.plv .plv-beam {
+		fill: none;
+		stroke: var(--g7-red);
+		stroke-width: 2.6;
+	}
+	.plv .plv-laser {
+		fill: var(--g7-steel-dark);
+	}
+	.plv .plv-split {
+		stroke: var(--g7-blue);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.plv .plv-mirror {
+		fill: var(--g7-steel);
+	}
+	.plv .plv-eye {
+		fill: hsl(228, 38%, 11%);
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.6;
+	}
+	.plv .plv-spot {
+		fill: hsl(350, 95%, 66%);
+	}
+	.plv .plv-record {
+		fill: none;
+		stroke: var(--sl-color-gray-3);
+		stroke-width: 1.5;
+		stroke-linejoin: round;
+	}
+	.plv .plv-mine {
+		fill: none;
+		stroke: var(--ig-vx);
+		stroke-width: 2.6;
+		stroke-linejoin: round;
+	}
+	.plv .plv-mine.is-dim {
+		opacity: 0.28;
+	}
+	.plv .plv-now {
+		fill: var(--ig-vx);
+		stroke: var(--sl-color-bg);
+		stroke-width: 1.5;
+	}
+</style>
+
+<script>
+	import { axes, f1, fmt, fmtInt, hole, label, loop, mk, place, poly, scheme, slider, uid } from '../../ch/vselennaya/draw';
+	import { FROM, REAL, RECORD, TO, advise, peak, radius, separation, wave, type Advice, type Pair } from './chirp';
+
+	const RATE = (TO - FROM) / 8; // с of the wave in 1 с
+	const TOP = 2; // 10⁻²¹, the graph
+	const N = 700; // points of the curve
+	const AFTER = 62 / 65; // the mass that is left: the rest went away with the wave
+	const SAYS: Record<Advice, string> = {
+		heavier: 'Ваша волна колеблется чаще, чем измеренная. Возьмите чёрные дыры тяжелее.',
+		lighter: 'Ваша волна колеблется реже, чем измеренная. Возьмите чёрные дыры легче.',
+		farther: 'Ритм совпал, но ваша волна слишком высокая. Отодвиньте чёрные дыры.',
+		nearer: 'Ритм совпал, но ваша волна слишком низкая. Придвиньте чёрные дыры.',
+		right: 'Волна совпала с записью. Мелкая дрожь серой линии — шум прибора.',
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-pl-wave]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const [svg, play, msg] = [q<SVGSVGElement>('.gx-draw'), q<HTMLButtonElement>('[data-play]'), q<HTMLElement>('[data-msg]')];
+		const inputs = { mass: slider(fig, 'mass', () => update()), distance: slider(fig, 'distance', () => update()) };
+		const now = (): Pair => ({ mass: +inputs.mass.value, distance: +inputs.distance.value });
+		let t = NaN; // с of the wave; NaN: it does not run
+		let run = false;
+		let [draw, move] = [() => {}, () => {}];
+
+		scheme(svg, (W, H, narrow) => {
+			const top = narrow ? 168 : 176;
+			const left = narrow ? 0.46 * W : 0.45 * W;
+			const box = { l: 40, r: W - 10, t: top + 34, b: H - 38 };
+			svg.replaceChildren();
+			// ---- the black holes
+			const sky = mk(svg, 'g', { class: 'gx-night' });
+			mk(sky, 'rect', { class: 'plv-sky', width: f1(left), height: top });
+			label(sky, 'чёрные дыры', 10, 20, '', 'start');
+			const [cx, cy] = [left / 2, top / 2 + 10];
+			const S = (top / 2 - 26) / 840; // px per км: the widest pair still fits
+			const holes = [0, 1, 2].map(() => hole(sky, 10));
+			// ---- the detector
+			mk(svg, 'rect', { class: 'plv-room', x: f1(left), width: f1(W - left), height: top });
+			const [sx, sy] = [left + (narrow ? 58 : 120), top - 50];
+			const [ex, ey] = [W - (narrow ? 26 : 60), 34];
+			const beam = mk(svg, 'path', { class: 'plv-beam' });
+			const out = mk(svg, 'path', { class: 'plv-beam', d: `M${f1(sx)} ${f1(sy)}V${f1(sy + 24)}` });
+			const lx = sx - (narrow ? 52 : 84);
+			mk(svg, 'rect', { class: 'plv-laser', x: f1(lx), y: f1(sy - 9), width: 32, height: 18, rx: 4 });
+			label(svg, 'лазер', lx + 16, sy - 15, 't-small');
+			mk(svg, 'path', { class: 'plv-split', d: `M${f1(sx - 10)} ${f1(sy + 10)}L${f1(sx + 10)} ${f1(sy - 10)}` });
+			const up = mk(svg, 'rect', { class: 'plv-mirror', x: -14, y: -7, width: 28, height: 7, rx: 2 });
+			const right = mk(svg, 'rect', { class: 'plv-mirror', x: 0, y: -14, width: 7, height: 28, rx: 2 });
+			label(svg, 'плечи', (sx + ex) / 2, (sy + ey) / 2 + 4);
+			mk(svg, 'circle', { class: 'plv-eye', cx: f1(sx), cy: f1(sy + 34), r: 11 });
+			const spot = mk(svg, 'circle', { class: 'plv-spot', cx: f1(sx), cy: f1(sy + 34), r: 11 });
+			label(svg, W < 330 ? 'выход' : 'свет на выходе', sx + 17, sy + 39, 't-small', 'start');
+			// ---- the graph
+			const ax = axes(svg, box, [FROM, TO], [-TOP, TOP], [-0.15, -0.1, -0.05, 0].map((v) => [v, fmt(v, v ? 2 : 0)]), [-2, -1, 0, 1, 2].map((v) => [v, fmt(v, 0)]));
+			label(svg, W < 330 ? 'изменение длины плеч, 10⁻²¹' : 'относительное изменение длины плеч, 10⁻²¹', box.l - 30, box.t - 12, 't-axis', 'start');
+			label(svg, 'время, с', box.r, box.b + 33, 't-axis', 'end');
+			const id = uid('frame');
+			mk(mk(mk(svg, 'defs'), 'clipPath', { id }), 'rect', { x: f1(box.l), y: f1(box.t), width: f1(box.r - box.l), height: f1(box.b - box.t) });
+			const clip = mk(svg, 'g', { 'clip-path': `url(#${id})` });
+			mk(clip, 'path', { class: 'plv-record', d: poly(RECORD.map(([s, h]) => [ax.x(s), ax.y(h)])) });
+			const [whole, mine] = [mk(clip, 'path', { class: 'plv-mine' }), mk(clip, 'path', { class: 'plv-mine' })];
+			const dot = mk(svg, 'circle', { class: 'plv-now', r: 6 });
+			let pts: [number, number][] = [];
+
+			draw = () => {
+				const p = now();
+				pts = Array.from({ length: N + 1 }, (_, i) => {
+					const s = FROM + ((TO - FROM) * i) / N;
+					return [ax.x(s), ax.y(wave(p, s).h)];
+				});
+				whole.setAttribute('d', poly(pts));
+				REAL.parts.forEach((k, i) => holes[i].setAttribute('r', f1(radius(p.mass * k) * S)));
+				holes[2].setAttribute('r', f1(radius(p.mass * AFTER) * S));
+				move();
+			};
+			move = () => {
+				const p = now();
+				const on = Number.isFinite(t);
+				const s = on ? t : FROM;
+				const w = wave(p, s);
+				whole.classList.toggle('is-dim', on);
+				mine.setAttribute('d', on ? poly(pts.slice(0, 1 + Math.floor((N * (s - FROM)) / (TO - FROM)))) : '');
+				dot.style.display = on ? '' : 'none';
+				dot.setAttribute('cx', f1(ax.x(s)));
+				dot.setAttribute('cy', f1(ax.y(Math.max(-TOP, Math.min(TOP, w.h)))));
+				// the holes go round their center of mass; they are one when their edges have met
+				const d = separation(p, w.freq);
+				const one = s > 0 || d < radius(p.mass);
+				const a = -w.turn;
+				[REAL.parts[1], -REAL.parts[0]].forEach((k, i) => {
+					place(holes[i], cx + k * d * S * Math.cos(a), cy + k * d * S * Math.sin(a));
+					holes[i].style.display = one ? 'none' : '';
+				});
+				place(holes[2], cx, cy);
+				holes[2].style.display = one ? '' : 'none';
+				// one arm longer, the other shorter
+				const h = on ? w.h : 0;
+				const [mx, my] = [ex + 4.5 * h, ey + 4.5 * h];
+				beam.setAttribute('d', `M${f1(lx + 32)} ${f1(sy)}H${f1(mx)}M${f1(sx)} ${f1(sy)}V${f1(my)}`);
+				place(up, sx, my);
+				place(right, mx, sy);
+				const light = (Math.sin(Math.min(Math.PI / 2, 0.6 * Math.abs(h))) ** 2) ** (1 / 2.2);
+				out.setAttribute('opacity', light.toFixed(2));
+				spot.setAttribute('opacity', light.toFixed(2));
+			};
+			draw();
+		});
+
+		const update = () => {
+			const p = now();
+			q('[data-o="mass"]').textContent = `${p.mass}\u00a0Солнц`;
+			q('[data-o="distance"]').textContent = fmt(p.distance, 1);
+			q('[data-f]').textContent = `${fmtInt(10 * Math.round(wave(p, TO).freq / 10))}\u00a0Гц`;
+			q('[data-h]').textContent = `${fmt(peak(p), 1)}·10⁻²¹`;
+			const a = advise(p);
+			msg.textContent = SAYS[a];
+			msg.classList.toggle('is-right', a === 'right');
+			draw();
+		};
+		const name = () => (play.textContent = run ? 'Пауза' : Number.isFinite(t) ? 'Дальше' : 'Пустить волну');
+		const wake = loop(fig, (dt) => {
+			if (!run) return false;
+			t += dt * RATE;
+			if (t >= TO) {
+				t = NaN;
+				run = false;
+				name();
+			}
+			move();
+			return run;
+		});
+		play.addEventListener('click', () => {
+			run = !run;
+			if (run && !Number.isFinite(t)) t = FROM;
+			name();
+			wake();
+		});
+		update();
+	}
+</script>

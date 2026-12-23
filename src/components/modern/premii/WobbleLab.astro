@@ -1,0 +1,198 @@
+---
+/**
+ * The model of the prize of 2019: a star and a planet go round their common center of mass, the spectrum of the star shows its speed along the line of sight. The physics
+ * and the measured points of 51 Пегаса (ELODIE, September 1995) are in wobble.ts. The orbit is seen from above, the Earth is far below: a tilted orbit is
+ * drawn as the ellipse whose height is the way to us and back, so what is lost by the tilt is seen. 1 с of the screen is 0,75 суток.
+ * Not to scale: the circle of the star and the shift of the lines (really 2·10⁻⁷ of the wavelength at 59 м/с), the sizes of the star and the planet.
+ */
+import LabStyles from './LabStyles.astro';
+---
+
+<LabStyles />
+<figure class="g7 g7--stack gx pl plw fs2 fs2--wide not-content" style="--h: 330px; --hm: 470px; --ar: 1.5" data-pl-wobble>
+	<div class="g7__grid">
+		<svg class="g7__svg gx-draw" role="img" aria-label="Планета обращается вокруг звезды, звезда качается к Земле и от Земли. График скорости звезды по дням и точки, измеренные в 1995 году у звезды 51 Пегаса"></svg>
+		<div class="g7__side">
+			<div class="pl-sliders">
+				<label class="g7__slider"><span>Расстояние от звезды</span><output data-o="distance"></output><input type="range" min="0.03" max="0.15" step="0.002" value="0.1" data-in="distance" /></label>
+				<label class="g7__slider"><span>Масса, в массах Юпитера</span><output data-o="mass"></output><input type="range" min="0.1" max="2" step="0.05" value="1" data-in="mass" /></label>
+				<label class="g7__slider"><span>Наклон орбиты</span><output data-o="tilt"></output><input type="range" min="0" max="90" step="5" value="90" data-in="tilt" /></label>
+			</div>
+			<ul class="g7__read gx-read is-three" style="--n: 3; --nm: 1">
+				<li><span>Период</span><b data-T></b></li>
+				<li><span>Наибольшая скорость</span><b data-K></b></li>
+				<li class="is-key"><span>Расхождение</span><b data-r></b></li>
+			</ul>
+			<p class="g7__msg" data-msg aria-live="polite"></p>
+			<button type="button" class="g7__btn plw-play" data-play>Пауза</button>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Точки — измерения Майора и Кело, сентябрь 1995&nbsp;года. Качание звезды и сдвиг линий сильно увеличены, размеры тел не в масштабе. Сутки идут чуть больше секунды.</figcaption>
+</figure>
+
+<style is:global>
+	.plw .plw-play {
+		justify-self: start;
+		min-width: 6rem;
+	}
+	.plw .plw-sky {
+		fill: var(--sl-color-bg);
+	}
+	.plw .plw-star {
+		fill: hsl(45, 95%, 68%);
+	}
+	.plw .plw-planet {
+		fill: hsl(28, 70%, 62%);
+	}
+	.plw .plw-curve {
+		fill: none;
+		stroke: var(--ig-vx);
+		stroke-width: 2.4;
+		stroke-linejoin: round;
+	}
+	.plw .plw-now {
+		fill: var(--ig-vx);
+		stroke: var(--sl-color-bg);
+		stroke-width: 1.5;
+	}
+	.plw .plw-point {
+		fill: var(--ig-v);
+		stroke: var(--sl-color-bg);
+		stroke-width: 0.8;
+	}
+	.plw .plw-bar {
+		fill: none;
+		stroke: var(--ig-v);
+		stroke-width: 1.6;
+	}
+	.plw .plw-dark {
+		stroke: hsl(230, 40%, 7%);
+		stroke-width: 3;
+	}
+</style>
+
+<script>
+	import { arrow, axes, f1, fmt, glow, label, loop, mk, place, poly, scheme, slider, uid } from '../../ch/vselennaya/draw';
+	import { ERROR, POINTS, advise, misfit, period, seenSpeed, speedAt, turnAt, type Advice, type Planet } from './wobble';
+
+	const DAYS = 9;
+	const RATE = 0.75; // days in 1 с
+	const LIMITS = [100, 200, 350]; // м/с of the graph
+	const FAR = 0.15; // а.е., the widest orbit
+	const RAINBOW = ['hsl(265 70% 45%)', 'hsl(230 80% 52%)', 'hsl(195 85% 48%)', 'hsl(130 60% 45%)', 'hsl(55 90% 52%)', 'hsl(28 92% 52%)', 'hsl(4 80% 48%)'];
+	const LINES = [0.16, 0.33, 0.43, 0.64, 0.81]; // places of the dark lines, shares of the strip
+	const SAYS: Record<Advice, string> = {
+		nearer: 'Ваша кривая идёт медленнее, чем точки. Придвиньте планету к звезде: чем ближе планета, тем короче период.',
+		farther: 'Ваша кривая идёт быстрее, чем точки. Отодвиньте планету от звезды.',
+		stronger: 'Период совпал, но звезда качается слишком слабо. Возьмите планету тяжелее.',
+		weaker: 'Период совпал, но звезда качается слишком сильно. Возьмите планету легче.',
+		right: 'Кривая прошла по точкам. Теперь поставьте другой наклон и снова подберите массу.',
+	};
+
+	for (const fig of document.querySelectorAll<HTMLElement>('[data-pl-wobble]')) {
+		const q = <T extends Element>(s: string) => fig.querySelector<T>(s)!;
+		const [svg, play, msg] = [q<SVGSVGElement>('.gx-draw'), q<HTMLButtonElement>('[data-play]'), q<HTMLElement>('[data-msg]')];
+		const inputs = Object.fromEntries((['distance', 'mass', 'tilt'] as const).map((n) => [n, slider(fig, n, () => update())]));
+		const now = (): Planet => ({ distance: +inputs.distance.value, mass: +inputs.mass.value, tilt: +inputs.tilt.value });
+		let t = 0;
+		let run = true;
+		let limit = LIMITS[0];
+		let [draw, move] = [() => {}, () => {}];
+
+		scheme(svg, (W, H, narrow) => {
+			const [pw, ph] = narrow ? [W, 196] : [0.4 * W, H - 52]; // the panel with the orbit
+			const strip = { x: narrow ? 8 : 0, y: ph + 20, w: narrow ? W - 16 : pw, h: 24 };
+			draw = () => {
+				svg.replaceChildren();
+				const p = now();
+				// ---- the orbit
+				const sky = mk(svg, 'g', { class: 'gx-night' });
+				mk(sky, 'rect', { class: 'plw-sky', width: f1(pw), height: f1(ph), rx: narrow ? 0 : 8 });
+				const [cx, cy] = [pw / 2, ph / 2 - 8];
+				const S = Math.min(pw / 2 - 16, cy - 12) / FAR;
+				const lean = Math.sin((p.tilt * Math.PI) / 180);
+				const rp = p.distance * S;
+				const rs = Math.min(11, 2 + 50 * p.mass * p.distance); // really m/M ≈ 1/1000 of the orbit of the planet
+				mk(sky, 'ellipse', { class: 'gx-thin', cx: f1(cx), cy: f1(cy), rx: f1(rp), ry: f1(rp * lean) });
+				mk(sky, 'path', { class: 'gx-line', d: `M${f1(pw - 22)} ${f1(ph - 34)}v18m-5 -6l5 7l5 -7` });
+				label(sky, 'к Земле', pw - 34, ph - 16, '', 'end');
+				for (const [i, [c, s]] of [['plw-star', 'звезда'], ['plw-planet', 'планета']].entries()) {
+					mk(sky, 'circle', { class: c, cx: 15, cy: 18 + 19 * i, r: 5 });
+					label(sky, s, 26, 22 + 19 * i, '', 'start');
+				}
+				const star = mk(sky, 'g');
+				glow(star, 20, 'hsl(45, 95%, 68%)', 0.7);
+				mk(star, 'circle', { class: 'plw-star', r: 7.5 });
+				const pull = arrow(sky, 'hsl(0, 0%, 100%)', 9, 5);
+				const planet = mk(sky, 'circle', { class: 'plw-planet', r: f1(3 + 2.6 * p.mass ** (1 / 3)) });
+				// ---- the spectrum
+				const id = uid('rainbow');
+				const grad = mk(mk(svg, 'defs'), 'linearGradient', { id });
+				RAINBOW.forEach((c, i) => mk(grad, 'stop', { offset: i / 6, 'stop-color': c }));
+				label(svg, 'спектр звезды', strip.x, strip.y - 6, 't-axis', 'start');
+				mk(svg, 'rect', { x: f1(strip.x), y: f1(strip.y), width: f1(strip.w), height: strip.h, fill: `url(#${id})` });
+				const lines = LINES.map((k) => mk(svg, 'path', { class: 'plw-dark', d: `M${f1(strip.x + k * strip.w)} ${f1(strip.y)}v${strip.h}` }));
+				// ---- the graph
+				const box = narrow ? { l: 44, r: W - 10, t: strip.y + 70, b: H - 36 } : { l: pw + 62, r: W - 12, t: 30, b: H - 38 };
+				const half = limit === 100 ? [50, 100] : limit === 200 ? [100, 200] : [150, 300];
+				const ticks = [-half[1], -half[0], 0, half[0], half[1]].map((v): [number, string] => [v, fmt(v, 0)]);
+				const ax = axes(svg, box, [0, DAYS], [-limit, limit], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => [d, String(d)]), ticks);
+				mk(svg, 'path', { class: 'gx-thin', d: `M${f1(box.l)} ${f1(ax.y(0))}H${f1(box.r)}` });
+				label(svg, 'скорость звезды, м/с', box.l - 34, box.t - 12, 't-axis', 'start');
+				label(svg, 'сутки', box.r, box.b + 33, 't-axis', 'end');
+				label(svg, 'от нас', box.r - 4, box.t + 13, 't-small t-halo', 'end');
+				label(svg, 'к нам', box.r - 4, box.b - 6, 't-small t-halo', 'end');
+				mk(svg, 'path', { class: 'plw-curve', d: poly(Array.from({ length: 241 }, (_, i) => [ax.x((i * DAYS) / 240), ax.y(speedAt(p, (i * DAYS) / 240))])) });
+				for (const [d, v] of POINTS) {
+					mk(svg, 'path', { class: 'plw-bar', d: `M${f1(ax.x(d))} ${f1(ax.y(v - ERROR))}V${f1(ax.y(v + ERROR))}` });
+					mk(svg, 'circle', { class: 'plw-point', cx: f1(ax.x(d)), cy: f1(ax.y(v)), r: 4.2 });
+				}
+				const dot = mk(svg, 'circle', { class: 'plw-now', r: 6 });
+				move = () => {
+					const a = turnAt(p, t);
+					const v = speedAt(p, t);
+					const [x, y] = [Math.cos(a), Math.sin(a) * lean]; // y is away from us, up on the drawing
+					const [sx, sy] = [cx + rs * x, cy - rs * y];
+					place(star, sx, sy);
+					place(planet, cx - rp * x, cy + rp * y);
+					const l = Math.max(-46, Math.min(46, 0.45 * v));
+					pull(sx, sy - Math.sign(l) * 9, sx, sy - Math.sign(l) * 9 - (Math.abs(l) < 4 ? 0 : l));
+					const shift = Math.max(-18, Math.min(18, 0.13 * v));
+					for (const e of lines) e.setAttribute('transform', `translate(${f1(shift)} 0)`);
+					dot.setAttribute('cx', f1(ax.x(t)));
+					dot.setAttribute('cy', f1(ax.y(v)));
+				};
+				move();
+			};
+			draw();
+		});
+
+		const update = () => {
+			const p = now();
+			const K = seenSpeed(p);
+			limit = LIMITS.find((l) => K < 0.96 * l) ?? LIMITS[2];
+			q('[data-o="distance"]').textContent = `${fmt(p.distance, 3)}\u00a0а.е.`;
+			q('[data-o="mass"]').textContent = fmt(p.mass, 2);
+			q('[data-o="tilt"]').textContent = `${p.tilt}°`;
+			q('[data-T]').textContent = `${fmt(period(p), 2)}\u00a0сут`;
+			q('[data-K]').textContent = `${fmt(K, 0)}\u00a0м/с`;
+			q('[data-r]').textContent = `${fmt(misfit(p), 0)}\u00a0м/с`;
+			const a = advise(p);
+			msg.textContent = p.tilt === 0 ? 'Звезда движется только поперёк луча зрения. Линии спектра стоят на месте, и планету так не найти.' : SAYS[a];
+			msg.classList.toggle('is-right', a === 'right');
+			draw();
+		};
+		update();
+		const wake = loop(fig, (dt) => {
+			if (!run) return false;
+			t = (t + dt * RATE) % DAYS;
+			move();
+			return true;
+		});
+		play.addEventListener('click', () => {
+			run = !run;
+			play.textContent = run ? 'Пауза' : 'Пуск';
+			wake();
+		});
+	}
+</script>
