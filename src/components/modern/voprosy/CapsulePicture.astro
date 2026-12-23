@@ -1,0 +1,104 @@
+---
+/**
+ * A shot of the laser device NIF. Above: the beams enter a small gold cylinder through its two ends and heat its walls, the X-rays of the walls press the ball with the fuel
+ * together, and the fuel burns (lasers.llnl.gov/science/achieving-fusion-ignition). The ball is as large as a peppercorn; it is drawn enlarged against the cylinder of 1 cm, and
+ * its squeezing is shown smaller than it is. Below: the energies of the shot of 7 April 2025 to one scale, 0,88 units for 1 МДж: 2,08 МДж of light in the target, 8,6 МДж from fusion
+ * (LLNL Annual Report 2025), about 300 МДж from the grid for a shot (Physics Today, 13 Dec 2022).
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+
+const K = 0.88;
+const bars = [
+	{ y: 128, e: 300, word: 'из электросети — около 300 МДж', cls: 'pm__dim' },
+	{ y: 162, e: 2.08, word: 'свет в мишени — 2,08 МДж', cls: 'pm__blue' },
+	{ y: 196, e: 8.6, word: 'дал синтез — 8,6 МДж', cls: 'pm__gold' },
+];
+const beams = [-1, 1].flatMap((s) => [[-34, 40], [-20, 22], [20, 22], [34, 40]].map(([dy, inside]) => ({ s, dy, inside })));
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm cps not-content" data-cps>
+	<svg class="g7__svg" viewBox="0 0 280 236" role="img" aria-label="Лучи лазера входят в маленький цилиндр с двух концов и нагревают стенки, шарик с топливом сжимается и вспыхивает. Ниже полоски энергии: из сети взято около 300 мегаджоулей, в мишень попало 2, термоядерная реакция дала 8,6">
+		<rect class="pm__night" width="280" height="112"></rect>
+		<rect class="cps__glow" x="92" y="22" width="96" height="68" rx="6" data-glow></rect>
+		<g data-beams>
+			{beams.map((b) => {
+				const at = 140 + b.s * 48;
+				// through the hole in the end (at half the height), to the opposite wall
+				return <path d={`M${140 + b.s * 150} ${56 + b.dy * 1.5} L${at} ${56 + b.dy * 0.38} L${at - b.s * b.inside * 0.7} ${56 - Math.sign(b.dy) * 33}`} />;
+			})}
+		</g>
+		<path class="cps__wall" d="M92 40 V22 H188 V40 M92 72 V90 H188 V72"></path>
+		<circle class="cps__flash" cx="140" cy="56" r="0" data-flash></circle>
+		<circle class="cps__ball" cx="140" cy="56" r="15" data-ball></circle>
+		{bars.map((b) => (
+			<g>
+				<text x="8" y={b.y}>{b.word}</text>
+				<rect class={b.cls} x="8" y={b.y + 6} height="12" width={(b.e * K).toFixed(2)} data-bar={(b.e * K).toFixed(2)} />
+			</g>
+		))}
+	</svg>
+	<figcaption class="g7__caption">Выстрел 7&nbsp;апреля 2025&nbsp;года. Шарик размером с перчинку увеличен, время замедлено. Полоски энергии — в одном масштабе.</figcaption>
+</figure>
+
+<style is:global>
+	.cps__wall {
+		fill: none;
+		stroke: hsl(42, 85%, 62%);
+		stroke-width: 5;
+		stroke-linejoin: round;
+	}
+	.cps__glow {
+		fill: hsl(275, 70%, 62%);
+	}
+	.cps [data-beams] path {
+		fill: none;
+		stroke: hsl(215, 100%, 72%);
+		stroke-width: 3;
+	}
+	.cps__ball {
+		fill: hsl(170, 55%, 66%);
+	}
+	.cps__flash {
+		fill: hsl(48, 100%, 84%);
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const TOTAL = 8.5;
+	const ease = (x: number) => x * x * (3 - 2 * x);
+	for (const root of document.querySelectorAll<HTMLElement>('[data-cps]')) {
+		const get = (n: string) => root.querySelector(`[data-${n}]`)!;
+		const [glow, beams, flash, ball] = [get('glow'), get('beams'), get('flash'), get('ball')];
+		const bars = [...root.querySelectorAll<SVGElement>('[data-bar]')];
+		let t = 1;
+		const draw = () => {
+			const back = clamp((TOTAL - t) / 0.5);
+			const light = clamp((t - 1.2) / 0.3) * (1 - clamp((t - 2.7) / 0.3));
+			beams.setAttribute('opacity', light.toFixed(2));
+			glow.setAttribute('opacity', (0.55 * clamp((t - 1.4) / 0.6) * (1 - clamp((t - 3) / 0.9))).toFixed(2));
+			const press = ease(clamp((t - 1.7) / 1.4));
+			const burnt = t > 3.15;
+			ball.setAttribute('r', (15 - 12 * press).toFixed(1));
+			ball.setAttribute('opacity', burnt ? (t > TOTAL - 0.5 ? 1 - back : 0).toFixed(2) : '1');
+			if (burnt && t > TOTAL - 0.5) ball.setAttribute('r', '15');
+			const s = t - 3.15;
+			flash.setAttribute('r', (s < 0 ? 0 : 4 + 34 * (1 - Math.exp(-s / 0.25))).toFixed(1));
+			flash.setAttribute('opacity', (s < 0 ? 0 : Math.exp(-s / 0.5) * clamp((2.2 - s) / 0.6)).toFixed(2));
+			// taken from the grid first, then the light, then the fusion
+			const full = [clamp(t / 1.1), clamp((t - 1.2) / 0.8), clamp((t - 3.15) / 0.5)];
+			bars.forEach((b, i) => {
+				b.setAttribute('width', (Number(b.dataset.bar) * full[i]).toFixed(2));
+				b.setAttribute('opacity', back.toFixed(2));
+			});
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>

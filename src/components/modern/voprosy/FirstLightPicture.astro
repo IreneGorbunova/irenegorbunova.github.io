@@ -1,0 +1,96 @@
+---
+/**
+ * What is looked for in the light of the first stars: a spectrum with the lines of helium and hydrogen and no line of oxygen (Hebe: He II 1640 Å and Hγ 4341 Å are seen,
+ * oxygen is not; science.nasa.gov, 18 Dec 2026). Below, the usual young galaxy: oxygen (3727 Å) is strong, this line of helium is faint. The lines stand in
+ * the order of their wavelengths, the heights are a scheme and not a measurement. A pen draws both spectra from the left to the right.
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+
+const [HE, O, H] = [52, 148, 232];
+const line = (x: number, at: number, high: number) => high * Math.exp(-(((x - at) / 3.4) ** 2));
+const noise = (x: number, k: number) => 1.5 * Math.sin(x * 1.31 + k) * Math.sin(x * 0.47 + 2 * k) + 1.1 * Math.sin(x * 2.3 + 3 * k);
+const trace = (base: number, k: number, highs: number[]) =>
+	Array.from({ length: 261 }, (_, i) => i + 10)
+		.map((x, i) => `${i ? 'L' : 'M'}${x} ${(base - noise(x, k) - line(x, HE, highs[0]) - line(x, O, highs[1]) - line(x, H, highs[2])).toFixed(1)}`)
+		.join('');
+const rows = [trace(100, 1, [58, 0, 38]), trace(200, 4, [6, 60, 40])];
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm fst not-content" data-fst>
+	<svg class="g7__svg" viewBox="0 0 280 214" role="img" aria-label="Два спектра. В верхнем есть линии гелия и водорода, а на месте линии кислорода пусто. В нижнем линия кислорода высокая">
+		<rect class="pm__night" width="280" height="214"></rect>
+		{[HE, O, H].map((x) => <path class="fst__guide" d={`M${x} 30 V206`} />)}
+		<rect class="fst__gap" x={O - 15} y="58" width="30" height="48" rx="6" data-gap></rect>
+		{rows.map((d, k) => <path class:list={['fst__trace', k && 'is-usual']} d={d} data-trace />)}
+		<circle class="fst__pen" r="3" data-pen></circle>
+		<circle class="fst__pen" r="3" data-pen></circle>
+		<text class="on-night" x={HE} y="21" text-anchor="middle">гелий</text>
+		<text class="on-night" x={O} y="21" text-anchor="middle">кислород</text>
+		<text class="on-night" x={H} y="21" text-anchor="middle">водород</text>
+	</svg>
+	<figcaption class="g7__caption">Вверху спектр, какого ждут от первых звёзд: на месте кислорода пусто. Внизу обычная молодая галактика. Это схема.</figcaption>
+</figure>
+
+<style is:global>
+	.fst__guide {
+		stroke: hsl(220, 25%, 45%);
+		stroke-width: 1;
+		stroke-dasharray: 2 5;
+	}
+	.fst__trace {
+		fill: none;
+		stroke: hsl(195, 90%, 75%);
+		stroke-width: 1.8;
+		stroke-linejoin: round;
+	}
+	.fst__trace.is-usual {
+		stroke: hsl(38, 95%, 68%);
+	}
+	.fst__pen {
+		fill: white;
+	}
+	.fst__gap {
+		fill: none;
+		stroke: white;
+		stroke-width: 1.4;
+		stroke-dasharray: 4 4;
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const RUN = 4.5; // s of the pen
+	const TOTAL = 9;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-fst]')) {
+		const traces = [...root.querySelectorAll<SVGPathElement>('[data-trace]')].map((el) => {
+			const pts = el.getAttribute('d')!.slice(1).split('L').map((p) => p.split(' ').map(Number));
+			// the way along the curve to every point, so that both pens stand at the same wavelength
+			const ways = [0];
+			for (let i = 1; i < pts.length; i++) ways.push(ways[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+			return { el, pts, ways };
+		});
+		const pens = [...root.querySelectorAll('[data-pen]')];
+		const gap = root.querySelector('[data-gap]')!;
+		let t = 5.6;
+		const draw = () => {
+			const n = Math.round(clamp(t / RUN) * 260);
+			const seen = clamp((TOTAL - t) / 0.6);
+			traces.forEach(({ el, pts, ways }, k) => {
+				el.setAttribute('stroke-dasharray', `${ways[n].toFixed(1)} 2000`);
+				el.setAttribute('opacity', seen.toFixed(2));
+				pens[k].setAttribute('cx', String(pts[n][0]));
+				pens[k].setAttribute('cy', String(pts[n][1]));
+				pens[k].setAttribute('opacity', t < RUN ? '1' : '0');
+			});
+			gap.setAttribute('opacity', (clamp((t - RUN) / 0.4) * seen).toFixed(2));
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>

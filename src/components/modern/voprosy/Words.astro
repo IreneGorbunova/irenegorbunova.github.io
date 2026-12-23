@@ -1,0 +1,73 @@
+---
+/**
+ * «Новые слова»: the notions of ./words.ts in alphabetical order, each with a link to the place that introduces it. The link shows the heading of that place, read from the
+ * page itself; a page or a heading that is no longer there stops the build.
+ */
+import { getCollection } from 'astro:content';
+import { WORDS } from './words';
+
+const SECTION = 'uchebnik/sovremennaya-fizika';
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const pages = await getCollection('docs');
+/** The anchor that Astro gives to a heading (github-slugger). */
+const anchorOf = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
+
+const words = WORDS.map((w) => {
+	const [slug, anchor] = w.to.split('#');
+	const hits = pages.filter((e) =>
+		slug === 'index' ? e.id === SECTION : e.id === `${SECTION}/${slug}` || (/^uchebnik\/\d+-klass\/[^/]+\/[^/]+$/.test(e.id) && e.id.endsWith(`/${slug}`)),
+	);
+	if (hits.length !== 1) throw new Error(`«Новые слова», «${w.word}»: страниц с адресом «${slug}» — ${hits.length}`);
+	const { id, data, body = '' } = hits[0];
+	const heading = [...body.matchAll(/^#{2,4} (.+)$/gm)].map((m) => m[1].trim()).find((h) => anchorOf(h) === anchor);
+	if (!heading) throw new Error(`«Новые слова», «${w.word}»: на странице «${slug}» нет раздела «${anchor}»`);
+	const other = slug !== 'index' && id.startsWith(SECTION);
+	return { ...w, page: other && (data.sidebar?.label ?? data.title), href: slug === 'index' ? `#${anchor}` : `${base}${id}/#${anchor}`, place: heading, grade: id.match(/(\d+)-klass/)?.[1] };
+}).sort((a, b) => new Intl.Collator('ru').compare(a.word, b.word));
+---
+
+<dl class="vp-words">
+	{words.map((w) => (
+		<div>
+			<dt>{w.word}</dt>
+			<dd>
+				<Fragment set:html={w.text} />{' '}
+				<span class="vp-words__to">
+					<a href={w.href}>{w.place}</a>{w.grade && <Fragment>, {w.grade}&nbsp;класс</Fragment>}{w.page && <Fragment>, «{w.page}»</Fragment>}
+				</span>
+			</dd>
+		</div>
+	))}
+</dl>
+
+<style is:global>
+	.sl-markdown-content .vp-words {
+		margin-block: 1rem 0;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+	}
+	.sl-markdown-content .vp-words > div {
+		display: grid;
+		gap: 0.1rem 1.25rem;
+		margin: 0;
+		padding: 0.6rem 0;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.sl-markdown-content .vp-words dt {
+		margin: 0;
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.sl-markdown-content .vp-words dd {
+		margin: 0;
+		padding: 0;
+	}
+	.vp-words__to {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+	@media (min-width: 50rem) {
+		.sl-markdown-content .vp-words > div {
+			grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+		}
+	}
+</style>

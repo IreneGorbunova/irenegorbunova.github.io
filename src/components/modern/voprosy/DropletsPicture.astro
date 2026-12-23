@@ -1,0 +1,82 @@
+---
+/**
+ * Drops without a wall in a living cell (PMC8574987; Molecular Cell, 24 July 2026): proteins that attract one another gather into drops, as oil does in water, the drops flow together,
+ * and when the attraction becomes weak, they dissolve. The motion is computed in the browser (./droplets.ts), nothing is drawn in advance. The nucleus has a wall, the drops have none.
+ * A real cell has millions of proteins and the drops are far smaller against it; the clock is not real.
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+import { CELL, NUCLEUS } from './droplets';
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm drp not-content" data-drp>
+	<svg class="g7__svg" viewBox="0 0 280 222" role="img" aria-label="В клетке белки притягиваются друг к другу и собираются в капли, капли сливаются. Потом притяжение слабеет, и они растворяются. У ядра клетки есть оболочка, у капель её нет">
+		<circle class="drp__cell" cx={CELL.x} cy={CELL.y} r={CELL.r}></circle>
+		<g class="drp__halo" data-halo></g>
+		<g class="drp__core" data-core></g>
+		<circle class="drp__nucleus" cx={NUCLEUS.x} cy={NUCLEUS.y} r={NUCLEUS.r}></circle>
+		<text x={NUCLEUS.x} y={NUCLEUS.y + 5} text-anchor="middle">ядро</text>
+		<text x="140" y="214" text-anchor="middle" data-say>белки собираются в капли</text>
+	</svg>
+	<figcaption class="g7__caption">Точки — белки в клетке. Когда они притягиваются сильнее, возникают капли, когда слабее — капли растворяются. Размеры условные.</figcaption>
+</figure>
+
+<style is:global>
+	.drp__cell {
+		fill: color-mix(in oklab, var(--g7-blue) 9%, var(--g7-paper));
+		stroke: var(--g7-blue);
+		stroke-width: 3;
+	}
+	.drp__nucleus {
+		fill: color-mix(in oklab, var(--g7-violet) 24%, var(--g7-paper));
+		stroke: var(--g7-violet);
+		stroke-width: 2.6;
+	}
+	/* one opacity for the whole group: where halos overlap, a drop has one even color */
+	.drp__halo {
+		fill: var(--g7-gold);
+		opacity: 0.38;
+	}
+	.drp__core {
+		fill: var(--g7-gold);
+	}
+</style>
+
+<script>
+	import { loop } from '../../intro/scene';
+	import { makeDroplets, seeded, SIZE } from './droplets';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const [ON, OFF] = [14, 6]; // s with the strong and with the weak attraction
+	const PULL = { on: 2.3, off: 0.3 }; // kT
+	const N = 110;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-drp]')) {
+		const cell = makeDroplets(N, seeded(2));
+		const make = (group: string, r: number) =>
+			Array.from({ length: N }, () => {
+				const c = document.createElementNS(NS, 'circle');
+				c.setAttribute('r', String(r));
+				root.querySelector(`[data-${group}]`)!.append(c);
+				return c;
+			});
+		const [halo, core] = [make('halo', SIZE * 0.72), make('core', SIZE * 0.3)];
+		const say = root.querySelector('[data-say]')!;
+		let t = 0;
+		let left = 0; // s not yet computed
+		const draw = () => {
+			for (const list of [halo, core])
+				list.forEach((c, i) => {
+					c.setAttribute('cx', cell.x[i].toFixed(1));
+					c.setAttribute('cy', cell.y[i].toFixed(1));
+				});
+			say.textContent = t < ON ? 'белки собираются в капли' : 'капли растворяются';
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % (ON + OFF);
+			for (left += dt; left > cell.DT; left -= cell.DT) cell.step(t < ON ? PULL.on : PULL.off);
+			draw();
+			return true;
+		});
+	}
+</script>

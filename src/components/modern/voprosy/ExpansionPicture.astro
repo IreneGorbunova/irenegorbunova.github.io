@@ -1,0 +1,104 @@
+---
+/**
+ * The same galaxies from today on, twice: with gravity alone and with dark energy. The scale a(t) is computed (Friedmann, H₀ = 67,4 км/с/Мпк, matter 31,5 %,
+ * dark energy 68,5 % and constant): a″ = −Ω_m/2a² + Ω_Λa on the right, without the second term on the left, the same speed of expansion today.
+ * After 20 billion years the distances are 2,3 and 3,3 times larger (checked in Python). The galaxies do not grow, only the distances do. 20 billion years take 8 s.
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+
+// a loose heap of galaxies on both sides: distance from ours grows as √n, the angle by the golden section
+const galaxies = Array.from({ length: 220 }, (_, i) => {
+	const r = 6.6 * Math.sqrt(i + 1.6);
+	const a = i * 2.39996 + 0.5 * Math.sin(i * 5.1);
+	return { x: r * Math.cos(a), y: r * Math.sin(a), turn: (i * 47) % 180, big: i % 3 };
+});
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm xpn not-content" data-xpn>
+	<svg class="g7__svg" viewBox="0 0 280 218" role="img" aria-label="Два одинаковых участка неба с галактиками. Слева действует только тяготение, и галактики расходятся всё медленнее. Справа есть тёмная энергия, и они расходятся всё быстрее">
+		<defs>
+			<clipPath id="xpn-clip"><rect x="-66" y="-68" width="132" height="136" rx="8"></rect></clipPath>
+		</defs>
+		{[68, 212].map((x, k) => (
+			<g transform={`translate(${x} 112)`}>
+				<rect class="pm__night" x="-66" y="-68" width="132" height="136" rx="8" />
+				<g clip-path="url(#xpn-clip)" data-field={k}>
+					{galaxies.map((g) => (
+						<g data-g={`${g.x.toFixed(2)} ${g.y.toFixed(2)}`} transform={`translate(${g.x.toFixed(1)} ${g.y.toFixed(1)})`}>
+							<ellipse class="xpn__g" rx={g.big ? 2.7 : 3.8} ry={g.big ? 1.3 : 1.8} transform={`rotate(${g.turn})`} />
+						</g>
+					))}
+					<circle class="xpn__our" r="3.6" />
+				</g>
+			</g>
+		))}
+		<text x="68" y="17" text-anchor="middle">только</text>
+		<text x="68" y="35" text-anchor="middle">тяготение</text>
+		<text x="212" y="17" text-anchor="middle">есть тёмная</text>
+		<text x="212" y="35" text-anchor="middle">энергия</text>
+		<text x="140" y="205" text-anchor="middle" data-clock>сейчас</text>
+	</svg>
+	<figcaption class="g7__caption">Одни и те же галактики в будущем, расстояния рассчитаны. Жёлтая точка — наша Галактика, но из любой другой всё выглядит так же.</figcaption>
+</figure>
+
+<style is:global>
+	.xpn__g {
+		fill: hsl(215, 65%, 80%);
+	}
+	.xpn__our {
+		fill: hsl(42, 95%, 62%);
+	}
+	.xpn .g7__svg text {
+		font-variant-numeric: tabular-nums;
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const [OM, OL] = [0.315, 0.685];
+	const AGE = 14.51; // 1/H₀, billion years
+	const STEPS = 400;
+	const END = 20; // billion years
+	const RUN = 8; // s
+	const [WAIT, HOLD, FADE] = [1, 1.6, 0.6];
+	const TOTAL = WAIT + RUN + HOLD + FADE;
+	const growth = (dark: number) => {
+		const h = END / AGE / STEPS;
+		const table = [1];
+		for (let a = 1, v = 1, i = 0; i < STEPS; i++) {
+			const acc = (x: number) => -OM / (2 * x * x) + dark * x;
+			const mid = a + (v * h) / 2 + (acc(a) * h * h) / 8;
+			v += acc(mid) * h;
+			a = mid + (v * h) / 2;
+			table.push(a);
+		}
+		return (years: number) => table[Math.round(clamp(years / END) * STEPS)];
+	};
+	const scales = [growth(0), growth(OL)];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-xpn]')) {
+		const fields = [...root.querySelectorAll<SVGElement>('[data-field]')].map((f) => ({
+			f,
+			list: [...f.querySelectorAll<SVGElement>('[data-g]')].map((el) => ({ el, at: el.dataset.g!.split(' ').map(Number) })),
+		}));
+		const clock = root.querySelector('[data-clock]')!;
+		let t = 8.4;
+		const draw = () => {
+			const years = END * clamp((t - WAIT) / RUN);
+			const seen = Math.min(clamp(t / FADE), clamp((TOTAL - t) / FADE));
+			fields.forEach(({ f, list }, k) => {
+				const a = scales[k](years);
+				f.setAttribute('opacity', seen.toFixed(2));
+				for (const { el, at } of list) el.setAttribute('transform', `translate(${(at[0] * a).toFixed(1)} ${(at[1] * a).toFixed(1)})`);
+			});
+			clock.textContent = years < 0.5 ? 'сейчас' : `через ${Math.round(years)} млрд лет`;
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TOTAL;
+			draw();
+			return true;
+		});
+	}
+</script>

@@ -1,0 +1,113 @@
+---
+/**
+ * How a particle of dark matter is waited for (LZ, lz.lbl.gov): a tank of liquid xenon with light sensors at the top and at the bottom. The particles
+ * in the picture are a supposition, no one has seen them; they all fly in one direction, as the Solar System flies through the dark matter of the
+ * Galaxy. Nearly all go through; one pushes a xenon nucleus, there is a flash of light, and the nearest sensors answer most (1/r²).
+ * The clock and the rate are not real: real flashes that could be such a push are waited for during years.
+ */
+import PremiiStyles from '../premii/PremiiStyles.astro';
+
+const atoms = Array.from({ length: 40 }, (_, i) => {
+	const [c, r] = [i % 8, Math.floor(i / 8)];
+	return { x: 74 + c * 19 + (r % 2 ? 6 : -2) + ((i * 7) % 5) - 2, y: 86 + r * 19 + ((i * 11) % 7) - 3 };
+}).filter((a) => Math.hypot(a.x - 148, a.y - 122) > 12);
+const sensors = [62, 192].flatMap((y) => Array.from({ length: 8 }, (_, i) => ({ x: 70 + i * 20, y })));
+---
+
+<PremiiStyles />
+<figure class="g7 g7--pic pm xen not-content" data-xen>
+	<svg class="g7__svg" viewBox="0 0 280 214" role="img" aria-label="Частицы летят сквозь бак с жидким ксеноном, не замечая его. Изредка одна толкает ядро ксенона, вспыхивает свет, и датчики вверху и внизу бака его замечают">
+		<defs><clipPath id="xen-clip"><rect y="45" width="280" height="169"></rect></clipPath></defs>
+		<rect class="pm__night" width="280" height="214"></rect>
+		<rect class="xen__tank" x="54" y="50" width="172" height="154" rx="12"></rect>
+		{atoms.map((a) => <circle class="xen__atom" cx={a.x} cy={a.y} r="2.6" />)}
+		<circle class="xen__glow" data-glow cx="148" cy="122" r="0"></circle>
+		<circle class="xen__atom" data-hit cx="148" cy="122" r="2.6"></circle>
+		{sensors.map((s) => (
+			<g>
+				<circle class="xen__sensor" cx={s.x} cy={s.y} r="6.5" />
+				<circle class="xen__light" cx={s.x} cy={s.y} r="6.5" data-light={(900 / ((s.x - 148) ** 2 + (s.y - 122) ** 2)).toFixed(3)} />
+			</g>
+		))}
+		<g data-wind clip-path="url(#xen-clip)"></g>
+		<text class="on-night" x="140" y="20" text-anchor="middle">частицы тёмной материи?</text>
+		<text class="on-night" x="140" y="39" text-anchor="middle" data-flash>вспышка</text>
+	</svg>
+	<figcaption class="g7__caption">В баке жидкий ксенон, кружки вверху и внизу — датчики света. Так это представляют: сами частицы пока никто не видел.</figcaption>
+</figure>
+
+<style is:global>
+	.xen__tank {
+		fill: hsl(205, 45%, 22%);
+		stroke: hsl(205, 40%, 62%);
+		stroke-width: 1.6;
+	}
+	.xen__atom {
+		fill: hsl(200, 45%, 58%);
+	}
+	.xen__sensor {
+		fill: hsl(215, 25%, 32%);
+		stroke: hsl(210, 25%, 62%);
+		stroke-width: 1.2;
+	}
+	.xen__light,
+	.xen__glow {
+		fill: hsl(190, 95%, 82%);
+	}
+	.xen__wind {
+		stroke: hsl(285, 80%, 80%);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+	}
+</style>
+
+<script>
+	import { clamp, loop } from '../../intro/scene';
+
+	const NS = 'http://www.w3.org/2000/svg';
+	const TURN = 7; // s
+	const HIT = 3.2; // s
+	const V = 95; // units a second
+	const [DX, DY] = [Math.cos(0.3), Math.sin(0.3)]; // the common direction
+	const [X, Y] = [148, 122]; // the nucleus that is pushed
+	for (const root of document.querySelectorAll<HTMLElement>('[data-xen]')) {
+		const get = (n: string) => root.querySelector<SVGElement>(`[data-${n}]`)!;
+		const [wind, glow, hit, flash] = [get('wind'), get('glow'), get('hit'), get('flash')];
+		const lights = [...root.querySelectorAll<SVGElement>('[data-light]')];
+		const line = () => {
+			const l = document.createElementNS(NS, 'path');
+			l.setAttribute('class', 'xen__wind');
+			wind.append(l);
+			return l;
+		};
+		const WAY = V * TURN; // every particle is back after a turn, so the loop has no jump
+		const flock = Array.from({ length: 34 }, (_, i) => ({ el: line(), s: (i * 0.6180339 * WAY) % WAY, y: -60 + i * 7.6 }));
+		const one = line();
+		const dash = (el: Element, x: number, y: number, dx: number, dy: number) => el.setAttribute('d', `M${(x - 7 * dx).toFixed(1)} ${(y - 7 * dy).toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`);
+		let t = 2.6;
+		const draw = () => {
+			for (const f of flock) {
+				const s = ((f.s + V * t) % WAY) - 40;
+				dash(f.el, s * DX, f.y + s * DY, DX, DY);
+			}
+			const after = t - HIT;
+			if (after < 0) dash(one, X + V * after * DX - 3, Y + V * after * DY - 1, DX, DY);
+			else dash(one, X + V * after * Math.cos(-0.5), Y + V * after * Math.sin(-0.5), Math.cos(-0.5), Math.sin(-0.5));
+			const k = after < 0 ? 0 : Math.exp(-after / 0.7);
+			const push = after < 0 ? 0 : 9 * (1 - Math.exp(-after / 0.15)) * (1 - clamp((after - 2.6) / 0.8));
+			hit.setAttribute('cx', (X + push * 0.72).toFixed(1));
+			hit.setAttribute('cy', (Y + push * 0.7).toFixed(1));
+			glow.setAttribute('r', (after < 0 ? 0 : 6 + 60 * (1 - Math.exp(-after / 0.35))).toFixed(1));
+			glow.setAttribute('opacity', (0.75 * k).toFixed(2));
+			const seen = after < 0 ? 0 : clamp(after / 0.15) * Math.exp(-Math.max(0, after - 0.4) / 0.9);
+			for (const l of lights) l.setAttribute('opacity', (seen * Math.min(1, 0.25 + 2.6 * Number(l.dataset.light))).toFixed(2));
+			flash.setAttribute('opacity', seen.toFixed(2));
+		};
+		draw();
+		loop(root, (dt) => {
+			t = (t + dt) % TURN;
+			draw();
+			return true;
+		});
+	}
+</script>
