@@ -88,7 +88,9 @@ const setUp = (root: HTMLElement) => {
 		p.dataset.state = state;
 		for (const e of p.querySelectorAll<SVGElement>('[data-when]')) e.classList.toggle('is-shown', shows(e.dataset.when!, now.q, state));
 	};
+	let said: string | null = null;
 	const say = (key: string | null) => {
+		said = key;
 		const box = now.find<HTMLElement>('[data-msg]')!;
 		const m = key && now.find<HTMLElement>(`[data-m="${key}"]`);
 		box.className = `g7__msg it__msg${m ? ` is-${m.dataset.tone}` : ''}`;
@@ -175,8 +177,10 @@ const setUp = (root: HTMLElement) => {
 			setState('hint');
 			if (misses >= 2) button('solve').hidden = false;
 		}
-		const keys = [...v.keys, ...(misses >= 2 ? ['hint2'] : []), 'hint'];
-		say(keys.find((k) => now.find(`[data-m="${k}"]`)) ?? null);
+		// a mistake has its own hint; made once more, it gets the common one
+		const common = [...(misses >= 2 ? ['hint2'] : []), 'hint'];
+		const own = v.keys.filter((k) => k !== said || v.result !== 'wrong');
+		say([...own, ...common, ...v.keys].find((k) => now.find(`[data-m="${k}"]`)) ?? null);
 		if (input && document.activeElement === input) input.select();
 	};
 	const paintSet = () => {
