@@ -1,0 +1,351 @@
+---
+/**
+ * «Куда направлено поле?», the interactive task of «Принцип суперпозиции полей» (frame: itask/Itask.astro). The fields of single charges
+ * violet, the resulting one gold, as in FieldLab; E = k|q|/r². Five cases:
+ *   1 two equal positive charges 6 divisions apart, points on their line 2 divisions left of the first, 2 and 4 right of it, 2 beyond the
+ *     second: the field points right at B and D (its projections there −0,266, +0,1875, −0,1875, +0,266 of kq per square division);
+ *   2 +4q and +q, 6 divisions apart: zero 4 divisions from +4q; then +4q and −q: zero 12 divisions from +4q, beyond −q;
+ *   3 +q left of K and −q under it, equal distances: down and right, 135°;
+ *   4 +q under K at r, −4q right of K at 2r: equal fields, up and right, 45°; the force on an electron there: 225°;
+ *   5 an equilateral triangle: E at the top points left, so q₁ < 0 and q₂ > 0; two fields of 300 Н/Кл at 120° give 300 Н/Кл.
+ * The arrows of the fields are computed from the charges drawn (field below), so the drawing and the answers agree.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import Turn from '@components/itask/Turn.astro';
+import Force from '@components/itask/Force.astro';
+import type { Case } from '@components/itask/spec';
+import VecName from '../otnositelnost-dvizheniya/VecName.astro';
+
+interface Charge {
+	x: number;
+	y: number;
+	/** in units of q */
+	q: number;
+}
+interface Vec {
+	x: number;
+	y: number;
+}
+/** The field of each charge at a point and their sum, on the screen, in units of kq/px². */
+const field = (charges: Charge[], p: Vec) => {
+	const parts = charges.map((c) => {
+		const [dx, dy] = [p.x - c.x, p.y - c.y];
+		const r3 = Math.hypot(dx, dy) ** 3;
+		return { x: (c.q * dx) / r3, y: (c.q * dy) / r3 };
+	});
+	return { parts, sum: parts.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), { x: 0, y: 0 }) };
+};
+/** Degrees clockwise from «up», as Turn.astro counts them. */
+const angle = (v: Vec) => (Math.round((Math.atan2(v.x, -v.y) * 180) / Math.PI) + 360) % 360;
+const size = (v: Vec) => Math.hypot(v.x, v.y);
+const long = (v: Vec, length: number) => ({ dx: (v.x / size(v)) * length, dy: (v.y / size(v)) * length });
+
+const LINE = 130;
+const twins: Charge[] = [{ x: 98, y: LINE, q: 1 }, { x: 242, y: LINE, q: 1 }];
+const spots = [{ id: 'a', name: 'A', x: 50 }, { id: 'b', name: 'B', x: 146 }, { id: 'c', name: 'C', x: 194 }, { id: 'd', name: 'D', x: 290 }];
+const four: Charge[] = [{ x: 50, y: LINE, q: 4 }, { x: 290, y: LINE, q: 1 }];
+const zeros = [130, 170, 210, 250];
+const minus: Charge[] = [{ x: 70, y: LINE, q: 4 }, { x: 178, y: LINE, q: -1 }];
+const beyond = [16, 142, 232, 286];
+const corner = { k: { x: 206, y: 96 }, charges: [{ x: 86, y: 96, q: 1 }, { x: 206, y: 216, q: -1 }] };
+const unequal = { k: { x: 118, y: 122 }, charges: [{ x: 118, y: 200, q: 1 }, { x: 274, y: 122, q: -4 }] };
+const top = { k: { x: 170, y: 96 }, charges: [{ x: 96, y: 96 + 74 * Math.sqrt(3), q: -1 }, { x: 244, y: 96 + 74 * Math.sqrt(3), q: 1 }] };
+
+const at = (charges: Charge[], x: number) => field(charges, { x, y: LINE }).sum;
+const toRight = spots.filter((s) => at(twins, s.x).x > 0).map((s) => s.id);
+const zeroAt = (charges: Charge[], xs: number[]) => xs.findIndex((x) => size(at(charges, x)) < 1e-9);
+const [atCorner, atUnequal, atTop] = [corner, unequal, top].map((s) => field(s.charges, s.k));
+if (toRight.join() !== 'b,d' || zeroAt(four, zeros) !== 2 || zeroAt(minus, beyond) !== 3) throw new Error('FieldDirectionTask: a point on the line is wrong');
+if (angle(atCorner.sum) !== 135 || angle(atUnequal.sum) !== 45 || angle(atTop.sum) !== 270) throw new Error('FieldDirectionTask: a direction is wrong');
+if (Math.abs(size(atTop.sum) / size(atTop.parts[0]) - 1) > 1e-9) throw new Error('FieldDirectionTask: the modulus is wrong');
+
+const [Q1, Q2] = ['<i>q</i><sub>1</sub>', '<i>q</i><sub>2</sub>'];
+const ONE = 'Так направлено поле только одного из зарядов. Добавьте к нему поле другого.';
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Два одинаковых положительных заряда. Отметьте <b>все</b> точки, в которых напряжённость направлена <b>вправо</b>.',
+				answer: {
+					kind: 'pick',
+					right: toRight,
+					wrong: {
+						a: 'Точка A левее обоих зарядов. Куда направлены там их поля?',
+						c: 'Между зарядами их поля направлены навстречу друг другу. Какой заряд ближе к точке C и куда направлено его поле?',
+					},
+					missing: 'Отмечено верно, но не всё. Проверьте точки и между зарядами, и снаружи.',
+				},
+				why: 'Справа от зарядов оба поля направлены вправо. Между зарядами сильнее поле ближнего: в B — первого, в C — второго.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'В какой точке напряжённость поля двух зарядов равна <b>нулю</b>?',
+				answer: {
+					kind: 'pick',
+					right: ['z2'],
+					exact: true,
+					wrong: {
+						z0: 'Точка A ближе к большему заряду. Могут ли там поля быть равны по модулю?',
+						z1: 'Посередине расстояния до зарядов равны. А сами заряды?',
+						z3: 'Сравните поля: расстояния до зарядов 5 и 1 деление, а поле убывает как квадрат расстояния.',
+					},
+				},
+				why: 'Точка C вдвое дальше от заряда +4<i>q</i>, чем от +<i>q</i>, поэтому поля там равны по модулю и противоположны.',
+			},
+			{
+				ask: 'Заряд +<i>q</i> заменили на −<i>q</i>. В какой точке напряжённость равна нулю <b>теперь</b>?',
+				answer: {
+					kind: 'pick',
+					right: ['m3'],
+					exact: true,
+					wrong: {
+						m0: 'Поля здесь противоположны. Но ближе к точке A больший заряд, и его поле сильнее.',
+						m1: 'Между зарядами разных знаков оба поля направлены в одну сторону. Может ли их сумма быть нулём?',
+						m2: 'Поля здесь противоположны, но равны ли они? До зарядов 9 и 3 деления.',
+					},
+				},
+				why: 'До точки D 12 и 6 делений: заряд +4<i>q</i> вдвое дальше. Поля равны по модулю и направлены противоположно.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Заряды равны по модулю. Куда направлена напряжённость в точке K? <b>Поверните стрелку.</b>',
+				answer: {
+					kind: 'turn',
+					value: angle(atCorner.sum),
+					traps: [
+						{ value: 45, hint: 'Так было бы для двух положительных зарядов. Куда направлено поле отрицательного?' },
+						{ value: 225, hint: 'Так было бы для двух отрицательных зарядов. Куда направлено поле положительного?' },
+						{ value: 315, hint: 'Поле положительного заряда направлено от него, а отрицательного — к нему. У вас наоборот.' },
+						{ value: 90, hint: ONE },
+						{ value: 180, hint: ONE },
+					],
+				},
+				hint: 'Представьте в точке K положительный пробный заряд. Куда его толкает один заряд и куда тянет другой?',
+				why: 'Поле положительного заряда направлено вправо, от него, поле отрицательного — вниз, к нему. Модули равны, сумма идёт под углом 45°.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Куда направлена напряжённость в точке K?',
+				answer: {
+					kind: 'turn',
+					value: angle(atUnequal.sum),
+					traps: [
+						{ value: 0, hint: 'Заряд +<i>q</i> ближе, но он меньше. Сравните модули полей по формуле <i>E</i>&nbsp;= <i>k</i>|<i>q</i>|/<i>r</i>².' },
+						{ value: 90, hint: 'Заряд −4<i>q</i> больше, но он и вдвое дальше. Сравните модули полей по формуле <i>E</i>&nbsp;= <i>k</i>|<i>q</i>|/<i>r</i>².' },
+						{ value: 135, hint: 'Поле положительного заряда направлено от него. Где он находится?' },
+						{ value: 315, hint: 'Поле отрицательного заряда направлено к нему. Где он находится?' },
+						{ value: 225, hint: 'Поле положительного заряда направлено от него, а отрицательного — к нему. У вас наоборот.' },
+					],
+				},
+				hint: 'Найдите направление каждого поля. Потом сравните модули: заряд вчетверо больше, расстояние вдвое больше.',
+				why: 'Заряд в 4 раза больше, но и <i>r</i>² в 4 раза больше: поля равны по модулю. Одно направлено вверх, другое вправо.',
+			},
+			{
+				ask: 'В точку K поместили электрон. Куда направлена <b>сила</b>, которая на него действует?',
+				answer: { kind: 'turn', value: (angle(atUnequal.sum) + 180) % 360, traps: [{ value: angle(atUnequal.sum), hint: 'Так направлена напряжённость. А какой знак у заряда электрона?' }] },
+				hint: 'Направление напряжённости уже найдено. Как направлена сила, если заряд отрицательный?',
+				why: 'Заряд электрона отрицательный, поэтому сила направлена против напряжённости.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: `Заряды равны по модулю. Напряжённость в точке K направлена <b>влево</b>. Какие знаки у зарядов?`,
+				answer: {
+					kind: 'choice',
+					right: 2,
+					options: [
+						{ text: `${Q1} &gt; 0, ${Q2} &gt; 0`, hint: 'Тогда оба поля направлены от зарядов, и их сумма идёт вверх.' },
+						{ text: `${Q1} &gt; 0, ${Q2} &lt; 0`, hint: 'Постройте сумму: поле первого заряда от него, второго — к нему. Куда она направлена?' },
+						{ text: `${Q1} &lt; 0, ${Q2} &gt; 0` },
+						{ text: `${Q1} &lt; 0, ${Q2} &lt; 0`, hint: 'Тогда оба поля направлены к зарядам, и их сумма идёт вниз.' },
+					],
+				},
+				why: 'Поле первого заряда направлено к нему, поле второго — от него. Вверх и вниз они уравновешиваются, остаётся «влево».',
+			},
+			{
+				ask: 'Треугольник равносторонний, поле каждого заряда в точке K равно 300&nbsp;Н/Кл. Найдите модуль напряжённости <i>E</i>.',
+				answer: {
+					kind: 'number',
+					value: 300,
+					unit: 'Н/Кл',
+					tol: 3,
+					traps: [
+						{ value: 600, hint: 'Модули складывают, только когда векторы направлены в одну сторону.' },
+						{ value: 0, hint: 'Векторы не противоположны: посмотрите на рисунок.' },
+						{ value: 424, hint: 'Так было бы при прямом угле между векторами. А здесь?' },
+						{ value: 520, hint: 'Так было бы при угле 60° между векторами. А здесь?' },
+					],
+				},
+				hint: 'Сложите векторы по правилу параллелограмма. Какой угол между ними и какой треугольник получается?',
+				why: 'Угол между векторами 120°, диагональ делит параллелограмм на два равносторонних треугольника: <i>E</i>&nbsp;=&nbsp;300&nbsp;Н/Кл.',
+			},
+		],
+	},
+];
+const labels = [
+	'Два одинаковых положительных заряда на прямой, между ними 6 делений. Точка A на 2 деления левее первого, B на 2 и C на 4 деления правее него, D на 2 деления правее второго',
+	'Два заряда на прямой, между ними 6 делений: слева плюс 4 q, справа q. На прямой отмечены точки A, B, C и D',
+	'Положительный заряд слева от точки K, отрицательный под ней, на таком же расстоянии',
+	'Положительный заряд q под точкой K на расстоянии r, отрицательный заряд минус 4 q справа от неё на расстоянии 2 r',
+	'Два заряда в вершинах основания треугольника, напряжённость в верхней вершине K направлена влево',
+];
+const VIEW = '0 0 340 270';
+const ticks = (x0: number, step: number) => Array.from({ length: 40 }, (_, i) => x0 + (i - 20) * step).filter((x) => x > 4 && x < 336).map((x) => `M${x} ${LINE - 4}v8`).join('');
+/** the scale of the arrows in the first case: px per unit of the field */
+const S1 = 105 * 24 * 24;
+const names = ['A', 'B', 'C', 'D'];
+---
+
+<Itask id="g10-field" label="Куда направлено поле?" cases={cases}>
+	<svg class="g7__svg fd" viewBox={VIEW} role="group" aria-label={labels[0]}>
+		<path class="fd-line" d={`M4 ${LINE}H336${ticks(98, 24)}`} />
+		{twins.map((c, i) => <g><circle class="fd-charge is-plus" cx={c.x} cy={c.y} r="13" /><path class="fd-sign" d={`M${c.x - 6} ${c.y}h12M${c.x} ${c.y - 6}v12`} /><text class="fd-q" x={c.x} y={c.y + 36} text-anchor="middle">+<tspan class="t-i">q</tspan></text></g>)}
+		{spots.map((s) => <Item id={s.id} name={`точка ${s.name}`} x={s.x} y={LINE} label={s.name} at={[-5, -19]} />)}
+		<g data-when="0.done">{spots.map((s) => <Force x={s.x} y={LINE + 62} dx={at(twins, s.x).x * S1} color="gold" />)}<VecName x={spots[3].x + 8} y={LINE + 94} letter="E" color="gold" /></g>
+	</svg>
+
+	<svg class="g7__svg fd" viewBox={VIEW} role="group" aria-label={labels[1]}>
+		<g data-when="0">
+			<path class="fd-line" d={`M4 ${LINE}H336${ticks(50, 40)}`} />
+			{zeros.map((x, i) => <Item id={`z${i}`} name={`точка ${names[i]}`} x={x} y={LINE} hit={[x - 19, LINE - 34, 38, 56]} label={names[i]} at={[-5, -19]} />)}
+			{four.map((c) => <g><circle class="fd-charge is-plus" cx={c.x} cy={c.y} r="13" /><path class="fd-sign" d={`M${c.x - 6} ${c.y}h12M${c.x} ${c.y - 6}v12`} /></g>)}
+			<text class="fd-q" x={four[0].x} y={LINE + 36} text-anchor="middle">+4<tspan class="t-i">q</tspan></text><text class="fd-q" x={four[1].x} y={LINE + 36} text-anchor="middle">+<tspan class="t-i">q</tspan></text>
+		</g>
+		<g class="fd-parts" data-when="0.done">{field(four, { x: zeros[2], y: LINE }).parts.map((v) => <Force x={zeros[2]} y={LINE + 40} {...long(v, 36)} color="violet" />)}<VecName x={zeros[2] + 30} y={LINE + 72} letter="E" sub="1" color="gold" /><VecName x={zeros[2] - 44} y={LINE + 72} letter="E" sub="2" color="gold" /></g>
+		<g data-when="1">
+			<path class="fd-line" d={`M4 ${LINE}H336${ticks(70, 18)}`} />
+			{beyond.map((x, i) => <Item id={`m${i}`} name={`точка ${names[i]}`} x={x} y={LINE} label={names[i]} at={[-5, -19]} />)}
+			<circle class="fd-charge is-plus" cx={minus[0].x} cy={LINE} r="13" /><path class="fd-sign" d={`M${minus[0].x - 6} ${LINE}h12M${minus[0].x} ${LINE - 6}v12`} />
+			<circle class="fd-charge is-minus" cx={minus[1].x} cy={LINE} r="13" /><path class="fd-sign" d={`M${minus[1].x - 6} ${LINE}h12`} />
+			<text class="fd-q" x={minus[0].x} y={LINE + 36} text-anchor="middle">+4<tspan class="t-i">q</tspan></text><text class="fd-q" x={minus[1].x} y={LINE + 36} text-anchor="middle">−<tspan class="t-i">q</tspan></text>
+		</g>
+		<g class="fd-parts" data-when="1.done">{field(minus, { x: beyond[3], y: LINE }).parts.map((v) => <Force x={beyond[3]} y={LINE + 40} {...long(v, 36)} color="violet" />)}<VecName x={beyond[3] + 14} y={LINE + 72} letter="E" sub="1" color="gold" /><VecName x={beyond[3] - 44} y={LINE + 72} letter="E" sub="2" color="gold" /></g>
+	</svg>
+
+	<svg class="g7__svg fd" viewBox={VIEW} role="group" aria-label={labels[2]}>
+		<path class="fd-guide" d={`M${corner.charges[0].x} ${corner.k.y}H${corner.k.x}V${corner.charges[1].y}`} />
+		<path class="fd-guide" d={`M146 90v12M200 156h12`} />
+		<g class="fd-parts" data-when="0.done">
+			{atCorner.parts.map((v) => <Force x={corner.k.x} y={corner.k.y} dx={v.x * 44 * 14400} dy={v.y * 44 * 14400} color="violet" />)}
+			<path class="fd-guide" d={`M${corner.k.x + 44} ${corner.k.y}v44h-44`} />
+			<VecName x={corner.k.x + 40} y={corner.k.y - 8} letter="E" sub="1" color="gold" /><VecName x={corner.k.x - 30} y={corner.k.y + 56} letter="E" sub="2" color="gold" />
+		</g>
+		<Turn x={corner.k.x} y={corner.k.y} r={62} from={0} name="Направление напряжённости" />
+		<circle class="fd-point" cx={corner.k.x} cy={corner.k.y} r="4.5" /><text class="fd-k t-halo" x={corner.k.x - 18} y={corner.k.y - 10}>K</text>
+		<circle class="fd-charge is-plus" cx={corner.charges[0].x} cy={corner.charges[0].y} r="13" /><path class="fd-sign" d={`M${corner.charges[0].x - 6} ${corner.charges[0].y}h12M${corner.charges[0].x} ${corner.charges[0].y - 6}v12`} />
+		<circle class="fd-charge is-minus" cx={corner.charges[1].x} cy={corner.charges[1].y} r="13" /><path class="fd-sign" d={`M${corner.charges[1].x - 6} ${corner.charges[1].y}h12`} />
+	</svg>
+
+	<svg class="g7__svg fd" viewBox={VIEW} role="group" aria-label={labels[3]}>
+		<path class="fd-guide" d={`M${unequal.k.x} ${unequal.charges[0].y}V${unequal.k.y}H${unequal.charges[1].x}`} />
+		<text class="fd-q" x={unequal.k.x - 16} y={168}><tspan class="t-i">r</tspan></text><text class="fd-q" x={208} y={unequal.k.y + 22}>2<tspan class="t-i">r</tspan></text>
+		<g class="fd-parts" data-when="0.done">
+			{atUnequal.parts.map((v) => <Force x={unequal.k.x} y={unequal.k.y} dx={v.x * 40 * 78 * 78} dy={v.y * 40 * 78 * 78} color="violet" />)}
+			<path class="fd-guide" d={`M${unequal.k.x + 40} ${unequal.k.y}v-40h-40`} />
+			<VecName x={unequal.k.x - 30} y={unequal.k.y - 26} letter="E" sub="1" color="gold" /><VecName x={unequal.k.x + 36} y={unequal.k.y + 26} letter="E" sub="2" color="gold" />
+		</g>
+		<g data-when="0"><Turn x={unequal.k.x} y={unequal.k.y} r={57} from={270} name="Направление напряжённости" /></g>
+		<g data-when="1">
+			<Force x={unequal.k.x} y={unequal.k.y} {...long(atUnequal.sum, 57)} color="gold" /><VecName x={unequal.k.x + 46} y={unequal.k.y - 40} letter="E" color="gold" />
+			<g class="fd-force"><Turn x={unequal.k.x} y={unequal.k.y} r={48} from={0} name="Направление силы" /></g>
+			<VecName x={unequal.k.x - 56} y={unequal.k.y + 26} letter="F" color="red" when="1.done" />
+		</g>
+		<circle class="fd-point" cx={unequal.k.x} cy={unequal.k.y} r="4.5" /><text class="fd-k t-halo" data-when="0" x={unequal.k.x - 18} y={unequal.k.y + 18}>K</text><text class="fd-k t-halo" data-when="1" x={unequal.k.x + 9} y={unequal.k.y + 20}>K</text>
+		<circle class="fd-charge is-plus" cx={unequal.charges[0].x} cy={unequal.charges[0].y} r="13" /><path class="fd-sign" d={`M${unequal.charges[0].x - 6} ${unequal.charges[0].y}h12M${unequal.charges[0].x} ${unequal.charges[0].y - 6}v12`} /><text class="fd-q" x={unequal.charges[0].x + 20} y={unequal.charges[0].y + 6}>+<tspan class="t-i">q</tspan></text>
+		<circle class="fd-charge is-minus" cx={unequal.charges[1].x} cy={unequal.charges[1].y} r="13" /><path class="fd-sign" d={`M${unequal.charges[1].x - 6} ${unequal.charges[1].y}h12`} /><text class="fd-q" x={unequal.charges[1].x} y={unequal.charges[1].y + 36} text-anchor="middle">−4<tspan class="t-i">q</tspan></text>
+	</svg>
+
+	<svg class="g7__svg fd" viewBox={VIEW} role="img" aria-label={labels[4]}>
+		<path class="fd-guide" d={`M${top.charges[0].x} ${top.charges[0].y}L${top.k.x} ${top.k.y}L${top.charges[1].x} ${top.charges[1].y}Z`} />
+		<g class="fd-parts" data-when="0.done 1">
+			{atTop.parts.map((v) => <Force x={top.k.x} y={top.k.y} {...long(v, 78)} color="violet" />)}
+			<path class="fd-guide" d={`M${top.k.x - 39} ${top.k.y - 67.5}L${top.k.x - 78} ${top.k.y}L${top.k.x - 39} ${top.k.y + 67.5}`} />
+			<VecName x={top.k.x - 24} y={top.k.y - 58} letter="E" sub="2" color="gold" /><VecName x={top.k.x - 24} y={top.k.y + 66} letter="E" sub="1" color="gold" />
+		</g>
+		<Force x={top.k.x} y={top.k.y} dx={-78} color="gold" /><VecName x={top.k.x - 100} y={top.k.y + 5} letter="E" color="gold" />
+		<circle class="fd-point" cx={top.k.x} cy={top.k.y} r="4.5" /><text class="fd-k t-halo" x={top.k.x + 10} y={top.k.y + 2}>K</text>
+		{top.charges.map((c, i) => (
+			<g>
+				<g data-when="0"><circle class="fd-charge" cx={c.x} cy={c.y} r="13" /><text class="fd-ask" x={c.x} y={c.y + 5} text-anchor="middle">?</text></g>
+				<g data-when="0.done 1"><circle class={`fd-charge ${c.q > 0 ? 'is-plus' : 'is-minus'}`} cx={c.x} cy={c.y} r="13" /><path class="fd-sign" d={`M${c.x - 6} ${c.y}h12${c.q > 0 ? `M${c.x} ${c.y - 6}v12` : ''}`} /></g>
+				<text class="fd-q" x={c.x + (i ? 22 : -22)} y={c.y + 6} text-anchor={i ? 'start' : 'end'}><tspan class="t-i">q</tspan><tspan class="fd-sub" dy="4">{i + 1}</tspan></text>
+			</g>
+		))}
+	</svg>
+</Itask>
+
+<style is:global>
+	.fd {
+		--fd-e: var(--g7-gold);
+	}
+	.fd .it-turn,
+	.fd .it-turn.is-right {
+		--it-turn: var(--fd-e);
+	}
+	.fd .fd-force .it-turn {
+		--it-turn: var(--g7-red);
+	}
+	.fd-parts .vec-name {
+		--vec: var(--g7-violet);
+	}
+	.fd-line {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.3;
+	}
+	.fd-guide {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.3;
+		stroke-dasharray: 4 4;
+	}
+	.fd-charge {
+		fill: var(--g7-steel);
+		stroke: var(--sl-color-gray-1);
+		stroke-width: 1.2;
+	}
+	.fd-charge.is-plus {
+		fill: var(--g7-red);
+	}
+	.fd-charge.is-minus {
+		fill: var(--g7-blue);
+	}
+	.fd-sign {
+		fill: none;
+		stroke: var(--sl-color-black);
+		stroke-width: 2.6;
+		stroke-linecap: round;
+	}
+	.fd-point {
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.fd :is(.fd-q, .fd-k, .fd-ask) {
+		font-size: 15px;
+		font-weight: 600;
+		fill: var(--sl-color-white);
+	}
+	.it .g7__svg.fd .fd-q .t-i {
+		font-size: 18px;
+	}
+	.it .g7__svg.fd .fd-sub {
+		font-size: 12px;
+	}
+	.it .g7__svg.fd .fd-ask {
+		fill: var(--sl-color-black);
+	}
+	.it .g7__svg.fd .it-item__label {
+		font-size: 15px;
+	}
+</style>
