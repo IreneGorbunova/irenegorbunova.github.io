@@ -132,14 +132,14 @@ const split: Scene = (svg) => {
 	return (f) => {
 		const free = f.q > 0 || f.done > 0;
 		t = free ? t + f.dt : 0;
-		// in the second question the piston waits a third of the way: where it stops is asked
+		// the second question shows one moment of the way, a third of it: where the piston stops is asked
 		const goal = f.q === 0 ? 0.35 : f.done > 0 ? 1 : 0.35;
 		const from = f.q === 0 ? 0 : 0.35;
 		const u = from + (goal - from) * ease(part(f.q === 0 ? t : f.done > 0 ? f.t : 0, 0, 1.4));
 		const at = X + (3 + (free ? u : 0)) * L;
 		set(piston, { transform: `translate(${n1(at)} 0)` });
 		show(pin, free ? 0 : 1);
-		const dt = free ? f.dt : 0;
+		const dt = free && !(f.q > 0 && !f.done) ? f.dt : 0;
 		left(dt, { x: X, y: Y, w: at - 5 - X, h: H });
 		right(dt, { x: at + 5, y: Y, w: X + 6 * L - at - 5, h: H });
 	};
