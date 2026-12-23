@@ -111,6 +111,16 @@ export default defineConfig({
 					section('Квантовая физика', '11-klass/kvantovaya-fizika', ['fotoeffekt', 'postulaty-bora', 'fizika-atomnogo-yadra', 'energiya-yadernyh-reakciy', 'elementarnye-chasticy']),
 					section('Строение Вселенной', '11-klass/stroenie-vselennoy', ['zvezdnoe-nebo', 'zemlya', 'luna', 'solnechnaya-sistema', 'zvezdy', 'vselennaya']),
 				]),
+				{
+					label: 'Современная физика',
+					collapsed: true,
+					items: [
+						{ slug: 'uchebnik/sovremennaya-fizika' },
+						{ slug: 'uchebnik/sovremennaya-fizika/nobelevskie-premii' },
+						{ slug: 'uchebnik/sovremennaya-fizika/eksperimenty-i-instituty' },
+						{ slug: 'uchebnik/sovremennaya-fizika/put-uchenogo' },
+					],
+				},
 				{ label: 'Формулы', slug: 'uchebnik/formuly' },
 				{ label: 'Справочные материалы', slug: 'uchebnik/spravochnik' },
 				{ label: 'Моё небо', slug: 'uchebnik/nebo' },
