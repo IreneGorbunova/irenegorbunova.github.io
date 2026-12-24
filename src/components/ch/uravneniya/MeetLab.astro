@@ -1,0 +1,144 @@
+---
+/**
+ * «Где и когда они встретятся?»: the graphs of a bus and a tractor on one road (meet.ts). The pupil sets both speeds and moves the time; the crossing of the two
+ * lines is the solution of the system. Equal speeds: parallel lines, no solution; a tractor faster than the bus: the lines cross only at a negative time.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { BUS, LAST, ROAD, spec, START, TRACTOR } from './meet';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-meetlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 368" role="img" aria-label="Дорога с автобусом и трактором, под ней графики их координат">
+			<rect class="ur-road" y={ROAD.y} width="340" height="9"></rect>
+			{[{ km: 0, name: 'город' }, { km: START, name: 'село' }].map(({ km, name }) => (
+				<g>
+					<path class="ur-post" d={`M${ROAD.x + ROAD.scale * km} ${ROAD.y}V20`} />
+					<text class="t-title" x={ROAD.x + ROAD.scale * km + 5} y="28">{name}</text>
+				</g>
+			))}
+			<g data-car="bus">
+				<path class="ur-bus" d="M-17 -5V-19q0 -3 3 -3H13q4 0 4 5V-5Z"></path>
+				<path class="ur-glass" d="M-13 -19h6v6h-6zM-5 -19h6v6h-6zM3 -19h6v6h-6zM11 -19h2q2 0 2 4v2h-4z"></path>
+				{[-10, 9].map((x) => <circle class="ur-wheel" cx={x} cy="-4" r="4" />)}
+			</g>
+			<g data-car="tractor">
+				<path class="ur-tractor" d="M-12 -7V-24H0V-15H13V-6H-6Z"></path>
+				<path class="ur-glass" d="M-9 -21h6v7h-6z"></path>
+				<path class="ur-post" d="M8 -15v-7"></path>
+				<circle class="ur-wheel" cx="-7" cy="-7" r="7"></circle>
+				<circle class="ur-wheel" cx="10" cy="-4" r="4"></circle>
+			</g>
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<label class="g7__slider">
+				<span>Скорость автобуса <i>υ</i><sub>1</sub></span><output data-out="v1"></output>
+				<input type="range" min={BUS.min} max={BUS.max} step={BUS.step} value={BUS.from} data-in="v1" />
+			</label>
+			<label class="g7__slider">
+				<span>Скорость трактора <i>υ</i><sub>2</sub></span><output data-out="v2"></output>
+				<input type="range" min={TRACTOR.min} max={TRACTOR.max} step={TRACTOR.step} value={TRACTOR.from} data-in="v2" />
+			</label>
+			<label class="g7__slider">
+				<span>Время <i>t</i></span><output data-out="t"></output>
+				<input type="range" min="0" max={LAST} step="0.05" value="0" data-in="t" />
+			</label>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__msg ur-meet__msg" data-say></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Ось <i>x</i> направлена из города к селу. Скорость трактора со знаком «−»: он едет к городу. Синий график — автобус, красный — трактор.</figcaption>
+</figure>
+
+<style is:global>
+	.ur-road {
+		fill: var(--sl-color-gray-4);
+	}
+	.ur-post {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.8;
+	}
+	.ur-bus {
+		fill: var(--g7-blue);
+	}
+	.ur-tractor {
+		fill: var(--g7-red);
+	}
+	.ur-glass {
+		fill: var(--g7-paper);
+	}
+	.ur-wheel {
+		fill: var(--g7-ink);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	/* the longest text takes four lines of the narrow column */
+	.g7__msg.ur-meet__msg {
+		min-height: 8.2em;
+	}
+	[data-meetlab] .g7__lines li {
+		min-height: 2.1rem;
+	}
+	[data-meetlab] .g7__lines li:last-child {
+		min-height: 2.7rem;
+	}
+</style>
+
+<script>
+	import { k as katex, tex } from '../g7/kit';
+	import { num, plane } from '../../math/live';
+	import { busAt, LAST, meeting, ROAD, spec, START, tractorAt } from './meet';
+
+	const n = (v: number) => tex(num(v));
+	for (const root of document.querySelectorAll<HTMLElement>('[data-meetlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const input = (name: string) => $<HTMLInputElement>(`[data-in="${name}"]`);
+		const out = (name: string, text: string) => ($(`[data-out="${name}"]`).textContent = text);
+		const car = (name: string, km: number, back: boolean) =>
+			$(`[data-car="${name}"]`).setAttribute('transform', `translate(${(ROAD.x + ROAD.scale * km).toFixed(1)} ${ROAD.y})${back ? ' scale(-1 1)' : ''}`);
+		const shown = (t: number, x: number) => t <= LAST && x <= spec.y.max;
+
+		const draw = () => {
+			const [v1, v2, t] = ['v1', 'v2', 't'].map((name) => Number(input(name).value));
+			out('v1', `${v1} км/ч`);
+			out('v2', `${num(v2)} км/ч`);
+			out('t', `${num(t)} ч`);
+			const [x1, x2] = [busAt(v1, t), tractorAt(v2, t)];
+			car('bus', x1, false);
+			car('tractor', x2, v2 < 0);
+			p.curve('bus', (s) => busAt(v1, s), { color: 'blue', to: LAST, n: 1 });
+			p.curve('tractor', (s) => tractorAt(v2, s), { color: 'red', to: LAST, n: 1 });
+			p.dot('bus', [t, Math.min(x1, spec.y.max)], { color: 'blue', r: shown(t, x1) ? 5 : 0 });
+			p.dot('tractor', [t, x2], { color: 'red', r: shown(t, x2) ? 5 : 0 });
+
+			const when = meeting(v1, v2);
+			const where = when === null ? 0 : busAt(v1, when);
+			const exact = when !== null && Math.abs(when * 1000 - Math.round(when * 1000)) < 1e-6;
+			if (when !== null && when > 0 && shown(when, where)) {
+				p.drop('meet', [when, where]);
+				p.dot('meet', [when, where], { color: 'gold', r: 7 });
+			} else p.remove('meet');
+			const second = v2 ? `${START} ${v2 < 0 ? '-' : '+'} ${Math.abs(v2)}t` : `${START}`;
+			$('[data-calc]').innerHTML = [
+				`x_1 = ${v1}t, \\quad x_2 = ${second}`,
+				`${v1}t = ${second}`,
+				when === null ? `0 \\cdot t = ${START}` : `t = \\dfrac{${START}}{${v1 - v2}} ${exact ? '=' : '\\approx'} ${n(Math.round(when * 100) / 100)}~\\text{ч}`,
+			]
+				.map((s, i) => `<li${i === 2 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			const km = `<span class="nw">${num(where, 1)}&nbsp;км</span>`;
+			$('[data-say]').innerHTML =
+				when === null ? 'Скорости одинаковы, прямые параллельны: расстояние не меняется, встречи не будет. У системы нет решений.'
+				: when < 0 ? 'Трактор быстрее, расстояние растёт. Прямые пересеклись бы при <i>t</i> &lt; 0, до начала движения: встречи не будет.'
+				: !shown(when, where) ? `Встреча далеко за краем рисунка: через ${num(when, 1)}&nbsp;ч, в ${km} от города.`
+				: `Решение системы — точка пересечения: через <span class="nw">${num(when, 2)}&nbsp;ч</span>, в ${km} от города.`;
+		};
+		for (const name of ['v1', 'v2', 't']) input(name).addEventListener('input', draw);
+		draw();
+	}
+</script>

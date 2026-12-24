@@ -1,0 +1,134 @@
+---
+/**
+ * «Когда мяч на этой высоте?»: a ball thrown up (throw.ts), its graph y(t) and a level H that the pupil pulls up and down. The level crosses the parabola at the
+ * roots of 5t² − υ₀t + (H − 1) = 0: two for D > 0, the top for D = 0, none for D < 0; below the hand one of the roots is negative.
+ * On the left the ball itself flies in real time, at the height of its point on the graph.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { planeScale } from '../../math/plane';
+import { FROM, spec, SPEEDS } from './throw';
+
+const { Y } = planeScale(spec);
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-rootslab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 332" role="group" aria-label="Мяч летит вверх и падает, рядом график его высоты от времени и уровень, который можно двигать">
+			<rect class="ur-ground" y={Y(0)} width="58" height={332 - Y(0)}></rect>
+			<path class="ur-stand" d={`M16 ${Y(0)}V${Y(FROM) + 7}H40V${Y(0)}Z`}></path>
+			<path class="pl__line is-dash pl--violet" data-far></path>
+			<circle class="ur-ball" cx="28" r="7" data-ball></circle>
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<span class="g7__label">Начальная скорость <i>υ</i><sub>0</sub>, м/с</span>
+				<div class="g7__seg" role="group" aria-label="Начальная скорость, метров в секунду" data-speeds>
+					{SPEEDS.map((v) => <button type="button" class="g7__btn" aria-pressed={v === 10} data-speed={v}>{v}</button>)}
+				</div>
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__msg ur-roots__msg" data-say></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Мяч бросают с высоты 1&nbsp;м, <i>g</i>&nbsp;≈&nbsp;10&nbsp;м/с². Тяните уровень <i>H</i> вверх и вниз.</figcaption>
+</figure>
+
+<style is:global>
+	.ur-ground {
+		fill: var(--g7-ground);
+	}
+	.ur-stand {
+		fill: var(--g7-wood);
+	}
+	.ur-ball {
+		fill: var(--g7-blue);
+	}
+	/* the longest text takes four lines of the narrow column */
+	.g7__msg.ur-roots__msg {
+		min-height: 8.5em;
+	}
+	[data-rootslab] .g7__lines li {
+		min-height: 2.1rem;
+	}
+	[data-rootslab] .g7__lines li:nth-child(3) {
+		min-height: 3.2rem;
+	}
+</style>
+
+<script>
+	import { k as katex, loop, segment, tex } from '../g7/kit';
+	import { num, plane } from '../../math/live';
+	import { height, LEVEL, solve } from './throw';
+
+	const n = (v: number, digits = 2) => tex(num(v, digits));
+	const REST = 1; // s on the ground before the next throw
+	const HANDLE = 2.55; // s: where the handle of the level stands, beside the name of the axis
+	for (const root of document.querySelectorAll<HTMLElement>('[data-rootslab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let v0 = 10;
+		let level = LEVEL.from;
+		let clock = 0;
+		const landing = () => solve(v0, 0).roots[1];
+
+		const draw = () => {
+			const { c, d, roots } = solve(v0, level);
+			p.curve('flight', (t) => height(v0, t), { color: 'blue', from: 0, to: landing() });
+			p.curve('before', (t) => height(v0, t), { color: 'blue', dash: true, to: 0 });
+			p.curve('level', () => level, { color: 'violet', n: 1 });
+			$('[data-far]').setAttribute('d', `M8 ${p.place([0, level])[1].toFixed(1)}H56`);
+			p.text('level', [HANDLE, level], `<tspan class="t-i">H</tspan> = ${num(level)} м`, { anchor: 'end', dx: 14, dy: -15, color: 'violet' });
+			p.remove('root*');
+			roots.forEach((t, i) => {
+				p.path(`root${i}`, [[t, level], [t, 0]], { color: 'gold', dash: true });
+				p.dot(`root${i}`, [t, level], { color: 'gold', r: 6 });
+				p.dot(`root-t${i}`, [t, 0], { color: 'gold', r: 4 });
+			});
+			const [first, second] = roots.map((t) => n(t));
+			const exact = Math.abs(Math.sqrt(Math.max(0, d)) * 100 - Math.round(Math.sqrt(Math.max(0, d)) * 100)) < 1e-6;
+			$('[data-calc]').innerHTML = [
+				`5t^2 - ${v0}t${c ? ` ${c < 0 ? '-' : '+'} ${n(Math.abs(c))}` : ''} = 0`,
+				`D = ${v0}^2 - 4 \\cdot 5 \\cdot ${c < 0 ? `(${n(c)})` : n(c)} = ${n(d)}`,
+				d < 0 ? '\\sqrt{D}~\\text{не существует}' : `t_{1,2} = \\dfrac{${v0} \\pm \\sqrt{${n(d)}}}{2 \\cdot 5}`,
+				d < 0 ? '\\text{корней нет}' : d === 0 ? `t = ${first}~\\text{с}` : `t_1 ${exact ? '=' : '\\approx'} ${first}~\\text{с}, \\quad t_2 ${exact ? '=' : '\\approx'} ${second}~\\text{с}`,
+			]
+				.map((s, i) => `<li${i === 1 || i === 3 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			$('[data-say]').innerHTML =
+				d < 0 ? '<i>D</i> &lt; 0: прямая проходит выше графика. До этого уровня мяч не долетает.'
+				: d === 0 ? '<i>D</i> = 0: прямая касается вершины. Мяч бывает на этом уровне один раз, в верхней точке.'
+				: roots[0] < 0 ? '<i>D</i> &gt; 0, но <i>t</i><sub>1</sub> &lt; 0: в это время мяч ещё не бросили. Уровень ниже точки броска мяч проходит один раз, на пути вниз.'
+				: roots[0] === 0 ? '<i>D</i> &gt; 0: на высоте 1&nbsp;м мяч в момент броска и ещё раз на пути вниз.'
+				: '<i>D</i> &gt; 0: мяч проходит этот уровень дважды, на пути вверх и на пути вниз.';
+		};
+		p.handle('H', {
+			name: 'Уровень H',
+			at: [HANDLE, level],
+			step: [0, LEVEL.step],
+			color: 'violet',
+			say: () => `${num(level)} м`,
+			move: ([, y]) => {
+				level = Math.round(Math.min(LEVEL.max, Math.max(0, y)) / LEVEL.step) * LEVEL.step;
+				draw();
+				return [HANDLE, level];
+			},
+		});
+		segment($('[data-speeds]'), (btn) => {
+			v0 = Number(btn.dataset.speed);
+			clock = 0;
+			draw();
+		});
+		draw();
+		loop(root, (dt) => {
+			clock = (clock + dt) % (landing() + REST);
+			const t = Math.min(clock, landing());
+			const y = height(v0, t);
+			$('[data-ball]').setAttribute('cy', p.place([0, y])[1].toFixed(1));
+			p.dot('ball', [t, y], { color: 'blue', r: 4 });
+			return true;
+		});
+	}
+</script>
