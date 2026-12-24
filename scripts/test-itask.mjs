@@ -11,6 +11,22 @@ right({ value: 0.004, unit: 'К⁻¹' }, '0,004', '0.004', ',004', '4·10⁻³',
 right({ value: -600, unit: 'Дж' }, '−600', '-600', '–600 Дж', '- 600');
 right({ value: 1200, unit: 'м' }, '1 200', '1200', '1\u00a0200 м', '1,2·10^3');
 
+// a power of ten without a factor; its exponent is no part of the number
+right({ value: 1000, unit: 'м' }, '10³', '10^3', '10 ^ 3', '10³ м', '10^3 м', '+10³', '1·10³', '1000 м', '1 000');
+right({ value: 0.001, unit: 'м' }, '10⁻³', '10^-3', '10^−3', '10⁻³ м', '10^-3 м', '0,001');
+right({ value: -100, unit: 'Дж' }, '−10²', '-10^2', '– 10² Дж');
+right({ value: 10, unit: 'м²' }, '10 м²', '10м²', '10¹ м²', '10');
+right({ value: 103, unit: 'м' }, '103', '103 м');
+key({ value: 1000, unit: 'м' }, '10³ км', ['unit']);
+key({ value: 1000, unit: 'м' }, '10³/2', ['unit']);
+key({ value: 1000, unit: 'м', traps: [{ value: 100, hint: '' }] }, '10²', ['trap0']);
+
+// where the exponent alone is asked, a typed power costs nothing
+const exponent = { value: -12, unit: '', exponent: true, traps: [{ value: 12, hint: '' }] };
+right(exponent, '−12', '-12');
+for (const t of ['10⁻¹²', '10^-12', '10⁵', '1·10⁻¹²', '10⁻¹² с']) assert.deepEqual(verdict(exponent, t), { result: 'unfinished', keys: ['power'] }, `«${t}»`);
+key(exponent, '12', ['trap0']);
+
 // a fraction is a number too; a date, two bars, a division by zero and a mixed number are not
 right({ value: 0.5, unit: 'Ом' }, '1/2', '1 / 2', '1\u20442', '2,5/5', '2.5 / 5', '1/2 Ом');
 right({ value: 0.75, unit: 'Ом' }, '3/4 Ом', '3/4');

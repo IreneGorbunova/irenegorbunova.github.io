@@ -21,6 +21,8 @@ export interface NumberAnswer {
 	unit: string;
 	tol?: number;
 	traps?: { value: number; hint: string }[];
+	/** the answer is the exponent in «10<sup>?</sup>»: a pupil who types the whole power is asked for the exponent alone */
+	exponent?: boolean;
 }
 /** One of several buttons, checked at the tap. `right` is the index; the other options may have their own hints. */
 export interface ChoiceAnswer {
@@ -140,6 +142,7 @@ export const messages = (q: Question): Message[] => {
 	if (a.kind === 'number') {
 		add('empty', 'ask', 'Впишите число, например 2,5.');
 		add('unit', 'ask', `Впишите только число.${a.unit && ` Единицы ответа: ${a.unit.replace(/\.$/, '')}.`}`);
+		if (a.exponent) add('power', 'ask', 'Впишите только показатель.');
 		a.traps?.forEach((t, i) => add(`trap${i}`, 'no', t.hint));
 	} else if (a.kind === 'choice') a.options.forEach((o, i) => i !== a.right && add(`option${i}`, 'no', o.hint));
 	else if (a.kind === 'change') CHANGES.forEach((c, i) => c.change !== a.right && add(`option${i}`, 'no', a.hints[c.change]));
@@ -170,14 +173,14 @@ export const messages = (q: Question): Message[] => {
 
 /** What the browser needs to check an answer (the texts are in the page already). */
 export type Rule =
-	| { kind: 'number'; value: number; unit: string; tol: number; traps: number[] }
+	| { kind: 'number'; value: number; unit: string; tol: number; traps: number[]; exponent: boolean }
 	| { kind: 'option'; right: number }
 	| { kind: 'arrow'; at: string; dir: Dir; color: string; letter: string; sub: string; vec: boolean }
 	| { kind: 'order'; right: string[] }
 	| { kind: 'pick'; right: string[]; exact: boolean }
 	| { kind: 'turn'; value: number; tol: number; period: number; traps: number[]; zero: number };
 export const rule = (a: Answer): Rule => {
-	if (a.kind === 'number') return { kind: 'number', value: a.value, unit: a.unit, tol: a.tol ?? 0, traps: (a.traps ?? []).map((t) => t.value) };
+	if (a.kind === 'number') return { kind: 'number', value: a.value, unit: a.unit, tol: a.tol ?? 0, traps: (a.traps ?? []).map((t) => t.value), exponent: a.exponent ?? false };
 	if (a.kind === 'choice') return { kind: 'option', right: a.right };
 	if (a.kind === 'change') return { kind: 'option', right: CHANGES.findIndex((c) => c.change === a.right) };
 	if (a.kind === 'order') return { kind: 'order', right: a.right };
@@ -188,16 +191,23 @@ export const rule = (a: Answer): Rule => {
 
 // «1/2», «-3/4 Ом», «2,5/5»; looked for in the text as typed, where «2²» and «1½» are not yet the digits 22 and 11/2
 const FRACTION = /^\s*([+\-−–]?)\s*(\d+(?:[.,]\d+)?)\s*[/⁄]\s*(\d+(?:[.,]\d+)?)\s*(.*)$/;
-/** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «1/2», «4 км/ч» → a number and the unit written after it; null when there is no number. */
-export const parseNumber = (text: string): { value: number; unit: string } | null => {
+// «10³ м», «10^-3», «−10²»: a power of ten without a factor, also looked for in the text as typed
+const POWER = /^\s*([+\-−–]?)\s*10\s*(?:\^\s*([+\-−–]?\s*\d+)|([⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))\s*(.*)$/;
+const plainMinus = (text: string) => text.normalize('NFKC').replace(/[−–]/g, '-').replace(/\s/g, '');
+/** «0,5», «0.5», «−3», «1 200», «4·10⁻³», «10³», «1/2», «4 км/ч» → a number, the unit written after it and whether it was
+ * typed with a power of ten; null when there is no number. */
+export const parseNumber = (text: string): { value: number; unit: string; power: boolean } | null => {
 	const part = FRACTION.exec(text);
 	const [over, under] = part ? [part[2], part[3]].map((v) => Number(v.replace(',', '.'))) : [0, 0];
-	if (part && under) return { value: (/[−–-]/.test(part[1]) ? -over : over) / under, unit: part[4].trim() };
+	if (part && under) return { value: (/[−–-]/.test(part[1]) ? -over : over) / under, unit: part[4].trim(), power: false };
+	const ten = POWER.exec(text);
+	const only = ten ? Number(`${plainMinus(ten[1])}1e${plainMinus(ten[2] ?? ten[3])}`) : NaN;
+	if (ten && Number.isFinite(only)) return { value: only, unit: ten[4].trim(), power: true };
 	// NFKC: a superscript becomes a digit, a narrow space a space
 	const m = /^([+-]?)\s*(\d[\d\s]*(?:[.,]\d+)?|[.,]\d+)\s*(?:[·⋅•*×xх]\s*10\s*\^?\s*([+-]?\d+))?\s*(.*)$/.exec(text.normalize('NFKC').replace(/[−–]/g, '-').trim());
 	if (!m) return null;
 	const value = Number(`${m[1]}${m[2].replace(/\s/g, '').replace(',', '.')}e${m[3] ?? 0}`);
-	return Number.isFinite(value) ? { value, unit: m[4].trim() } : null;
+	return Number.isFinite(value) ? { value, unit: m[4].trim(), power: m[3] !== undefined } : null;
 };
 const LOOKALIKE: Record<string, string> = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х' };
 const WORDS: Record<string, string> = { час: 'ч', часа: 'ч', часов: 'ч', сек: 'с', раза: 'раз', руб: '₽', рублей: '₽', '°': '°с' };
@@ -231,6 +241,7 @@ export const judge = (r: Rule, given: Given): Verdict => {
 	if (r.kind === 'number' && given.kind === 'number') {
 		const n = parseNumber(given.text);
 		if (!n) return { result: 'unfinished', keys: ['empty'] };
+		if (r.exponent && n.power) return { result: 'unfinished', keys: ['power'] };
 		if (n.unit && plainUnit(n.unit) !== plainUnit(r.unit)) return { result: 'unfinished', keys: ['unit'] };
 		if (near(n.value, r.value, r.tol)) return right;
 		// a trap far below the answer is as narrow as it is small: its hint must not catch other numbers; of two traps the nearer one counts
