@@ -1,0 +1,116 @@
+---
+/**
+ * «Тени вектора на осях»: the displacement s is moved by its start (the whole arrow) and turned by its end, both on the nodes of the cells, one cell is 1 м. Its projections
+ * stand on the axes as arrows from the projection of the start to the projection of the end, blue on x, red on y. Beside: s_x and s_y as differences of the
+ * coordinates, the angle α between the vector and the axis Ox (0…180°) and s cos α, which gives s_x with its sign. The rules are in plus.ts.
+ */
+import VecStyles from './VecStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { FIELD } from './plus';
+---
+
+<VecStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-projlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 284" role="group" aria-label="Вектор перемещения на координатной плоскости и его проекции на оси; начало и конец вектора можно двигать">
+			<Plane spec={FIELD} />
+			<g data-vectors></g>
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note projlab__note" data-meaning></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните конец стрелки, чтобы повернуть её. Тяните начало, чтобы перенести её целиком. Сторона клетки — 1&nbsp;м.</figcaption>
+</figure>
+
+<style is:global>
+	/* the longest text takes four lines: the frame keeps its height */
+	.projlab__note {
+		min-height: 6.2em;
+	}
+</style>
+
+<script>
+	import { fmtTrim, k as katex, tex } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { FIELD, between, inside, minus, node, plus, size } from './plus';
+	import { arc } from '../sinus-i-kosinus/geom';
+	import { vec } from './vec';
+
+	const paren = (v: number) => (v < 0 ? `(${tex(num(v))})` : tex(num(v)));
+	const sign = (v: number, letter: string, axis: string, along: string, against: string) =>
+		v > 0
+			? `<i>s<sub>${letter}</sub></i>&nbsp;&gt;&nbsp;0: вектор направлен отчасти ${along}, по оси ${axis}.`
+			: v < 0
+				? `<i>s<sub>${letter}</sub></i>&nbsp;&lt;&nbsp;0: вектор направлен отчасти ${against}, против оси ${axis}.`
+				: `<i>s<sub>${letter}</sub></i>&nbsp;=&nbsp;0: вектор перпендикулярен оси ${axis}.`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-projlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let from: Pt = [1, 1];
+		let s: Pt = [3, 4];
+
+		const draw = () => {
+			const to = plus(from, s);
+			const [a, b] = [p.place(from), p.place(to)];
+			const [ax, bx, ay, by] = ([[from[0], 0], [to[0], 0], [0, from[1]], [0, to[1]]] as Pt[]).map(p.place);
+			const S = size(s);
+			const alpha = between(s, [1, 0]);
+			// the letter of a projection stands on the other side of its axis than the vector; the letter of the vector away from the axis Oy
+			const below = from[1] + to[1] >= 0;
+			const left = from[0] + to[0] >= 0;
+			const R = 24;
+			const angle = s[1] >= 0 ? arc(a, R, 0, alpha) : arc(a, R, 360 - alpha, 360);
+			$('[data-vectors]').innerHTML = [
+				`<path class="tri-dash" d="M${a.join(' ')}L${ax.join(' ')}M${b.join(' ')}L${bx.join(' ')}M${a.join(' ')}L${ay.join(' ')}M${b.join(' ')}L${by.join(' ')}"/>`,
+				`<path class="tri-dash" d="M${a.join(' ')}h40"/>${alpha > 0.5 ? `<path class="tri-mark" d="${angle}"/>` : ''}`,
+				vec({ from: ax, to: bx, color: 'blue', letter: 's', sub: 'x', bare: true, side: s[0] > 0 === below ? -1 : 1, off: 24 }),
+				vec({ from: ay, to: by, color: 'red', letter: 's', sub: 'y', bare: true, side: s[1] > 0 === left ? 1 : -1, off: 22 }),
+				vec({ from: a, to: b, color: 'gold', letter: 's', side: s[0] * s[1] >= 0 ? 1 : -1 }),
+			].join('');
+			const cos = s[0] / S;
+			const eq = (v: number) => (Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 ? '=' : '\\approx');
+			const line = (axis: string, i: 0 | 1) => `s_${axis} = ${axis} - ${axis}_0 = ${tex(num(to[i]))} - ${paren(from[i])} = ${tex(num(s[i]))}~\\text{м}`;
+			$('[data-calc]').innerHTML = [
+				line('x', 0),
+				line('y', 1),
+				`s ${eq(S)} ${tex(fmtTrim(S, 2))}~\\text{м},\\quad \\alpha ${Math.abs(alpha - Math.round(alpha)) < 1e-9 ? '=' : '\\approx'} ${Math.round(alpha)}^\\circ`,
+				`s\\cos\\alpha = ${tex(fmtTrim(S, 2))} \\cdot ${cos < 0 ? `(${tex(fmtTrim(cos, 3))})` : tex(fmtTrim(cos, 3))} ${eq(cos * 10) === '=' && eq(S) === '=' ? '=' : '\\approx'} ${tex(num(s[0]))}~\\text{м}`,
+			]
+				.map((t, i) => `<li${i === 3 ? ' class="is-key"' : ''}>${katex(t)}</li>`)
+				.join('');
+			$('[data-meaning]').innerHTML = `${sign(s[0], 'x', '<i>Ox</i>', 'вправо', 'влево')} ${sign(s[1], 'y', '<i>Oy</i>', 'вверх', 'вниз')}`;
+		};
+		const say = () => `проекции: на ось x ${num(s[0])}, на ось y ${num(s[1])}`;
+		const putTo = p.handle('to', {
+			name: 'Конец вектора',
+			at: plus(from, s),
+			step: [1, 1],
+			color: 'gold',
+			say,
+			move: (t) => {
+				const to = node(t);
+				if (inside(FIELD, to) && size(minus(to, from))) s = minus(to, from);
+				draw();
+				return plus(from, s);
+			},
+		});
+		p.handle('from', {
+			name: 'Начало вектора, переносит его целиком',
+			at: from,
+			step: [1, 1],
+			color: 'ink',
+			say,
+			move: (t) => {
+				const start = node(t);
+				if (inside(FIELD, start, plus(start, s))) from = start;
+				putTo(plus(from, s));
+				draw();
+				return from;
+			},
+		});
+		draw();
+	}
+</script>

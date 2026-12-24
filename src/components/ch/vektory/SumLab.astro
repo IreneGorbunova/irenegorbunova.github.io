@@ -1,0 +1,156 @@
+---
+/**
+ * «Сложение двух сил»: two forces are pulled by their ends along the nodes of the cells, one cell is 1 Н. The buttons show the same sum by the triangle (the second
+ * arrow starts at the end of the first) or by the parallelogram (both start at one point). The bars compare the sum of the moduli F₁ + F₂ with the modulus F of the
+ * sum; the pale band under F goes from |F₁ − F₂| to F₁ + F₂, the values that F can take for these two moduli. The rules are in plus.ts.
+ */
+import VecStyles from './VecStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { FORCES } from './plus';
+---
+
+<VecStyles />
+<figure class="g7 fs2 fs2--wide vek-cells sumlab not-content" data-sumlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 260" role="group" aria-label="Две силы на клетках и их сумма; концы стрелок можно двигать">
+			<Plane spec={FORCES} />
+			<g data-vectors></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Как складывать" data-rule>
+				<button type="button" class="g7__btn" aria-pressed="true" data-way="triangle">Треугольник</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-way="parallelogram">Параллелограмм</button>
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<div class="sumlab__bars" aria-hidden="true">
+				<div class="sumlab__bar"><span class="vek--blue" data-bar="a"></span><span class="vek--red" data-bar="b"></span></div>
+				<div class="sumlab__bar"><i class="vek--gold" data-band></i><span class="vek--gold" data-bar="c"></span></div>
+			</div>
+			<p class="g7__note" data-range></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните концы синей и красной стрелок. Сторона клетки — 1&nbsp;Н.</figcaption>
+</figure>
+
+<style is:global>
+	.sumlab__bars {
+		display: grid;
+		gap: 0.35rem;
+	}
+	.sumlab__bar {
+		position: relative;
+		display: flex;
+		height: 0.8rem;
+	}
+	.sumlab__bar span {
+		position: relative;
+		height: 100%;
+		border-radius: 0.2rem;
+		background: var(--vek);
+	}
+	.g7 .sumlab__bar i {
+		position: absolute;
+		inset-block: 0;
+		border-radius: 0.2rem;
+		background: color-mix(in srgb, var(--vek) 24%, transparent);
+	}
+</style>
+
+<script>
+	import { fmt, fmtTrim, k as katex, segment, tex } from '../g7/kit';
+	import { plane, type Pt } from '../../math/live';
+	import { FORCES, between, inside, node, plus, size } from './plus';
+	import { vec } from './vec';
+
+	const LONGEST = 20; // Н for the full width of the bars: two diagonals of the plane never add up to more
+	const n = (v: number) => fmtTrim(v, 1);
+	const about = (v: number) => (Math.abs(v - Math.round(v * 10) / 10) < 1e-9 ? '=' : '\\approx');
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-sumlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let a: Pt = [4, 0];
+		let b: Pt = [0, 3];
+		let triangle = true;
+		const O: Pt = [0, 0];
+		const tipB = () => (triangle ? plus(a, b) : b);
+
+		const draw = () => {
+			const c = plus(a, b);
+			const [A, B, C] = [size(a), size(b), size(c)];
+			const [o, pa, pb, pc] = [O, a, b, c].map(p.place);
+			const F = (sub: string) => ({ letter: 'F', sub });
+			// every letter stands outside of the figure
+			const turn = a[0] * b[1] - a[1] * b[0] >= 0 ? 1 : -1;
+			const outer = (turn < 0 ? 1 : -1) as 1 | -1;
+			const inner = -outer as 1 | -1;
+			// forces along one line would cover each other: the sum steps aside, and so does the second force when it lies on the first
+			const flat = a[0] * b[1] === a[1] * b[0];
+			const back = flat && a[0] * b[0] + a[1] * b[1] < 0;
+			const aside = (q: Pt, px: number): Pt => [q[0] - (a[1] / A) * px, q[1] - (a[0] / A) * px];
+			const gap = flat ? 8 : 0;
+			const step = flat && back === triangle ? -8 : 0;
+			const [b0, b1] = [triangle ? pa : o, triangle ? pc : pb].map((q) => aside(q, step));
+			const sideB = triangle && !back ? outer : triangle || !flat || back ? inner : outer;
+			const sideC = flat && a[0] * c[0] + a[1] * c[1] < 0 ? outer : inner;
+			$('[data-vectors]').innerHTML = [
+				triangle ? '' : `<path class="tri-dash" d="M${pa.join(' ')}L${pc.join(' ')}L${pb.join(' ')}"/>`,
+				vec({ from: o, to: pa, color: 'blue', side: outer, off: step ? 24 : 15, along: step ? (triangle ? 0.2 : 0.85) : 0.5, ...F('1') }),
+				vec({ from: b0, to: b1, color: 'red', side: sideB, along: step && triangle ? 0.25 : 0.5, ...F('2') }),
+				vec({ from: aside(o, gap), to: aside(pc, gap), color: 'gold', letter: 'F', side: sideC, along: triangle ? 0.5 : 0.62 }),
+				C ? '' : `<circle class="vek-head vek--gold" cx="${o[0]}" cy="${o[1]}" r="5"/>`,
+			].join('');
+			const deg = Math.round(between(a, b));
+			$('[data-calc]').innerHTML = [
+				`F_1 ${about(A)} ${tex(n(A))}~\\text{Н},\\quad F_2 ${about(B)} ${tex(n(B))}~\\text{Н}`,
+				`F_1 + F_2 ${about(A + B)} ${tex(n(A + B))}~\\text{Н}`,
+				`F = |\\vec F_1 + \\vec F_2| ${about(C)} ${tex(n(C))}~\\text{Н}`,
+			]
+				.map((s, i) => `<li${i === 2 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			const width = (s: string, v: number) => ($<HTMLElement>(s).style.width = `${(v / LONGEST) * 100}%`);
+			width('[data-bar="a"]', A);
+			width('[data-bar="b"]', B);
+			width('[data-bar="c"]', C);
+			width('[data-band]', 2 * Math.min(A, B));
+			$<HTMLElement>('[data-band]').style.left = `${(Math.abs(A - B) / LONGEST) * 100}%`;
+			$('[data-range]').innerHTML = `Угол между силами ${deg}°. При таких модулях сумма может быть от <span class="nw">${n(Math.abs(A - B))}&nbsp;Н</span> до <span class="nw">${n(A + B)}&nbsp;Н</span>.`;
+		};
+		/** Takes the new pair of forces when all three arrows stay on the cells and none of the two is zero. */
+		const take = (na: Pt, nb: Pt) => {
+			if (size(na) && size(nb) && inside(FORCES, na, nb, plus(na, nb))) [a, b] = [na, nb];
+			draw();
+		};
+		const say = () => `F1 ${fmt(size(a), 1)} ньютона, F2 ${fmt(size(b), 1)} ньютона, сумма ${fmt(size(plus(a, b)), 1)} ньютона`;
+		const putB = p.handle('b', {
+			name: 'Конец второй силы',
+			at: tipB(),
+			step: [1, 1],
+			color: 'red',
+			say,
+			move: (to) => {
+				const t = node(to);
+				take(a, triangle ? [t[0] - a[0], t[1] - a[1]] : t);
+				return tipB();
+			},
+		});
+		p.handle('a', {
+			name: 'Конец первой силы',
+			at: a,
+			step: [1, 1],
+			color: 'blue',
+			say,
+			move: (to) => {
+				take(node(to), b);
+				putB(tipB());
+				return a;
+			},
+		});
+		segment($('[data-rule]'), (btn) => {
+			triangle = btn.dataset.way === 'triangle';
+			putB(tipB());
+			draw();
+		});
+		draw();
+	}
+</script>
