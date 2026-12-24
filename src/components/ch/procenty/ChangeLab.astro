@@ -1,0 +1,180 @@
+---
+/**
+ * «Причина и следствие в процентах»: two columns on one percent scale, both 100 % at the start. The pupil pulls the top of the left one (−30 … +50 %, step 5),
+ * the right one answers by the chosen formula. What was added or lost has its own color. The dependences are in changes.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import { DEPENDENCES } from './changes';
+
+const [top, bottom, full] = [26, 226, 230]; // the percent scale: 0 at the bottom, 230 % at the top
+const Y = (p: number) => bottom - (p / full) * (bottom - top);
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-changelab data-top={top} data-bottom={bottom} data-full={full}>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 270" role="group" aria-label="Два столбика: изменение одной величины и ответ другой, в процентах от первого значения">
+			{[0, 50, 100, 150, 200].map((p) => (
+				<g>
+					<path class:list={['chl__grid', p === 100 && 'is-start']} d={`M58 ${Y(p)}H330`} />
+					<text class="chl__num" x="52" y={Y(p) + 4} text-anchor="end">{p} %</text>
+				</g>
+			))}
+			{['cause', 'effect'].map((id, i) => (
+				<g transform={`translate(${i ? 226 : 84} 0)`} data-column={id}>
+					<rect class={`chl__base chl--${id}`} width="76" data-base />
+					<rect class="chl__extra" width="76" data-extra />
+					<text class="chl__sign t-halo" x="38" text-anchor="middle" data-sign></text>
+					<text class="chl__letter" x="38" y={bottom + 24} text-anchor="middle" data-letter></text>
+				</g>
+			))}
+			<path class="ink" d={`M58 ${bottom}H330`}></path>
+			<path class="chl__arrow" d="M174 206h30m-7 -5l7 5l-7 5"></path>
+			<g class="drag chl__handle" tabindex="0" role="slider" data-handle>
+				<rect x="-38" y="-20" width="76" height="40" fill="transparent" />
+				<rect class="chl__grip" x="-22" y="-6" width="44" height="12" rx="6" />
+			</g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg chl__seg" role="group" aria-label="Зависимость" data-cases>
+				{DEPENDENCES.map((d, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{d.button}</button>)}
+			</div>
+			<ul class="g7__lines chl__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note" data-fixed></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните верх левого столбика. Пунктир — первое значение, 100&nbsp;%.</figcaption>
+</figure>
+
+<style is:global>
+	.chl__grid {
+		stroke: var(--g7-faint);
+		stroke-width: 1;
+	}
+	.chl__grid.is-start {
+		stroke: var(--g7-ink);
+		stroke-width: 1.4;
+		stroke-dasharray: 5 4;
+	}
+	.g7__svg .chl__num {
+		font-size: 12.5px;
+		font-variant-numeric: tabular-nums;
+	}
+	.chl--cause {
+		fill: color-mix(in oklab, var(--g7-blue) 60%, var(--g7-paper));
+	}
+	.chl--effect {
+		fill: color-mix(in oklab, var(--g7-gold) 60%, var(--g7-paper));
+	}
+	.chl__extra.is-more {
+		fill: var(--g7-green);
+		fill-opacity: 0.8;
+	}
+	.chl__extra.is-less {
+		fill: color-mix(in srgb, var(--g7-red) 16%, transparent);
+		stroke: var(--g7-red);
+		stroke-width: 1.5;
+		stroke-dasharray: 4 4;
+	}
+	.g7__svg .chl__sign {
+		font-size: 18px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+		font-variant-numeric: tabular-nums;
+	}
+	.g7__svg .chl__letter {
+		font-size: 13px;
+		fill: var(--sl-color-gray-1);
+	}
+	.g7__svg .chl__letter .t-i {
+		font-size: 19px;
+	}
+	.chl__arrow {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.chl__handle {
+		outline: none;
+	}
+	.chl__grip {
+		fill: var(--g7-blue);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.chl__handle:focus-visible .chl__grip {
+		stroke: var(--sl-color-white);
+		stroke-width: 3;
+	}
+	.chl__seg {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	/* the tallest line of the four formulas: the frame keeps its height */
+	.chl__lines li {
+		display: flex;
+		align-items: center;
+		min-height: 3.1rem;
+	}
+</style>
+
+<script>
+	import { k as katex, segment, set } from '../g7/kit';
+	import { CHANGE, DEPENDENCES, n, percent, type Dependence } from './changes';
+	import { pull, snapTo } from './pull';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-changelab]')) {
+		const $ = <E extends Element>(s: string, from: Element = root) => from.querySelector<E>(s)!;
+		const [top, bottom, full] = [root.dataset.top, root.dataset.bottom, root.dataset.full].map(Number);
+		const Y = (p: number) => bottom - (p / full) * (bottom - top);
+		const handle = $<SVGGElement>('[data-handle]');
+		const columns = { cause: $('[data-column="cause"]'), effect: $('[data-column="effect"]') };
+		let d: Dependence = DEPENDENCES[0];
+		let change = CHANGE.start;
+
+		const column = (g: Element, factor: number) => {
+			const now = 100 * factor;
+			const [low, high] = [Math.min(100, now), Math.max(100, now)];
+			set($('[data-base]', g), { y: Y(low), height: bottom - Y(low) });
+			set($('[data-extra]', g), { y: Y(high), height: Y(low) - Y(high), class: `chl__extra ${now > 100 ? 'is-more' : 'is-less'}` });
+			set($('[data-sign]', g), { y: Y(high) - 11 });
+			$('[data-sign]', g).textContent = percent(factor);
+		};
+		const draw = () => {
+			const k = 1 + change / 100;
+			const out = d.factor(k);
+			column(columns.cause, k);
+			column(columns.effect, out);
+			for (const id of ['cause', 'effect'] as const) {
+				const { letter, sub, name } = d[id];
+				$('[data-letter]', columns[id]).innerHTML = `<tspan class="t-i">${letter}</tspan>${sub ? `<tspan dy="4">${sub}</tspan>` : ''}`;
+				columns[id].setAttribute('aria-label', name);
+			}
+			handle.setAttribute('transform', `translate(122 ${Y(100 * k)})`);
+			set(handle, { 'aria-label': `Изменение: ${d.cause.name}`, 'aria-valuetext': percent(k) });
+			// a quantity with the number of its value: υ₁, Eк₂
+			const value = ({ letter, sub }: Dependence['cause'], i: 1 | 2) => `${letter === 'υ' ? '\\upsilon' : letter}_{${sub ? `\\text{${sub}}` : ''}${i}}`;
+			const exact = Math.abs(out * 100 - Math.round(out * 100)) < 1e-6;
+			$('[data-calc]').innerHTML = [
+				d.law,
+				`${value(d.cause, 2)} = ${n(k)}\\,${value(d.cause, 1)}`,
+				`${value(d.effect, 2)} = ${d.write(n(k))}\\,${value(d.effect, 1)} ${exact ? '=' : '\\approx'} ${n(out)}\\,${value(d.effect, 1)}`,
+			]
+				.map((s, i) => `<li${i === 2 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			$('[data-fixed]').textContent = d.fixed;
+		};
+		const put = (v: number) => {
+			change = snapTo(v, CHANGE.step, CHANGE.min, CHANGE.max);
+			draw();
+		};
+		pull(handle, $<SVGSVGElement>('svg'), { to: ({ y }) => put(((bottom - y) / (bottom - top)) * full - 100), by: (s) => put(change + s * CHANGE.step) });
+		segment($('[data-cases]'), (btn) => {
+			d = DEPENDENCES[Number(btn.dataset.case)];
+			draw();
+		});
+		draw();
+	}
+</script>

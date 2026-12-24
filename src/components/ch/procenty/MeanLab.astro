@@ -1,0 +1,144 @@
+---
+/**
+ * «Среднее — точка равновесия»: five results of one measurement lie on a light ruler as five equal balls. The pupil pulls the support until the ruler is level
+ * and compares its place with the arithmetic mean; then pulls a ball (step 0,1 s) and sees how a bad result moves the mean.
+ * The rules are in mean.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import { RESULTS, RULER, X } from './mean';
+
+const { y, thick } = RULER;
+const under = y + thick;
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-meanlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 226" role="group" aria-label="Линейка с пятью шариками лежит на опоре; шарики и опору можно двигать">
+			<rect class="mnl__table" y="182" width="340" height="44"></rect>
+			<g data-ruler>
+				<rect class="mnl__ruler" x="14" y={y} width="312" height={thick} rx="3"></rect>
+				<path class="mnl__ticks" d={Array.from({ length: 21 }, (_, i) => `M${X(2 + i / 10)} ${y}v${i % 2 ? 4 : 6}`).join('')}></path>
+				{Array.from({ length: 11 }, (_, i) => 2 + i / 5).map((t) => <text class="mnl__num" x={X(t)} y={y + 18} text-anchor="middle">{t.toFixed(1).replace('.', ',')}</text>)}
+				{RESULTS.map((_, i) => (
+					<g class="drag mnl__ball" tabindex="0" role="slider" aria-label={`Результат ${i + 1}`} data-ball={i}>
+						<circle r="14" fill="transparent" />
+						<circle class="mnl__disc" r="7" />
+					</g>
+				))}
+			</g>
+			<g class="drag mnl__support" tabindex="0" role="slider" aria-label="Опора" data-support>
+				<rect x="-24" y={under - 2} width="48" height="62" fill="transparent" />
+				<path class="mnl__wedge" d={`M0 ${under}L17 182H-17Z`} />
+				<text class="mnl__at" y="203" text-anchor="middle" data-at></text>
+			</g>
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__lines mnl__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__msg" data-state></p>
+			<div class="g7__row"><button type="button" class="g7__btn" data-again>Сначала</button></div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Пять раз измерили, за сколько секунд тележка съезжает с горки. Тяните опору и шарики.</figcaption>
+</figure>
+
+<style is:global>
+	.mnl__table {
+		fill: var(--g7-ground);
+	}
+	.mnl__ruler {
+		fill: color-mix(in oklab, var(--ig-v) 32%, var(--g7-paper));
+		stroke: var(--g7-wood-dark);
+	}
+	.mnl__ticks {
+		stroke: var(--g7-ink);
+		stroke-width: 1.2;
+	}
+	.g7__svg .mnl__num {
+		font-size: 12.5px;
+		fill: var(--sl-color-white);
+	}
+	.mnl__ball,
+	.mnl__support {
+		outline: none;
+	}
+	.mnl__disc {
+		fill: var(--g7-red);
+		stroke: var(--g7-paper);
+		stroke-width: 1.2;
+	}
+	.mnl__wedge {
+		fill: var(--g7-blue);
+	}
+	.g7__svg .mnl__at {
+		font-size: 15px;
+		font-weight: 700;
+		fill: var(--g7-blue);
+	}
+	.mnl__ball:focus-visible .mnl__disc,
+	.mnl__support:focus-visible .mnl__wedge {
+		stroke: var(--sl-color-white);
+		stroke-width: 2.5;
+	}
+	.mnl__lines .katex {
+		font-size: 0.94em;
+	}
+</style>
+
+<script>
+	import { fmt, k, svgPoint, tex } from '../g7/kit';
+	import { levels, mean, RESULTS, RULER, SUPPORT, T, tilt, X } from './mean';
+	import { pull, snapTo } from './pull';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-meanlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = $<SVGSVGElement>('svg');
+		const balls = [...root.querySelectorAll<SVGGElement>('[data-ball]')];
+		const support = $<SVGGElement>('[data-support]');
+		let list = [...RESULTS];
+		let at = SUPPORT.start;
+
+		const draw = () => {
+			const angle = tilt(list, at);
+			$('[data-ruler]').setAttribute('transform', `rotate(${angle.toFixed(2)} ${X(at).toFixed(1)} ${RULER.y + RULER.thick})`);
+			levels(list).forEach((level, i) => {
+				balls[i].setAttribute('transform', `translate(${X(list[i])} ${RULER.y - 7 - 14 * level})`);
+				balls[i].setAttribute('aria-valuetext', `${fmt(list[i])} с`);
+			});
+			support.setAttribute('transform', `translate(${X(at).toFixed(1)} 0)`);
+			support.setAttribute('aria-valuetext', `${fmt(at, 2)} с`);
+			$('[data-at]').textContent = `${fmt(at, 2)} с`;
+			$('[data-calc]').innerHTML = [
+				`\\dfrac{${list.map((t) => tex(fmt(t))).join(' + ')}}{5}`,
+				`t_{\\text{ср}} = \\dfrac{${tex(fmt(5 * mean(list)))}~\\text{с}}{5} = ${tex(fmt(mean(list), 2))}~\\text{с}`,
+			]
+				.map((s, i) => `<li${i ? ' class="is-key"' : ''}>${k(s)}</li>`)
+				.join('');
+			const state = $('[data-state]');
+			state.classList.toggle('is-right', angle === 0);
+			state.textContent = angle === 0 ? 'Линейка в равновесии.' : `Перевешивает ${angle > 0 ? 'правая' : 'левая'} сторона.`;
+		};
+		balls.forEach((ball, i) => {
+			const put = (t: number) => {
+				list[i] = snapTo(t, 0.1, RULER.min, RULER.max);
+				draw();
+			};
+			// the ruler is tilted by a few degrees only: the pointer's x is the place along it to within 1 %
+			pull(ball, svg, { to: ({ x }) => put(T(x)), by: (d) => put(list[i] + 0.1 * d) });
+		});
+		// the wedge is taken by any of its points: it does not jump to the finger
+		let shift = 0;
+		support.addEventListener('pointerdown', (e) => (shift = X(at) - svgPoint(svg, e).x));
+		const move = (t: number) => {
+			at = snapTo(t, SUPPORT.step, RULER.min, RULER.max);
+			draw();
+		};
+		pull(support, svg, { to: ({ x }) => move(T(x + shift)), by: (d) => move(at + SUPPORT.step * d) });
+		$('[data-again]').addEventListener('click', () => {
+			list = [...RESULTS];
+			at = SUPPORT.start;
+			draw();
+		});
+		draw();
+	}
+</script>

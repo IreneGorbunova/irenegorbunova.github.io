@@ -1,0 +1,143 @@
+---
+/**
+ * «Часть и целое»: the bar is the energy a machine has spent, its green part is the useful energy. The pupil pulls the border and the end of the bar.
+ * The joules stand on the lower scale, which is fixed; the percentages on the upper one, which stretches with the bar: 100 % is always the whole.
+ * Useful energy 0 … whole, whole 100 … 1000 J, step 20 J.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import { BAR, MARKS, X } from './share';
+
+const bottom = BAR.y + BAR.h;
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-partlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 206" role="group" aria-label="Полоса затраченной энергии, на ней выделена полезная часть; границу и конец полосы можно двигать">
+			<g data-marks>
+				{MARKS.map((m) => (
+					<g data-mark={m}>
+						<path class="prl__tick" d={`M0 ${BAR.y - 8}V${bottom}`} />
+						<text class="prl__pct" x="0" y={BAR.y - 14} text-anchor="middle">{100 * m}{m === 1 ? ' %' : ''}</text>
+					</g>
+				))}
+			</g>
+			<text class="t-title" x={BAR.x} y="26">Проценты от всей энергии</text>
+			<path class="prl__top" d="" data-top></path>
+			<rect class="prl__lost" x={BAR.x} y={BAR.y} height={BAR.h} rx="3" data-lost></rect>
+			<rect class="prl__useful" x={BAR.x} y={BAR.y} height={BAR.h} rx="3" data-useful></rect>
+			<path class="ink" d={`M${BAR.x} ${bottom + 16}H${BAR.x + BAR.w}${Array.from({ length: 11 }, (_, i) => `M${X(100 * i)} ${bottom + 16}v${i % 2 ? 5 : 8}`).join('')}`}></path>
+			{[0, 200, 400, 600, 800, 1000].map((v) => <text class="prl__num" x={X(v)} y={bottom + 39} text-anchor="middle">{v}</text>)}
+			<text class="t-title" x={BAR.x + BAR.w} y={bottom + 60} text-anchor="end">Энергия, Дж</text>
+			{[['part', 'Полезная энергия'], ['whole', 'Вся затраченная энергия']].map(([id, name]) => (
+				<g class={`drag prl__handle prl__handle--${id}`} tabindex="0" role="slider" aria-label={name} data-pull={id}>
+					<rect x="-15" y={BAR.y - 4} width="30" height={BAR.h + 8} fill="transparent" />
+					<path class="prl__edge" d={`M0 ${BAR.y - 4}V${bottom + 4}`} />
+					<rect class="prl__grip" x="-6" y={BAR.y + 8} width="12" height={BAR.h - 16} rx="6" />
+				</g>
+			))}
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note prl__note" data-note-text></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните зелёную границу и правый конец полосы.</figcaption>
+</figure>
+
+<style is:global>
+	.prl__lost {
+		fill: color-mix(in oklab, var(--g7-red) 38%, var(--g7-paper));
+	}
+	.prl__useful {
+		fill: color-mix(in oklab, var(--g7-green) 70%, var(--g7-paper));
+	}
+	.prl__tick,
+	.prl__top {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 1.5;
+	}
+	.g7__svg .prl__pct {
+		font-size: 13px;
+		font-weight: 600;
+		fill: var(--g7-gold);
+	}
+	.g7__svg .prl__num {
+		font-size: 13px;
+	}
+	.prl__handle {
+		--prl: var(--g7-ink);
+		outline: none;
+	}
+	.prl__handle--part {
+		--prl: var(--g7-green);
+	}
+	.prl__edge {
+		stroke: var(--prl);
+		stroke-width: 2.5;
+	}
+	.prl__grip {
+		fill: var(--prl);
+		stroke: var(--g7-paper);
+		stroke-width: 1.5;
+	}
+	.prl__handle:focus-visible .prl__grip {
+		stroke: var(--sl-color-white);
+		stroke-width: 3;
+	}
+	/* two lines, so that the frame keeps its height */
+	.prl__note {
+		min-height: 3.6em;
+	}
+</style>
+
+<script>
+	import { fmtTrim, k, set, tex } from '../g7/kit';
+	import { BAR, joules, START, X } from './share';
+	import { pull, snapTo } from './pull';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-partlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = $<SVGSVGElement>('svg');
+		const grips = { part: $<SVGGElement>('[data-pull="part"]'), whole: $<SVGGElement>('[data-pull="whole"]') };
+		const marks = [...root.querySelectorAll<SVGGElement>('[data-mark]')];
+		const now = { ...START };
+
+		const draw = () => {
+			const { part, whole } = now;
+			const share = part / whole;
+			const wide = X(whole) - BAR.x;
+			set($('[data-lost]'), { width: wide });
+			set($('[data-useful]'), { width: X(part) - BAR.x });
+			set($('[data-top]'), { d: `M${BAR.x} ${BAR.y - 8}H${X(whole)}` });
+			for (const m of marks) {
+				const at = Number(m.dataset.mark);
+				m.setAttribute('transform', `translate(${BAR.x + at * wide} 0)`);
+				// a short bar has no room for the quarters
+				m.setAttribute('opacity', (at === 0.25 || at === 0.75) && wide < 110 ? '0' : at === 0.5 && wide < 64 ? '0' : '1');
+			}
+			for (const id of ['part', 'whole'] as const) {
+				grips[id].setAttribute('transform', `translate(${X(now[id])} 0)`);
+				grips[id].setAttribute('aria-valuetext', `${now[id]} джоулей`);
+			}
+			const n = (v: number) => tex(fmtTrim(v, 3));
+			const exact = Math.abs(share * 1000 - Math.round(share * 1000)) < 1e-9;
+			$('[data-calc]').innerHTML = [
+				`A_{\\text{п}} = ${part}~\\text{Дж}, \\quad A_{\\text{з}} = ${whole}~\\text{Дж}`,
+				`\\eta = \\dfrac{${part}~\\text{Дж}}{${whole}~\\text{Дж}} ${exact ? '=' : '\\approx'} ${n(share)}`,
+				`${n(share)} \\cdot 100\\,\\% ${'='} ${tex(fmtTrim(Number(share.toFixed(3)) * 100, 1))}\\,\\%`,
+			]
+				.map((s, i) => `<li${i ? ' class="is-key"' : ''}>${k(s)}</li>`)
+				.join('');
+			$('[data-note-text]').innerHTML =
+				part === whole ? 'Полезная часть равна целому, потерь нет. У настоящих машин так не бывает.' : `Потери: ${whole}&nbsp;− ${part}&nbsp;= ${whole - part}&nbsp;Дж.`;
+		};
+		const put = (id: 'part' | 'whole', v: number) => {
+			now[id] = id === 'part' ? snapTo(v, BAR.step, 0, now.whole) : snapTo(v, BAR.step, Math.max(BAR.min, now.part), BAR.max);
+			draw();
+		};
+		for (const id of ['part', 'whole'] as const) pull(grips[id], svg, { to: ({ x }) => put(id, joules(x)), by: (d) => put(id, now[id] + d * BAR.step) });
+		draw();
+	}
+</script>
