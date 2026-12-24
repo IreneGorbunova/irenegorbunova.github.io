@@ -1,0 +1,164 @@
+---
+/**
+ * «Тень от фонаря»: a lamp of 4,8 м, a person of 1,6 or 1,2 м pulled along the ground from 2 to 6 м in steps of 0,5 м, 30 px per meter. Under the scene the triangle of the lamp and
+ * the triangle of the person stand side by side, 14 px per meter; beside, the ratios of their heights and of their bases, and the ratio x : l, which is not the same.
+ */
+import GeoStyles from './GeoStyles.astro';
+import PeopleStyles from '@components/people/PeopleStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { LAMP, PEOPLE, VIEW } from './lamp';
+
+const { ground, foot, k } = VIEW;
+const top = ground - LAMP * k;
+---
+
+<GeoStyles />
+<PeopleStyles />
+<figure class="g7 fs2 fs2--wide tri-bare lamplab not-content" data-lamplab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} role="group" aria-label="Уличный фонарь и человек, которого можно двигать; под рисунком два подобных треугольника">
+			<rect class="lamplab__night" width={VIEW.w} height={ground} /><rect class="tri-ground" y={ground} width={VIEW.w} height="42" />
+			<path class="lamplab__light" data-light />
+			<path class="lamplab__shade" data-shade /><path class="lamplab__pole" d={`M${foot} ${ground}V${top + 4}`} /><circle class="lamplab__lamp" cx={foot} cy={top} r="7" />
+			<path class="tri-hyp tri-line lamplab__ray" data-ray />
+			<g data-place><g data-who="adult"></g><g data-who="child"></g></g>
+			<path class="tri-adj tri-line" data-dims /><path class="tri-mark" data-ticks />
+			{['big', 'little'].map((t) => (
+				<g data-triangle={t}>
+					<path class="tri-fill" data-fill /><path class="tri-opp tri-line" data-height /><path class="tri-adj tri-line" data-base /><path class="tri-hyp tri-line" data-side />
+					<path class="tri-mark" data-corner />
+				</g>
+			))}
+			<Plane spec={{ box: [0, 0, VIEW.w, VIEW.h], x: { max: VIEW.w, step: VIEW.w, letter: 'x' }, y: { max: VIEW.h, step: VIEW.h, letter: 'y' } }} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Кто стоит у фонаря" data-people>
+				{Object.entries(PEOPLE).map(([id, p]) => <button type="button" class="g7__btn" aria-pressed={id === 'adult'} data-pick={id}>{p.button}</button>)}
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните кружок под ногами. Высота фонаря 4,8&nbsp;м. Внизу — треугольник фонаря и треугольник человека.</figcaption>
+</figure>
+
+<style is:global>
+	.lamplab__night {
+		fill: color-mix(in oklab, var(--ig-vx) 9%, var(--g7-paper));
+	}
+	.lamplab__light {
+		fill: color-mix(in srgb, var(--g7-gold) 14%, transparent);
+	}
+	.lamplab__shade {
+		stroke: hsl(222, 35%, 8%);
+		stroke-width: 5;
+		opacity: 0.6;
+	}
+	.lamplab__pole {
+		stroke: var(--g7-steel);
+		stroke-width: 5;
+	}
+	.lamplab__lamp {
+		fill: hsl(48, 95%, 70%);
+		stroke: var(--g7-steel-dark);
+		stroke-width: 1.6;
+	}
+	.g7__svg .lamplab__ray {
+		stroke-width: 2;
+		stroke-dasharray: 7 4;
+	}
+	.lamplab .g7__lines .katex {
+		font-size: 1.06em;
+	}
+</style>
+
+<script>
+	import { fmtTrim, k as katex, segment, tex } from '../g7/kit';
+	import { figure, SKELETON, DEG, add, polar } from '@components/people';
+	import { plane, type Pt } from '../../math/live';
+	import { clamp, corner } from '../sinus-i-kosinus/geom';
+	import { line } from './geo';
+	import { LAMP, PEOPLE, PLACE, VIEW, shadow, type Who } from './lamp';
+
+	const { k, foot, ground } = VIEW;
+	/** A person who stands with the middle of the feet at (0, 0), the arms hanging. */
+	const stand = (g: SVGGElement, who: Who) => {
+		const s = k / 100; // px per centimeter
+		const H = PEOPLE[who].h * 100;
+		const u = s * H;
+		const sk = SKELETON[who];
+		const p = figure(g, { s, H, age: who, clothes: 'home', shirt: who === 'adult' ? 'hm-blue' : 'hm-green', hair: 'short', name: who });
+		const ankle = -7 * s;
+		const hip = { x: 0, y: ankle - Math.sqrt((0.997 * (sk.thigh + sk.shin) * u) ** 2 - (0.03 * u) ** 2) };
+		const sh = p.shoulders(hip, 0);
+		const arm = (sk.upper + sk.fore) * u * 0.95 + 0.045 * u;
+		const hang = (i: 0 | 1, deg: number) => ({ at: add(sh[i], polar(arm, Math.PI / 2 + deg * DEG)), pose: 'relaxed' as const });
+		p.pose({ hip, lean: 0, ankles: [{ x: 0.015 * u, y: ankle }, { x: -0.03 * u, y: ankle }], feet: [0, 0], planted: [true, true], hands: [hang(0, -3), hang(1, 4)] });
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-lamplab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const up = ([x, y]: Pt): Pt => [x, VIEW.h - y]; // the plane counts upwards
+		const m = (v: number) => `${fmtTrim(v)} м`;
+		const people = [...root.querySelectorAll<SVGGElement>('[data-who]')];
+		for (const g of people) stand(g, g.dataset.who as Who);
+		let who: Who = 'adult';
+		let x: number = PLACE.from;
+		const knob = (): Pt => up([foot + x * k, ground + 14]);
+
+		const triangle = (key: 'big' | 'little', h: number, b: number) => {
+			const g = $(`[data-triangle="${key}"]`);
+			const [c, a, t]: Pt[] = [[VIEW[key], VIEW.low], [VIEW[key] + b * VIEW.small, VIEW.low], [VIEW[key], VIEW.low - h * VIEW.small]];
+			const path = (part: string, d: string) => g.querySelector(`[data-${part}]`)!.setAttribute('d', d);
+			path('fill', `${line(c, a, t)}Z`);
+			path('height', line(c, t));
+			path('base', line(c, a));
+			path('side', line(t, a));
+			path('corner', corner(c, 0, 6));
+			p.text(`${key}-h`, up([c[0], (c[1] + t[1]) / 2]), m(h), { anchor: 'end', dx: -8, dy: 5, color: 'red' });
+			p.text(`${key}-b`, up([(c[0] + a[0]) / 2, c[1]]), m(b), { anchor: 'middle', dy: 17, color: 'blue' });
+		};
+		const draw = () => {
+			const h = PEOPLE[who].h;
+			const l = shadow(x, h);
+			const [lamp, at, tip] = [foot, foot + x * k, foot + (x + l) * k];
+			const head = ground - LAMP * k;
+			for (const g of people) g.style.display = g.dataset.who === who ? '' : 'none';
+			$('[data-place]').setAttribute('transform', `translate(${at.toFixed(1)} ${ground})`);
+			$('[data-ray]').setAttribute('d', line([lamp, head], [tip, ground]));
+			$('[data-light]').setAttribute('d', `${line([lamp, head], [at, ground - h * k], [at, ground], [lamp, ground])}Z`);
+			$('[data-shade]').setAttribute('d', `M${at.toFixed(1)} ${ground + 2.5}H${tip.toFixed(1)}`);
+			const y = ground + 27;
+			$('[data-dims]').setAttribute('d', `M${lamp} ${y}H${tip.toFixed(1)}`);
+			$('[data-ticks]').setAttribute('d', [lamp, at, tip].map((v) => `M${v.toFixed(1)} ${y - 4}v8`).join(''));
+			p.text('x', up([(lamp + at) / 2, y]), m(x), { anchor: 'middle', dy: -6, color: 'blue' });
+			p.text('l', up([(at + tip) / 2, y]), m(l), { anchor: 'middle', dy: 16, color: 'blue' });
+			triangle('big', LAMP, x + l);
+			triangle('little', h, l);
+
+			const n = (v: number) => tex(fmtTrim(v));
+			const ratio = (name: string, a: number, b: number, key: boolean) => {
+				const exact = [a, b].every((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-9); // shown without rounding
+				return `<li${key ? ' class="is-key"' : ''}>${name}<br>${katex(`\\dfrac{${n(a)}~\\text{м}}{${n(b)}~\\text{м}} ${exact ? '=' : '\\approx'} ${n(a / b)}`)}</li>`;
+			};
+			$('[data-calc]').innerHTML = ratio('Высоты фонаря и человека', LAMP, h, true) + ratio('Основания треугольников', x + l, l, true) + ratio('Расстояние до фонаря и тень', x, l, false);
+		};
+		const put = p.handle('person', {
+			name: 'Расстояние от фонаря до человека',
+			at: knob(),
+			step: [PLACE.step * k, 0],
+			say: () => `расстояние ${m(x)}, тень ${m(shadow(x, PEOPLE[who].h))}`,
+			move: ([px]) => {
+				x = clamp(Math.round((px - foot) / k / PLACE.step) * PLACE.step, PLACE.min, PLACE.max);
+				draw();
+				return knob();
+			},
+		});
+		segment($('[data-people]'), (b) => {
+			who = b.dataset.pick as Who;
+			draw();
+			put(knob());
+		});
+		draw();
+		put(knob());
+	}
+</script>

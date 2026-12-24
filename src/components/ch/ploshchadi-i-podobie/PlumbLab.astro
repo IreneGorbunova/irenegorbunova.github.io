@@ -1,0 +1,115 @@
+---
+/**
+ * «Отвес на доске»: a post stands on a board at a right angle, a plumb line hangs from its top. The end of the board is pulled from 0° to 60° in whole degrees. The line of the
+ * thread and the post are perpendicular to the ground and to the board, so the angle at the top equals the tilt: both are 90° minus the angle between the thread and the board.
+ */
+import GeoStyles from './GeoStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { VIEW } from './plumb';
+
+const ground = VIEW.hinge[1];
+---
+
+<GeoStyles />
+<figure class="g7 fs2 fs2--wide tri-bare plumb not-content" data-plumblab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} role="group" aria-label="Доска, наклон которой можно менять; на ней перпендикулярная стойка, с её вершины свисает отвес">
+			<path class="tri-ground" d={`M0 ${ground + 4}H${VIEW.w}V${VIEW.h}H0Z`} /><path class="tri-ground-line" d={`M0 ${ground + 4}H${VIEW.w}`} />
+			<path class="geo-a geo-wedge" data-at-hinge /><path class="geo-a geo-wedge" data-at-top /><path class="geo-b geo-wedge" data-at-cross /><path class="geo-b geo-wedge" data-at-cross-low />
+			<path class="tri-dash" data-down /><path class="tri-mark" data-corners />
+			<path class="plumb__board" data-board /><path class="plumb__post" data-post />
+			<path class="tri-rope" data-thread /><circle class="plumb__bob" r="7" data-bob />
+			<Plane spec={{ box: [0, 0, VIEW.w, VIEW.h], x: { max: VIEW.w, step: VIEW.w, letter: 'x' }, y: { max: VIEW.h, step: VIEW.h, letter: 'y' } }} />
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__read" aria-live="polite">
+				<li><span>Доска и земля</span><b class="plumb__a" data-out="tilt"></b></li>
+				<li><span>Нитка и доска</span><b class="plumb__b" data-out="cross"></b></li>
+				<li><span>Нитка и стойка</span><b class="plumb__a" data-out="top"></b></li>
+			</ul>
+			<p class="g7__note">Стойка перпендикулярна доске, нитка перпендикулярна земле.</p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните конец доски. Нитка с грузиком всегда висит вертикально.</figcaption>
+</figure>
+
+<style is:global>
+	.plumb__board {
+		fill: none;
+		stroke: var(--g7-wood);
+		stroke-width: 8;
+		stroke-linecap: round;
+	}
+	.plumb__post {
+		fill: none;
+		stroke: var(--g7-steel);
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.plumb__bob {
+		fill: var(--g7-red);
+	}
+	.g7__read li b.plumb__a {
+		color: var(--g7-gold);
+	}
+	.g7__read li b.plumb__b {
+		color: var(--g7-blue);
+	}
+</style>
+
+<script>
+	import { set } from '../g7/kit';
+	import { plane, type Pt } from '../../math/live';
+	import { RAD, clamp, corner } from '../sinus-i-kosinus/geom';
+	import { line, wedge } from './geo';
+	import { TILT, VIEW, points } from './plumb';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-plumblab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const up = ([x, y]: Pt): Pt => [x, VIEW.h - y]; // the plane counts upwards
+		const out = (key: string, deg: number) => ($(`[data-out="${key}"]`).textContent = `${deg}°`);
+		const { hinge } = VIEW;
+		let alpha = TILT.from;
+		const step: Pt = [0, 0]; // one press of an arrow key: one degree
+
+		const draw = () => {
+			const { end, base, top, cross } = points(alpha);
+			const under: Pt = [top[0], hinge[1]];
+			const path = (key: string, d: string) => $(`[data-${key}]`).setAttribute('d', d);
+			path('board', line(hinge, end));
+			path('post', line(base, top));
+			path('thread', line(top, [top[0], top[1] + VIEW.thread]));
+			set($('[data-bob]'), { cx: top[0].toFixed(1), cy: (top[1] + VIEW.thread + 6).toFixed(1) });
+			path('down', alpha ? line([top[0], top[1] + VIEW.thread + 13], under) : '');
+			path('corners', corner(base, alpha + 90) + (alpha > 14 ? corner(under, 90) : ''));
+			path('at-hinge', alpha ? wedge(hinge, 46, 0, alpha) : '');
+			path('at-top', alpha ? wedge(top, 46, 270, 270 + alpha) : '');
+			path('at-cross', wedge(cross, 22, alpha, 90));
+			path('at-cross-low', alpha > 12 && alpha < 56 ? wedge(cross, 22, 180 + alpha, 270) : '');
+			p.text('tilt', up(hinge), `<tspan class="t-i">α</tspan> = ${alpha}°`, { dx: 10, dy: 28, color: 'gold' });
+			p.text('top', up(top), `${alpha}°`, { anchor: 'end', dx: -9, dy: 5, color: 'gold' });
+			p.text('cross', up(cross), `${90 - alpha}°`, { anchor: 'end', dx: -9, dy: -12, color: 'blue' });
+			out('tilt', alpha);
+			out('cross', 90 - alpha);
+			out('top', alpha);
+			const [x, y] = [end[0] - hinge[0], hinge[1] - end[1]];
+			step[0] = alpha > 1 ? y / Math.tan((alpha - 1) * RAD) - x : 2 * VIEW.board;
+			step[1] = x * Math.tan((alpha + 1) * RAD) - y;
+		};
+		const put = p.handle('end', {
+			name: 'Конец доски: угол наклона',
+			at: up(points(alpha).end),
+			step,
+			say: () => `наклон ${alpha} градусов`,
+			color: 'ink',
+			move: ([x, y]) => {
+				alpha = clamp(Math.round(Math.atan2(hinge[1] - (VIEW.h - y), x - hinge[0]) / RAD), TILT.min, TILT.max);
+				draw();
+				return up(points(alpha).end);
+			},
+		});
+		draw();
+		put(up(points(alpha).end));
+	}
+</script>
