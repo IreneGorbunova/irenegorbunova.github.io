@@ -111,13 +111,18 @@ const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
 		padding: 0.35rem 0.4rem;
 	}
 	.ra__msg {
-		min-height: 7.2em;
+		min-height: 8.1em;
+	}
+	@media (max-width: 22rem) {
+		.ra__msg {
+			min-height: 9.8em;
+		}
 	}
 </style>
 
 <script>
 	import { segment } from '../g7/kit';
-	import { apply, obstacle, texOf, type Equation, type Move, type Obstacle } from './equation';
+	import { apply, hasUnitOf, isNegative, isStuck, obstacle, reach, texOf, type Equation, type Move, type Obstacle } from './equation';
 	import { TASKS, TEX, type Task } from './formulas';
 	import { math } from './render';
 
@@ -172,12 +177,24 @@ const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
 		const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-move]')];
 		let n = 0;
 		let task: Task = TASKS[0];
-		let sheet: { eq: Equation; move?: Move }[] = [];
+		/** `alien`: a quantity with another unit was added or taken away to get this equality */
+		let sheet: { eq: Equation; move?: Move; alien?: boolean }[] = [];
 
 		const tex = (eq: Equation) => texOf(eq, task.order, (s) => (s === task.find ? `\\x{${letter(s)}}` : letter(s)));
+		/** what to say about the last equality when the answer is not found yet */
+		const say = (now: Exclude<Obstacle, 'done'>) => {
+			const { eq, alien } = sheet.at(-1)!;
+			const left = MOST + 1 - sheet.length;
+			if (isStuck(now)) return SAYS[now];
+			if (alien) return 'У&nbsp;этих величин разные единицы, вычитать их нельзя. Верните шаг.';
+			if (left && reach(eq, task.find, task.moves, left)) return SAYS[now];
+			if (reach(eq, task.find, task.moves, MOST)) return `${SAYS[now]} ${left ? 'Но до ответа на&nbsp;листе уже не хватит места' : 'Места на листе больше нет'}: верните шаг.`;
+			if (isNegative(eq, task.find)) return 'Перед искомой величиной остался минус. От него удобнее избавиться сразу: нажмите «Сначала» и&nbsp;выберите другое действие.';
+			return `${SAYS[now]} Этими действиями до ответа уже не дойти: верните шаг.`;
+		};
 		const draw = (refused = '') => {
 			const now = obstacle(sheet.at(-1)!.eq, task.find);
-			const [done, dead] = [now === 'done', now === 'tail' || now === 'twice' || now === 'root-sum'];
+			const [done, dead] = [now === 'done', isStuck(now)];
 			$('[data-rows]').innerHTML = sheet
 				.map(({ eq, move }, i) => {
 					const last = i === sheet.length - 1;
@@ -191,9 +208,9 @@ const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
 			const msg = $('[data-msg]');
 			msg.classList.toggle('is-right', done);
 			if (done) root.querySelector(`[data-task="${n}"]`)!.classList.add('is-solved');
-			msg.innerHTML = done
+			msg.innerHTML = now === 'done'
 				? `Готово за ${steps(made)}. ${made > best[n] ? `Можно за&nbsp;${best[n]}.` : 'Короче нельзя.'}`
-				: refused || (full && !dead ? `${SAYS[now]} Места на листе больше нет: верните шаг.` : SAYS[now]);
+				: refused || say(now);
 		};
 		const press = (move: Move) => {
 			const from = sheet.at(-1)!;
@@ -201,7 +218,7 @@ const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
 			if (!eq) return draw('С&nbsp;такими частями это действие ничего не упростит. Попробуйте другое.');
 			if (tex(eq) === tex(from.eq)) return draw('Это действие здесь ничего не меняет.');
 			from.move = move;
-			sheet.push({ eq });
+			sheet.push({ eq, alien: 'by' in move && (move.do === 'plus' || move.do === 'minus') && !hasUnitOf(from.eq, move.by, task.units ?? {}) });
 			draw();
 		};
 		const open = (i: number) => {
@@ -209,7 +226,7 @@ const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
 			task = TASKS[i];
 			sheet = [{ eq: task.equation }];
 			$('[data-find]').innerHTML = math(`\\x{${letter(task.find)}}`);
-			$('[data-letters]').innerHTML = `${task.letters} <span class="nw">${task.grade}&nbsp;класс.</span>`;
+			$('[data-letters]').innerHTML = `${task.letters} <span class="nw">${task.grade}.</span>`;
 			buttons.forEach((b, j) => (b.innerHTML = label(task.moves[j])[0]));
 			draw();
 		};

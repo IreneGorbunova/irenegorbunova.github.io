@@ -16,7 +16,7 @@ export interface Chain {
 	why: string;
 }
 const [A, V0, G] = [2, 3, 10];
-const t0 = 'υ<tspan dy="3" font-size="10">0</tspan>';
+const t0 = 'υ<tspan dy="3" font-size="12">0</tspan>';
 
 export const CHAINS: Chain[] = [
 	{

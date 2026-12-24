@@ -7,6 +7,8 @@ export const size = ([x, y]: Pt) => Math.hypot(x, y);
 /** The angle between two vectors, 0…180°. */
 export const between = (a: Pt, b: Pt) => (Math.acos(Math.min(1, Math.max(-1, (a[0] * b[0] + a[1] * b[1]) / (size(a) * size(b))))) * 180) / Math.PI;
 export const node = ([x, y]: Pt): Pt => [Math.round(x), Math.round(y)];
+/** A vector moved by the arrow keys does not stop at zero: the `step` of the key takes it to the other side. */
+export const past = (v: Pt, step: Pt): Pt => (size(v) ? v : step);
 export const inside = ({ x, y }: PlaneSpec, ...pts: Pt[]) => pts.every(([px, py]) => px >= x.min! && px <= x.max && py >= y.min! && py <= y.max);
 
 /** One cell is 1 Н, 20 px. */

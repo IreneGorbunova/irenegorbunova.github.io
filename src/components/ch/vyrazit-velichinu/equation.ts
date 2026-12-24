@@ -91,7 +91,7 @@ const timesSum = (s: Side, terms: Mono[]): Side => {
 	return s.e === -1 ? { k: s.k } : { ...s, e: s.e! + 1 };
 };
 /** a root of zero, of a negative side or of another root is not taken */
-const hasRoot = (s: Side) => !s.zero && s.k.sign > 0 && [...Object.values(s.k.p), s.e ?? 1].every(Number.isInteger);
+const hasRoot = (s: Side) => !s.zero && s.k.sign > 0 && (!s.sum || s.sum.some((t) => t.sign > 0)) && [...Object.values(s.k.p), s.e ?? 1].every(Number.isInteger);
 /** null: the move has no sense here or the equality is already a dead end */
 export const apply = (eq: Equation, m: Move): Equation | null => {
 	if (eq.some((s) => s.tail)) return null;
@@ -138,6 +138,27 @@ export const obstacle = (eq: Equation, x: string): Obstacle => {
 	if (s.k.p[x] !== 1) return 'square';
 	const other = eq.find((o) => o !== s)!;
 	return other.e === -1 && other.sum!.some((t) => Object.values(t.p).some((n) => n < 0)) ? 'stacked' : 'done';
+};
+/** no move helps any more, the last one has to be taken back */
+export const isStuck = (o: Obstacle) => o === 'tail' || o === 'twice' || o === 'root-sum';
+/** is x still found within `left` moves? */
+export const reach = (eq: Equation, x: string, moves: Move[], left: number): boolean => {
+	const now = obstacle(eq, x);
+	if (now === 'done') return true;
+	if (!left || isStuck(now)) return false;
+	return moves.some((m) => {
+		const next = apply(eq, m);
+		return next !== null && reach(next, x, moves, left - 1);
+	});
+};
+/** does x stand alone, but with a minus? */
+export const isNegative = (eq: Equation, x: string) => eq.some((s) => !s.sum && s.k.sign < 0 && x in s.k.p);
+/** has `by` the unit of the two sides, so that it can be added to them? */
+export const hasUnitOf = (eq: Equation, by: string, units: Record<string, string>): boolean => {
+	const s = eq.find((s) => !s.zero)!;
+	const ratio = times(s.sum ? times(s.k, power(s.sum[0], s.e!)) : s.k, power(mono(by), -1));
+	const unit = Object.entries(ratio.p).reduce((u, [q, n]) => times(u, power(mono(units[q] ?? '1'), n)), ONE);
+	return !Object.keys(unit.p).length;
 };
 /** the smallest number of moves that finds x */
 export const shortest = (eq: Equation, x: string, moves: Move[]): number => {
