@@ -132,11 +132,11 @@ import { ROW, SPEEDS } from './scale';
 	const Y = (at: number) => BOTTOM - HEIGHT * at;
 	/** 7900, but 10 000 */
 	const grouped = (v: number) => (v < 1e4 ? num(v, 5) : num(v).replace(/\B(?=(\d{3})+$)/g, ' '));
-	/** two figures: 0,0014, 25, 7900, 3 · 10⁸ */
-	const short = (v: number) => {
+	/** two figures: 0,0014, 25, 7900, 3 · 10⁸; with three figures 2480 */
+	const short = (v: number, figures = 2) => {
 		if (v === 0) return '0';
 		const n = Math.floor(Math.log10(v) + 1e-9);
-		const m = Number((v / 10 ** n).toPrecision(2));
+		const m = Number((v / 10 ** n).toPrecision(figures));
 		const [mm, nn] = m >= 10 ? [m / 10, n + 1] : [m, n];
 		return nn >= -3 && nn < 5 ? grouped(mm * 10 ** nn) : ten(nn, Math.abs(mm - 1) < 1e-9 ? '' : num(mm));
 	};
@@ -177,9 +177,12 @@ import { ROW, SPEEDS } from './scale';
 				g.setAttribute('aria-valuetext', `${num(i ? vb : va, 4)} м/с`);
 			});
 			$('[data-span]').setAttribute('d', `M${AXIS} ${Y(a).toFixed(1)}V${Y(b).toFixed(1)}`);
-			$('[data-upper]').innerHTML = `${short(vb)}&nbsp;м/с`;
-			$('[data-lower]').innerHTML = `${short(va)}&nbsp;м/с`;
-			$('[data-diff]').innerHTML = `${short(vb - va)}&nbsp;м/с`;
+			// three figures say every step of an ordinary scale exactly; on the logarithmic one the difference is that of the two numbers shown
+			const figures = kind === 'plain' ? 3 : 2;
+			const [sa, sb] = [va, vb].map((v) => Number(v.toPrecision(figures)));
+			$('[data-upper]').innerHTML = `${short(vb, figures)}&nbsp;м/с`;
+			$('[data-lower]').innerHTML = `${short(va, figures)}&nbsp;м/с`;
+			$('[data-diff]').innerHTML = `${short(sb - sa, 3)}&nbsp;м/с`;
 			$('[data-ratio]').innerHTML = va > 0 ? short(vb / va) : '—';
 			for (const li of root.querySelectorAll<HTMLElement>('[data-key]')) li.classList.toggle('is-warm', li.dataset.key === kind);
 		};
@@ -190,10 +193,12 @@ import { ROW, SPEEDS } from './scale';
 			return near ?? Math.round(at / step) * step;
 		};
 		const least = 1 / 60;
+		/** the highest place of the upper foot: light, or the end of the scale before it */
+		const top = () => Math.min(1, scale.at(SPEEDS[0].value));
 		const move = (foot: number, at: number) => {
 			if (foot) open = settle(clamp(at)) - low;
-			else low = Math.min(1 - open, Math.max(0, settle(at)));
-			open = Math.min(1 - low, Math.max(least, open));
+			else low = Math.min(top() - open, Math.max(0, settle(at)));
+			open = Math.min(top() - low, Math.max(least, open));
 			drawFeet();
 		};
 		feet.forEach((g, i) => {
@@ -209,8 +214,8 @@ import { ROW, SPEEDS } from './scale';
 				e.preventDefault();
 				const step = kind === 'log' ? LOG_STEP : 1 / 60;
 				const next = d > 0 ? Math.floor(at() / step + 1e-6) + 1 : Math.ceil(at() / step - 1e-6) - 1;
-				if (i) open = Math.min(1 - low, Math.max(least, next * step - low));
-				else low = Math.min(1 - open, Math.max(0, next * step));
+				if (i) open = Math.min(top() - low, Math.max(least, next * step - low));
+				else low = Math.min(top() - open, Math.max(0, next * step));
 				drawFeet();
 			});
 		});
