@@ -1,0 +1,112 @@
+---
+/**
+ * «Прямая через две точки»: the pupil pulls the points A and B along the nodes of the grid; the model draws the line, the triangle of the changes
+ * and finds the slope k = Δy/Δx and the value b at zero. Three graphs of the textbook:
+ *   motion  x = b + kt         k is the projection of the velocity, м/с
+ *   source  U = ℰ − Ir         k = −r, the internal resistance with a minus, В/А = Ом; b = ℰ
+ *   spring  F = k Δl           k is the stiffness, Н/см; b = 0 for a spring that obeys Hooke's law
+ * The cases, their axes and the first places of the points are in lines.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { CASES } from './lines';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-linelab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 272" role="group" aria-label="Прямая на координатной плоскости и две точки, которые можно двигать">
+			<Plane spec={CASES[0].spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="График" data-cases>
+				{CASES.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{c.button}</button>)}
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note" data-meaning></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните точки <i>A</i> и <i>B</i>: они ходят по узлам сетки.</figcaption>
+</figure>
+
+<script>
+	import { k as katex, segment, tex } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { CASES, lineOf, meaningOf, type LineCase } from './lines';
+
+	const unit = (u: string) => `~\\text{${u}}`;
+	const n = (v: number) => tex(num(v));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-linelab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let c: LineCase = CASES[0];
+		let [a, b] = c.from;
+
+		const draw = () => {
+			const { x, y } = c.spec;
+			const { k, b0 } = lineOf(a, b);
+			const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+			p.curve('line', (v) => b0 + k * v, { color: 'blue', n: 1 });
+			p.path('legs', [a, [b[0], a[1]], b], { color: 'gold', dash: true });
+			p.text('dx', [(a[0] + b[0]) / 2, a[1]], `Δ<tspan class="t-i">${x.letter}</tspan>`, { anchor: 'middle', dy: dy < 0 ? -7 : 17, color: 'gold' });
+			p.text('dy', [b[0], (a[1] + b[1]) / 2], dy ? `Δ<tspan class="t-i">${y.letter}</tspan>` : '', { dx: 7, dy: 5, color: 'gold' });
+			p.text('A', a, 'A', { anchor: 'end', dx: -11, dy: -8 });
+			p.text('B', b, 'B', { dx: 11, dy: -8 });
+			const [X, Y] = [x.letter, y.letter];
+			const sum = b0 ? `${n(b0)} ${k < 0 ? '-' : '+'} ${n(Math.abs(k))}\\,${X}` : `${n(k)}\\,${X}`;
+			$('[data-calc]').innerHTML = [
+				`\\Delta ${X} = ${n(b[0])} - ${n(a[0])} = ${n(dx)}${unit(x.unit!)}`,
+				`\\Delta ${Y} = ${n(b[1])} - ${a[1] < 0 ? `(${n(a[1])})` : n(a[1])} = ${n(dy)}${unit(y.unit!)}`,
+				`k = \\dfrac{\\Delta ${Y}}{\\Delta ${X}} = ${n(k)}${unit(`${y.unit}/${x.unit}`)}`,
+				`${Y} = ${sum}`,
+			]
+				.map((s, i) => `<li${i > 1 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			$('[data-meaning]').innerHTML = meaningOf(c, k, b0);
+		};
+		const node = ([x, y]: Pt): Pt => {
+			const { x: ax, y: ay } = c.spec;
+			const fit = (v: number, { min = 0, max, step }: typeof ax) => Math.min(max, Math.max(min, Math.round(v / step) * step));
+			return [fit(x, ax), fit(y, ay)];
+		};
+		const say = (q: () => Pt) => () => `${num(q()[0])} ${c.spec.x.unit}, ${num(q()[1])} ${c.spec.y.unit}`;
+		const step: Pt = [1, 1]; // a press of an arrow key: one node, the values are set below
+		const putA = p.handle('A', {
+			name: 'Точка A',
+			at: a,
+			step,
+			say: say(() => a),
+			move: (to) => {
+				const q = node(to);
+				if (q[0] < b[0]) a = q; // A stays on the left of B
+				draw();
+				return a;
+			},
+		});
+		const putB = p.handle('B', {
+			name: 'Точка B',
+			at: b,
+			step,
+			say: say(() => b),
+			move: (to) => {
+				const q = node(to);
+				if (q[0] > a[0]) b = q;
+				draw();
+				return b;
+			},
+		});
+		const show = (next: LineCase) => {
+			c = next;
+			[a, b] = c.from;
+			step[0] = c.spec.x.step;
+			step[1] = c.spec.y.step;
+			p.rescale(c.spec);
+			putA(a);
+			putB(b);
+			draw();
+		};
+		segment($('[data-cases]'), (btn) => show(CASES[Number(btn.dataset.case)]));
+		show(c);
+	}
+</script>

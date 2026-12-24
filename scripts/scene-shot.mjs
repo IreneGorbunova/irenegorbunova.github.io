@@ -55,10 +55,10 @@ const PICK = {
 	'zakon-sohraneniya-energii': '.jl__svg', // Joule's apparatus
 };
 
-/** Every chapter of a grade («8-klass») or of all grades («all»): { slug, grade, section, path }. */
+/** Every chapter of a grade («8-klass»), of «matematika» or of the whole textbook («all»): { slug, grade, section, path }. */
 export const chaptersOf = (grade = 'all', only = []) => {
 	const uch = join(ROOT, 'src/content/docs/uchebnik');
-	const grades = grade === 'all' ? readdirSync(uch).filter((d) => /^\d+-klass$/.test(d)) : [grade];
+	const grades = grade === 'all' ? readdirSync(uch).filter((d) => /^(\d+-klass|matematika)$/.test(d)) : [grade];
 	return grades
 		.flatMap((g) =>
 			readdirSync(join(uch, g))

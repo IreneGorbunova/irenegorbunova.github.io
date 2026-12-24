@@ -121,6 +121,16 @@ export default defineConfig({
 						{ slug: 'uchebnik/sovremennaya-fizika/put-uchenogo' },
 					],
 				},
+				{
+					label: 'Математика в физике',
+					collapsed: true,
+					items: [
+						{ label: 'Содержание', slug: 'uchebnik/matematika' },
+						section('Числа и формулы', 'matematika/chisla-i-formuly', ['stepeni', 'edinicy', 'procenty', 'proporcionalnost', 'vyrazit-velichinu', 'uravneniya']),
+						section('Геометрия и векторы', 'matematika/geometriya-i-vektory', ['ploshchadi-i-podobie', 'sinus-i-kosinus', 'vektory']),
+						section('Графики и функции', 'matematika/grafiki-i-funkcii', ['grafiki', 'sinusoida', 'proizvodnaya', 'logarifm']),
+					],
+				},
 				{ label: 'Формулы', slug: 'uchebnik/formuly' },
 				{ label: 'Справочные материалы', slug: 'uchebnik/spravochnik' },
 				{ label: 'Моё небо', slug: 'uchebnik/nebo' },

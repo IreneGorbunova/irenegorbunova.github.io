@@ -1,7 +1,7 @@
 /**
  * «Новое в учебнике» (home page and «Об учебнике»): the chapters changed last, read from the git history at build
  * time, so a new or edited chapter shows up by itself (deploy.yml checks out the full history for this).
- * A chapter's changes are the commits touching its page (src/content/docs/uchebnik/<grade>/<section>/<slug>.mdx) or
+ * A chapter's changes are the commits touching its page (src/content/docs/uchebnik/<grade or matematika>/<section>/<slug>.mdx) or
  * its models (src/components/ch/<slug>/). The pages of «Современная физика» count as well (their parts: src/components/modern/).
  * A commit touching SWEEP or more chapters at once is a change across the
  * site (links, a new section in every chapter) and does not count as news. A chapter is «новая» while its last
@@ -29,9 +29,9 @@ export interface NovoeItem {
 
 /** The folders of src/components/modern/ and the pages they belong to. */
 const MODERN: Record<string, string> = { voprosy: 'sovremennaya-fizika', premii: 'nobelevskie-premii', opyty: 'eksperimenty-i-instituty', put: 'put-uchenogo' };
-const PAGE = /^uchebnik\/(?:(\d+)-klass\/[^/]+|sovremennaya-fizika)\/[^/]+$|^uchebnik\/sovremennaya-fizika$/;
+const PAGE = /^uchebnik\/(?:(\d+)-klass\/[^/]+|(matematika)\/[^/]+|sovremennaya-fizika)\/[^/]+$|^uchebnik\/sovremennaya-fizika$/;
 const slugOf = (path: string) =>
-	path.match(/^src\/content\/docs\/uchebnik\/(?:\d+-klass\/[^/]+|sovremennaya-fizika)\/([^/]+)\.mdx?$/)?.[1].replace(/^index$/, 'sovremennaya-fizika') ??
+	path.match(/^src\/content\/docs\/uchebnik\/(?:(?:\d+-klass|matematika)\/[^/]+|sovremennaya-fizika)\/([^/]+)\.mdx?$/)?.[1].replace(/^index$/, 'sovremennaya-fizika') ??
 	path.match(/^src\/components\/ch\/([^/]+)\//)?.[1] ??
 	MODERN[path.match(/^src\/components\/modern\/([^/]+)\//)?.[1] ?? ''];
 
@@ -81,7 +81,7 @@ export const novoe = async (n = 6): Promise<NovoeItem[]> => {
 	return docs
 		.flatMap((d) => {
 			const slug = d.id.split('/').pop()!;
-			const grade = d.id.match(PAGE)?.[1];
+			const [, grade, math] = d.id.match(PAGE)!;
 			const first = h.first.get(slug);
 			if (first === undefined) return [];
 			const t = Math.max(h.last.get(slug) ?? first, first);
@@ -95,8 +95,8 @@ export const novoe = async (n = 6): Promise<NovoeItem[]> => {
 			const item: NovoeItem = {
 				href: `${base}${d.id}/`,
 				title: d.data.title,
-				grade: grade ? `${grade} класс` : 'Современная физика',
-				kind: grade ? 'глава' : 'страница',
+				grade: grade ? `${grade} класс` : math ? 'Математика в физике' : 'Современная физика',
+				kind: grade || math ? 'глава' : 'страница',
 				isNew: dayOf(t) - dayOf(first) <= NEW_DAYS,
 				date: date.replace(/ г\.$/, ''),
 			};

@@ -1,13 +1,13 @@
 /** Sections of the sidebar and their chapters, for the constellations (constellations.ts). */
 import { stepsOf } from './steps';
 import { CONSTELLATIONS, SECTION_SKY, RESERVE } from './constellations';
+import { isChapter } from '../chapterId';
 
 type Route = App.Locals['starlightRoute'];
 type Item = Route['sidebar'][number];
 type Link = Extract<Item, { type: 'link' }>;
 
 const linksOf = (items: Item[]): Link[] => items.flatMap((x) => (x.type === 'link' ? [x] : linksOf(x.entries)));
-const isChapter = (id: string) => /^uchebnik\/\d+-klass\/[^/]+\/[^/]+$/.test(id);
 
 export interface SkyChapter {
 	id: string;
