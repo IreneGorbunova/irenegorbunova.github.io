@@ -1,0 +1,87 @@
+---
+/**
+ * «Дуга и радиус»: a point is pulled round a circle of 2, 3 or 4 см (30 px per см); the green arc behind it is marked at every length of the radius, so the number of
+ * radii in the arc is counted. Beside: the radius, the arc, their ratio and the angle in degrees. One full turn is 2π = 6,28 radii whatever the radius.
+ */
+import SinStyles from './SinStyles.astro';
+import Plane from '../../math/Plane.astro';
+import type { PlaneSpec } from '../../math/plane';
+
+const RADII = [2, 3, 4];
+const spec: PlaneSpec = { box: [20, 0, 300, 300], x: { min: -5, max: 5, step: 1, letter: 'x' }, y: { min: -5, max: 5, step: 1, letter: 'y' } };
+---
+
+<SinStyles />
+<figure class="g7 fs2 fs2--wide si-bare not-content" data-radianlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 300" role="group" aria-label="Окружность, по которой можно двигать точку: дуга за точкой размечена отрезками длиной в радиус">
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Радиус окружности" data-radius>
+				{RADII.map((r) => <button type="button" class="g7__btn" aria-pressed={r === 3} data-r={r}>{r}&nbsp;см</button>)}
+			</div>
+			<ul class="g7__read">
+				<li><span class="si-word si-gold">радиус</span><b data-out="r"></b></li>
+				<li><span class="si-word si-green">длина дуги</span><b data-out="l"></b></li>
+				<li class="is-key"><span>дуга : радиус</span><b data-out="rad"></b></li>
+				<li class="is-warm"><span>угол в градусах</span><b data-out="deg"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните точку по окружности. Засечки стоят через каждый радиус.</figcaption>
+</figure>
+
+<script>
+	import { fmt, segment } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { turning } from './turning';
+	import { RAD, TAU, arcPoints } from './wave';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-radianlab]')) {
+		const p = plane(root.querySelector<SVGGElement>('[data-plane]')!);
+		const out = (key: string, text: string) => (root.querySelector(`[data-out="${key}"]`)!.textContent = text);
+		let r = 3;
+		let deg = 100;
+		const on = (a: number, d = r): Pt => [d * Math.cos(a), d * Math.sin(a)];
+		const draw = () => {
+			const a = deg * RAD;
+			p.path('circle', arcPoints(r, 0, TAU), { color: 'ink', thin: true });
+			p.path('radii', [on(0), [0, 0], on(a)], { color: 'gold' });
+			p.path('angle', arcPoints(0.55, 0, a), { color: 'green', thin: true });
+			p.path('arc', arcPoints(r, 0, a), { color: 'green' });
+			for (let n = 1; n <= 6; n++) {
+				const reached = a >= n - 1e-9;
+				p.path(`tick${n}`, reached ? [on(n, r - 0.24), on(n, r + 0.24)] : [], { color: 'ink' });
+				p.text(`tick${n}`, on(n, r + 0.62), reached ? String(n) : '', { anchor: 'middle', dy: 5 });
+			}
+			p.text('r', [r / 2, 0], '<tspan class="t-i">r</tspan>', { anchor: 'middle', dy: deg > 325 ? -7 : 16, color: 'gold' });
+			out('r', `${r} см`);
+			out('l', `${fmt(a * r, 1)} см`);
+			out('rad', fmt(a, 2));
+			out('deg', `${num(deg, 1)}°`);
+		};
+		const put = turning(p, root.querySelector('svg')!, {
+			name: 'Точка на окружности: угол',
+			min: 0,
+			max: 360,
+			step: 5,
+			from: deg,
+			at: (d) => on(d * RAD),
+			// whole degrees, and the places where the arc holds a whole number of radii
+			snap: (d) => {
+				const whole = Math.round(d * RAD);
+				return whole > 0 && whole < 7 && Math.abs(d - whole / RAD) < 2 ? whole / RAD : Math.round(d);
+			},
+			say: (d) => `${num(d, 1)} градусов, ${fmt(d * RAD, 2)} радиуса в дуге`,
+			show: (d) => {
+				deg = d;
+				draw();
+			},
+		});
+		segment(root.querySelector('[data-radius]')!, (b) => {
+			r = Number(b.dataset.r);
+			put(deg);
+		});
+	}
+</script>

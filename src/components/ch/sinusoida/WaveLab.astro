@@ -1,0 +1,112 @@
+---
+/**
+ * «Формула и график»: x = A sin(ωt + φ₀) with A = 1…5 см, ω = 0,5π…2π рад/с and φ₀ = −π…π by sliders. The graph has its amplitude and one period marked and the place
+ * at t = 0; the formula, the period, the frequency and the first value are written with the numbers of the sliders. A dashed target has to be covered: four of them.
+ */
+import SinStyles from './SinStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { SPEC, TARGETS } from './targets';
+---
+
+<SinStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-wavelab>
+	<div class="g7__grid">
+		<div>
+			<svg class="g7__svg" viewBox="0 0 340 272" role="img" aria-label="График колебаний, который меняется вместе с формулой, и пунктирный график, с которым его нужно совместить">
+				<Plane spec={SPEC} />
+			</svg>
+			<div class="si-formula" data-formula-now></div>
+		</div>
+		<div class="g7__side">
+			<label class="g7__slider"><span class="si-word si-gold">амплитуда <i>A</i></span><output data-out="A"></output><input type="range" min="1" max="5" step="0.5" value="3" data-in="A" /></label>
+			<label class="g7__slider"><span class="si-word">число перед <i>t</i>: <i>ω</i></span><output data-out="w"></output><input type="range" min="0.5" max="2" step="0.25" value="1" data-in="w" /></label>
+			<label class="g7__slider"><span class="si-word si-green">начальная фаза <i>φ</i>₀</span><output data-out="f0"></output><input type="range" min="-4" max="4" step="1" value="0" data-in="f0" /></label>
+			<ul class="g7__lines" data-calc></ul>
+			<div class="g7__row">
+				<span class="g7__label">Пунктир</span>
+				<div class="g7__seg" role="group" aria-label="Какой пунктирный график совместить" data-targets>
+					{TARGETS.map((_, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-target={i}>{i + 1}</button>)}
+				</div>
+			</div>
+			<p class="g7__msg si-msg" aria-live="polite" data-msg></p>
+		</div>
+	</div>
+</figure>
+
+<style is:global>
+	.si-formula {
+		min-height: 3.6em;
+		display: grid;
+		place-items: center;
+		font-size: 1.15rem;
+		color: var(--sl-color-white);
+	}
+	.si-msg {
+		min-height: 3.4em;
+	}
+	/* a fraction is taller than a number: the lines keep one height */
+	[data-wavelab] .g7__lines li {
+		display: grid;
+		align-items: center;
+		min-height: 3.2em;
+	}
+	.g7__slider .si-word {
+		color: var(--si, inherit);
+	}
+</style>
+
+<script>
+	import { fmtTrim, k as katex, segment, tex } from '../g7/kit';
+	import { num, plane } from '../../math/live';
+	import { END, SPEC, TARGETS } from './targets';
+	import { TAU, piTex, piText, sameWave, value, type Wave } from './wave';
+
+	const LOW = -5.8; // the height of the period under the graph
+	const n = (v: number) => tex(fmtTrim(v));
+	for (const root of document.querySelectorAll<HTMLElement>('[data-wavelab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const input = (key: string) => $<HTMLInputElement>(`[data-in="${key}"]`);
+		let target = 0;
+
+		const draw = () => {
+			const [A, parts, quarter] = ['A', 'w', 'f0'].map((key) => Number(input(key).value)); // ω in parts of π, φ₀ in quarters of π
+			const wave: Wave = { A, w: parts * Math.PI, f0: (quarter * Math.PI) / 4 };
+			const T = 2 / parts;
+			const x0 = value(wave, 0);
+			p.curve('target', (t) => value(TARGETS[target], t), { color: 'ink', dash: true, to: END, n: 300 });
+			p.curve('wave', (t) => value(wave, t), { color: 'red', to: END, n: 300 });
+			let crest = (Math.PI / 2 - wave.f0!) / wave.w; // the first one after t = 0
+			while (crest < -1e-9) crest += T;
+			p.path('A', [[crest, 0], [crest, A]], { color: 'gold' });
+			p.text('A', [crest, A / 2], '<tspan class="t-i">A</tspan>', { dx: 6, dy: 5, color: 'gold' });
+			// after one period the wave comes back to the height it had at t = 0; the longest period, 4 с, is as long as the graph
+			p.path('T', [[0, LOW], [T, LOW]], { color: 'violet', thin: true });
+			p.path('back', [[T, LOW - 0.3], [T, x0]], { color: 'violet', dash: true });
+			p.text('T', [T / 2, LOW], '<tspan class="t-i">T</tspan>', { anchor: 'middle', dy: -5, color: 'violet' });
+			p.dot('zero', [0, x0], { color: 'green' });
+			p.dot('back', [T, x0], { color: 'violet' });
+
+			const sin = `${A === 1 ? '' : n(A)}\\sin`;
+			const w = parts === 1 ? '\\pi' : `${n(parts)}\\pi`;
+			const f0 = quarter ? ` ${quarter < 0 ? '-' : '+'} ${piTex(quarter, 4)}` : '';
+			$('[data-formula-now]').innerHTML = katex(`x = ${sin}${f0 ? `\\left(${w} t${f0}\\right)` : ` ${w} t`}`);
+			$('[data-out="A"]').textContent = `${num(A)} см`;
+			$('[data-out="w"]').textContent = `${parts === 1 ? '' : num(parts)}π рад/с`;
+			$('[data-out="f0"]').textContent = piText(quarter, 4);
+			$('[data-calc]').innerHTML = [`T = \\dfrac{2\\pi}{\\omega} = \\dfrac{2\\pi}{${w}} = ${n(T)}~\\text{с}`, `\\nu = \\dfrac{1}{T} = ${n(1 / T)}~\\text{Гц}`, `t = 0:\\; x = ${sin} ${quarter < 0 ? `\\left(-${piTex(quarter, 4)}\\right)` : piTex(quarter, 4)} = ${n(x0)}~\\text{см}`]
+				.map((s) => `<li>${katex(s)}</li>`)
+				.join('');
+			const hit = sameWave(wave, TARGETS[target]);
+			const msg = $('[data-msg]');
+			msg.classList.toggle('is-right', hit);
+			msg.textContent = hit ? 'Совпало: под графиком — формула пунктирной линии.' : 'Подберите числа так, чтобы красный график лёг на пунктир.';
+		};
+		for (const i of root.querySelectorAll('input')) i.addEventListener('input', draw);
+		segment($('[data-targets]'), (b) => {
+			target = Number(b.dataset.target);
+			draw();
+		});
+		draw();
+	}
+</script>
