@@ -1,0 +1,185 @@
+---
+/**
+ * «Во сколько раз изменится»: a formula of the textbook is chosen, every quantity gets a factor from 1/3 to 3. The drawing is a ladder of factors with
+ * equal steps for «в 3 раза» (1/81 … 81): each quantity moves the result to the right or to the left, the blue arrow is the sum of these moves.
+ * Below, the factors stand in place of the letters. The formulas and the exact arithmetic are in factors.ts.
+ */
+import { tex } from '../../formulas/render';
+import PropStyles from './PropStyles.astro';
+import { CHOICES, LAWS } from './factors';
+
+const X = (power: number) => 170 + 36 * power; // the place of 3^power
+const TICKS = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+const nameOf = (p: number) => (p < 0 ? `1/${3 ** -p}` : String(3 ** p));
+---
+
+<PropStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-factorlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 236" role="img" aria-label="Лестница множителей: вправо от единицы величина растёт, влево убывает" data-fs-main>
+			<path class="pr-dash" d={`M${X(0)} 34V196`}></path>
+			<text class="pr-name" x={X(0) - 12} y="20" text-anchor="end">← меньше</text>
+			<text class="pr-name" x={X(0) + 12} y="20">больше →</text>
+			<path class="pr-ink" d="M14 196H326"></path>
+			{TICKS.map((p) => <><path class="pr-ink" d={`M${X(p)} 191v10`} /><text class="t-num" x={X(p)} y="219" text-anchor="middle">{nameOf(p)}</text></>)}
+			<g data-hops></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Формула" data-cases>
+				{LAWS.map((l, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{l.button}</button>)}
+			</div>
+			<p class="pr-factor__law">{LAWS.map((l, i) => <span hidden={i > 0} data-law={i} set:html={tex(l.tex)} />)}</p>
+			<div class="pr-factor__rows" data-rows>
+				{[0, 1, 2].map((r) => (
+					<div class="pr-factor__row" data-row={r}>
+						<span class="pr-factor__q"></span>
+						<div class="g7__seg" role="group">
+							{CHOICES.map(({ n, d }, i) => <button type="button" class="g7__btn" aria-pressed={i === 2} data-f={i}>{d === 1 ? `×${n}` : `:${d}`}</button>)}
+						</div>
+					</div>
+				))}
+			</div>
+		</div>
+	</div>
+	<div class="pr-factor__calc" aria-live="polite">
+		<div class="pr-factor__tex" data-ratio></div>
+		<p class="g7__msg pr-factor__msg" data-msg></p>
+	</div>
+</figure>
+
+<style is:global>
+	.pr-factor__law {
+		display: grid;
+		align-items: center;
+		min-height: 3.3rem;
+		margin: 0;
+		font-size: 1.1rem;
+		text-align: center;
+		color: var(--sl-color-white);
+	}
+	.pr-factor__rows {
+		display: grid;
+		gap: 0.4rem;
+		min-height: 7.6rem;
+		align-content: start;
+	}
+	.pr-factor__row {
+		display: grid;
+		grid-template-columns: 2.2rem minmax(0, 1fr);
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.pr-factor__row[hidden] {
+		display: none;
+	}
+	.pr-factor__q {
+		color: var(--ig-v);
+		text-align: center;
+	}
+	.pr-factor__row .g7__btn {
+		padding-inline: 0.2rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.pr-factor__row .g7__seg {
+		flex-wrap: nowrap;
+	}
+	.pr-factor__calc {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+		margin-top: 0.75rem;
+	}
+	.pr-factor__tex {
+		display: grid;
+		place-items: center;
+		min-height: 5.2rem;
+		font-size: 1.1rem;
+		color: var(--sl-color-white);
+	}
+	.pr-factor__msg {
+		font-weight: 600;
+		text-align: center;
+	}
+	.pr-hop {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.pr-hop.is-sum {
+		stroke: var(--g7-blue);
+		stroke-width: 4;
+	}
+</style>
+
+<script>
+	import katex from 'katex';
+	import { segment } from '../g7/kit';
+	import { CHOICES, inWords, LAWS, ratioTex, total, type Fraction, type Quantity } from './factors';
+
+	const math = (s: string) =>
+		katex.renderToString(s, { throwOnError: false, strict: 'ignore', trust: (c: { command: string }) => c.command === '\\htmlClass', macros: { '\\gold': '\\htmlClass{pr-x}{#1}' } });
+	const X = (factor: number) => 170 + (36 * Math.log(factor)) / Math.log(3);
+	const f = (v: number) => v.toFixed(1);
+	const place = (r: number) => 58 + 32 * r; // the height of a row of the ladder
+	const letter = (q: Quantity) => `<tspan class="t-i" font-size="17">${q.letter}</tspan>${q.sub ? `<tspan dy="4" font-size="12">${q.sub}</tspan><tspan dy="-4">\u200a</tspan>` : ''}`;
+
+	/** an arrow from one factor to another; nothing but a dot when the factor is 1 */
+	const hop = (from: number, to: number, y: number, sum = false) => {
+		const [a, b] = [X(from), X(to)];
+		const color = sum ? 'blue' : 'gold';
+		if (Math.abs(b - a) < 0.5) return `<circle class="pr-${color}-fill" cx="${f(a)}" cy="${y}" r="${sum ? 5 : 4}"/>`;
+		const s = Math.sign(b - a);
+		const h = Math.min(sum ? 11 : 9, Math.abs(b - a));
+		return `<path class="pr-hop${sum ? ' is-sum' : ''}" d="M${f(a)} ${y}H${f(b - s * h)}"/><path class="pr-${color}-fill" d="M${f(b)} ${y}l${f(-s * h)} ${f(-h * 0.55)}v${f(h * 1.1)}z"/>`;
+	};
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-factorlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const rows = [...root.querySelectorAll<HTMLElement>('[data-row]')];
+		let law = LAWS[0];
+		let chosen: Fraction[] = [];
+
+		const draw = () => {
+			let at = 1;
+			let out = '';
+			law.quantities.forEach((q, i) => {
+				const to = at * (chosen[i].n / chosen[i].d) ** q.power;
+				const y = place(i);
+				// the letter stands behind the end of the arrow, on the side where it goes
+				const right = to > at || (to === at && at >= 1);
+				out += `<path class="pr-dash" d="M${f(X(to))} ${y}V${place(i + 1)}"/>${hop(at, to, y)}<text class="t-halo pr-tx" x="${f(X(to) + (right ? 9 : -9))}" y="${y + 5}" text-anchor="${right ? 'start' : 'end'}">${letter(q)}</text>`;
+				at = to;
+			});
+			const y = place(law.quantities.length);
+			const right = at >= 1;
+			out += `${hop(1, at, y, true)}<text class="t-halo pr-ty" x="${f(X(at) + (right ? 10 : -10))}" y="${y + 5}" text-anchor="${right ? 'start' : 'end'}"><tspan class="t-i" font-size="17">${law.head}</tspan>${law.headSub ? `<tspan dy="4" font-size="12">${law.headSub}</tspan>` : ''}</text>`;
+			$('[data-hops]').innerHTML = out;
+			$('[data-ratio]').innerHTML = math(ratioTex(law, chosen));
+			$('[data-msg]').textContent = `${law.name} ${inWords(total(law, chosen).value)}.`;
+		};
+		const show = (i: number) => {
+			law = LAWS[i];
+			chosen = law.quantities.map(() => ({ n: 1, d: 1 }));
+			root.querySelectorAll<HTMLElement>('[data-law]').forEach((e, k) => (e.hidden = k !== i));
+			rows.forEach((r, k) => {
+				const q = law.quantities[k];
+				r.hidden = !q;
+				if (!q) return;
+				r.querySelector('.pr-factor__q')!.innerHTML = math(q.tex);
+				r.querySelector('[role="group"]')!.setAttribute('aria-label', q.name);
+				r.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-pressed', String(n === 2)));
+			});
+			draw();
+		};
+		rows.forEach((r, k) =>
+			segment(r, (b) => {
+				chosen[k] = CHOICES[Number(b.dataset.f)];
+				draw();
+			}),
+		);
+		segment($('[data-cases]'), (b) => show(Number(b.dataset.case)));
+		show(0);
+	}
+</script>
