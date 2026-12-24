@@ -1,0 +1,124 @@
+---
+/**
+ * «Угол или размер»: a right triangle on paper with cells of 1 см. The upper vertex is pulled round the vertex of α (the hypotenuse keeps its length, the angle
+ * goes from 10° to 80° in whole degrees); the vertex of the right angle is pulled along the base (the angle stays, the hypotenuse goes from 4 to 10 см in whole
+ * centimeters). Beside: the three sides to 0,01 см and the three ratios to 0,01, all from the exact angle.
+ */
+import TrigStyles from './TrigStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { SPEC } from './triangle';
+---
+
+<TrigStyles />
+<figure class="g7 fs2 fs2--wide trilab not-content" data-trilab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 292" role="group" aria-label="Прямоугольный треугольник на клетчатой бумаге, две вершины которого можно двигать">
+			<Plane spec={SPEC} />
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__read">
+				<li><span>угол <i>α</i></span><b data-out="alpha"></b></li>
+				<li><span class="tri-word tri-opp">противолежащий катет <i>a</i></span><b data-out="a"></b></li>
+				<li><span class="tri-word tri-adj">прилежащий катет <i>b</i></span><b data-out="b"></b></li>
+				<li><span class="tri-word tri-hyp">гипотенуза <i>c</i></span><b data-out="c"></b></li>
+			</ul>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Верхняя вершина меняет угол, вершина прямого угла — размер треугольника. Сторона клетки — 1&nbsp;см.</figcaption>
+</figure>
+
+<style is:global>
+	.trilab :is(.pl__axis, .pl__head, .pl__n, .pl__name) {
+		display: none;
+	}
+	.trilab .pl__line {
+		stroke-width: 3.4;
+	}
+	.trilab .pl__line.is-thin {
+		stroke-width: 1.5;
+	}
+	.g7__svg .pl__t .t-side {
+		font-size: 20px;
+	}
+</style>
+
+<script>
+	import { fmt, k as katex, tex } from '../g7/kit';
+	import { plane, sample, type Pt } from '../../math/live';
+	import { RAD, clamp } from './geom';
+	import { ANGLE, HYP } from './triangle';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-trilab]')) {
+		const p = plane(root.querySelector<SVGGElement>('[data-plane]')!);
+		const out = (key: string, text: string) => (root.querySelector(`[data-out="${key}"]`)!.textContent = text);
+		let alpha: number = ANGLE.from;
+		let c: number = HYP.from;
+		const sides = () => ({ a: c * Math.sin(alpha * RAD), b: c * Math.cos(alpha * RAD) });
+		const top = (): Pt => [sides().b, sides().a];
+		const foot = (): Pt => [sides().b, 0];
+		// one press of an arrow key: one degree for the upper vertex, one centimeter of the hypotenuse for the other
+		const turn: Pt = [0, 0];
+		const slide: Pt = [0, 0];
+
+		const draw = () => {
+			const { a, b } = sides();
+			const mid = alpha * RAD * 0.5;
+			const far = clamp(0.5 / Math.sin(mid), 1.7, c * 0.55);
+			p.path('arc', sample((v) => v, 0, alpha * RAD, 24).map(([v]) => [1.2 * Math.cos(v), 1.2 * Math.sin(v)]), { color: 'ink', thin: true });
+			const s = Math.min(0.45, a / 3, b / 3);
+			p.path('corner', [[b - s, 0], [b - s, s], [b, s]], { color: 'ink', thin: true });
+			p.path('b', [[0, 0], [b, 0]], { color: 'blue' });
+			p.path('a', [[b, 0], [b, a]], { color: 'red' });
+			p.path('c', [[0, 0], [b, a]], { color: 'gold' });
+			const side = (name: string) => `<tspan class="t-i t-side">${name}</tspan>`;
+			// in a narrow triangle the letter stands beside the vertex
+			const inside = far * Math.sin(mid) > 0.42 && far * Math.cos(mid) < b - 0.5;
+			p.text('alpha', inside ? [far * Math.cos(mid), far * Math.sin(mid)] : [0, 0], '<tspan class="t-i">α</tspan>', inside ? { anchor: 'middle', dy: 5 } : { anchor: 'end', dx: -8, dy: 5 });
+			p.text('a', [b, a / 2], side('a'), { dx: 9, dy: 5, color: 'red' });
+			p.text('b', [b / 2, 0], side('b'), { anchor: 'middle', dy: 19, color: 'blue' });
+			p.text('c', [b / 2, a / 2], side('c'), { anchor: 'end', dx: -9 * Math.sin(alpha * RAD), dy: -8, color: 'gold' });
+
+			out('alpha', `${alpha}°`);
+			out('a', `${fmt(a, 2)} см`);
+			out('b', `${fmt(b, 2)} см`);
+			out('c', `${fmt(c, 2)} см`);
+			const n = (v: number) => tex(fmt(v, 2));
+			const line = (name: string, over: string, under: string, x: number, y: number) =>
+				`<li class="is-key">${katex(`${name}\\alpha = \\dfrac{${over}}{${under}} = \\dfrac{${n(x)}}{${n(y)}} \\approx ${n(x / y)}`)}</li>`;
+			root.querySelector('[data-calc]')!.innerHTML = line('\\sin', 'a', 'c', a, c) + line('\\cos', 'b', 'c', b, c) + line('\\mathrm{tg}\\,', 'a', 'b', a, b);
+
+			turn[0] = a / Math.tan((alpha - 1) * RAD) - b;
+			turn[1] = b * Math.tan((alpha + 1) * RAD) - a;
+			slide[0] = Math.cos(alpha * RAD);
+		};
+		const putTop = p.handle('top', {
+			name: 'Верхняя вершина: угол α',
+			at: top(),
+			step: turn,
+			say: () => `${alpha} градусов`,
+			move: ([x, y]) => {
+				alpha = clamp(Math.round(Math.atan2(Math.max(y, 0), Math.max(x, 0)) / RAD), ANGLE.min, ANGLE.max);
+				draw();
+				putFoot(foot());
+				return top();
+			},
+		});
+		const putFoot = p.handle('foot', {
+			name: 'Вершина прямого угла: размер треугольника',
+			at: foot(),
+			step: slide,
+			say: () => `гипотенуза ${c} сантиметров`,
+			color: 'blue',
+			move: ([x]) => {
+				c = clamp(Math.round(x / Math.cos(alpha * RAD)), HYP.min, HYP.max);
+				draw();
+				putTop(top());
+				return foot();
+			},
+		});
+		draw();
+		putTop(top());
+		putFoot(foot());
+	}
+</script>

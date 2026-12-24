@@ -1,0 +1,166 @@
+---
+/**
+ * «Наклоните доску»: a crate of 10 кг (mg = 100 Н, g = 10 м/с²) on a smooth board, held by a rope along the board. The end of the board is pulled from 0° to 90°
+ * in whole degrees. The weight mg (gold) is split into mg sin α along the board (red) and mg cos α across it (blue); 0,8 px per Н. The buttons give the same tilt by
+ * its angle α with the horizontal or by its angle β = 90° − α with the vertical: the two functions change places, the forces stay.
+ */
+import TrigStyles from './TrigStyles.astro';
+import Plane from '../../math/Plane.astro';
+import { VIEW } from './slope';
+---
+
+<TrigStyles />
+<figure class="g7 fs2 fs2--wide tri-bare slopelab not-content" data-slopelab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} role="group" aria-label="Ящик на гладкой доске, наклон которой можно менять; стрелками показаны сила тяжести и две её составляющие">
+			<path class="tri-ground" d={`M0 ${VIEW.pivot[1] + 5}H${VIEW.w}V${VIEW.h}H0Z`} />
+			<path class="tri-ground-line" d={`M0 ${VIEW.pivot[1] + 5}H${VIEW.w}`} />
+			<path class="tri-dash" data-vertical />
+			<path class="tri-mark" data-angle />
+			<g data-board>
+				<path class="slopelab__board" d={`M0 0H${VIEW.board}`} />
+				<path class="tri-rope" d={`M${VIEW.crate + 22} -17H${VIEW.board - 14}M${VIEW.board - 14} 0V-22`} />
+				<rect class="tri-wood" x={VIEW.crate - 22} y="-33" width="44" height="30" rx="2" />
+				<path class="slopelab__plank" d={`M${VIEW.crate - 22} -23h44M${VIEW.crate - 22} -13h44`} />
+			</g>
+			<path class="tri-dash" data-frame />
+			{['hyp', 'adj', 'opp'].map((s) => <g class={`tri-${s}`}><path class="tri-line" data-line={s} /><path class="tri-head" data-head={s} /></g>)}
+			<Plane spec={{ box: [0, 0, VIEW.w, VIEW.h], x: { max: VIEW.w, step: VIEW.w, letter: 'x' }, y: { max: VIEW.h, step: VIEW.h, letter: 'y' } }} />
+		</svg>
+		<div class="g7__side">
+			<p class="g7__label">Угол отсчитан</p>
+			<div class="g7__seg" role="group" aria-label="Как задан наклон доски" data-given>
+				<button type="button" class="g7__btn" aria-pressed="true" data-from="level">от горизонтали</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-from="plumb">от вертикали</button>
+			</div>
+			<div class="slopelab__row tri-opp">
+				<p>Вдоль доски</p>
+				<div class="slopelab__bar"><span data-bar="opp"></span></div>
+				<div data-calc="opp"></div>
+			</div>
+			<div class="slopelab__row tri-adj">
+				<p>Поперёк доски</p>
+				<div class="slopelab__bar"><span data-bar="adj"></span></div>
+				<div data-calc="adj"></div>
+			</div>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните конец доски. Масса ящика 10&nbsp;кг, <i>g</i>&nbsp;=&nbsp;10&nbsp;м/с², сила тяжести <i>mg</i>&nbsp;=&nbsp;100&nbsp;Н. Трения нет, ящик держит верёвка.</figcaption>
+</figure>
+
+<style is:global>
+	.slopelab__board {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 6;
+		stroke-linecap: round;
+	}
+	.slopelab__plank {
+		fill: none;
+		stroke: var(--g7-wood-dark);
+		stroke-width: 1.2;
+	}
+	.slopelab__row {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0.5rem 0.7rem 0.55rem;
+		border-radius: 0.6rem;
+		background: var(--sl-color-gray-6);
+		font-size: var(--sl-text-sm);
+	}
+	.slopelab__row p {
+		margin: 0;
+		font-weight: 600;
+		color: var(--tri);
+	}
+	.slopelab__bar {
+		height: 0.7rem;
+		border-radius: 0.35rem;
+		background: color-mix(in srgb, var(--tri) 16%, transparent);
+	}
+	.slopelab__bar span {
+		display: block;
+		height: 100%;
+		border-radius: 0.35rem;
+		background: var(--tri);
+	}
+	.slopelab__row .katex {
+		font-size: 1em;
+	}
+</style>
+
+<script>
+	import { fmt, fmtTrim, k as katex, segment, set, tex } from '../g7/kit';
+	import { plane, type Pt } from '../../math/live';
+	import { RAD, arc, arrow, clamp, polar } from './geom';
+	import { VIEW, WEIGHT } from './slope';
+
+	const PX = 0.8; // px per newton
+	for (const root of document.querySelectorAll<HTMLElement>('[data-slopelab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const up = ([x, y]: Pt): Pt => [x, VIEW.h - y]; // the plane counts upwards
+		const pivot = VIEW.pivot;
+		let alpha = 25;
+		let plumb = false;
+		const end = () => up(polar(pivot, VIEW.board, alpha));
+		const step: Pt = [0, 0]; // one press of an arrow key: one degree
+
+		const draw = () => {
+			const [sin, cos] = [Math.sin(alpha * RAD), Math.cos(alpha * RAD)];
+			$('[data-board]').setAttribute('transform', `translate(${pivot[0]} ${pivot[1]}) rotate(${-alpha})`);
+			const o = polar(polar(pivot, VIEW.crate, alpha), 18, alpha + 90);
+			const tips = {
+				hyp: polar(o, WEIGHT * PX, -90),
+				opp: polar(o, WEIGHT * PX * sin, alpha + 180),
+				adj: polar(o, WEIGHT * PX * cos, alpha - 90),
+			};
+			for (const [key, tip] of Object.entries(tips)) {
+				const { line, head } = arrow(o, tip);
+				$(`[data-line="${key}"]`).setAttribute('d', line);
+				$(`[data-head="${key}"]`).setAttribute('d', head);
+			}
+			$('[data-frame]').setAttribute('d', `M${tips.opp.join(' ')}L${tips.hyp.join(' ')}L${tips.adj.join(' ')}`);
+			set($('[data-vertical]'), { d: plumb ? `M${pivot[0]} ${pivot[1]}V26` : '' });
+			set($('[data-angle]'), { d: plumb ? (alpha < 90 ? arc(pivot, 34, alpha, 90) : '') : alpha > 0 ? arc(pivot, 40, 0, alpha) : '' });
+			// the angle is written where no arrow comes: under the ground line, or to the left of the vertical
+			if (plumb) p.text('angle', up(pivot), `<tspan class="t-i">β</tspan> = ${90 - alpha}°`, { anchor: 'end', dx: -9, dy: -10 });
+			else p.text('angle', up(pivot), `<tspan class="t-i">α</tspan> = ${alpha}°`, { dx: 14, dy: 28 });
+			p.text('mg', up(tips.hyp), '<tspan class="t-i">mg</tspan>', { anchor: 'middle', dy: 17, color: 'gold' });
+
+			const letter = plumb ? '\\beta' : '\\alpha';
+			const row = (key: string, fn: string, share: number) => {
+				$<HTMLElement>(`[data-bar="${key}"]`).style.width = `${share * 100}%`;
+				const exact = Math.abs(share * 10 - Math.round(share * 10)) < 1e-9; // sin 0°, 30°, 90°
+				$(`[data-calc="${key}"]`).innerHTML = katex(`mg\\${fn}${letter} = ${WEIGHT} \\cdot ${tex(exact ? fmtTrim(share, 1) : fmt(share, 3))} ${exact ? '=' : '\\approx'} ${tex(fmt(WEIGHT * share, 0))}~\\text{Н}`);
+			};
+			row('opp', plumb ? 'cos' : 'sin', sin);
+			row('adj', plumb ? 'sin' : 'cos', cos);
+
+			const [x, y] = [VIEW.board * cos, VIEW.board * sin];
+			step[0] = alpha > 1 ? y / Math.tan((alpha - 1) * RAD) - x : 2 * VIEW.board;
+			step[1] = alpha < 89 ? x * Math.tan((alpha + 1) * RAD) - y : 2 * VIEW.board;
+			if (alpha === 90) step[0] = VIEW.board * Math.tan(RAD);
+			if (alpha === 0) step[1] = VIEW.board * Math.tan(RAD);
+		};
+		const put = p.handle('end', {
+			name: 'Конец доски: угол наклона',
+			at: end(),
+			step,
+			say: () => `наклон ${alpha} градусов`,
+			color: 'ink',
+			move: (to) => {
+				const [x, y] = [to[0] - pivot[0], VIEW.h - to[1]];
+				alpha = clamp(Math.round(Math.atan2(pivot[1] - y, x) / RAD), 0, 90);
+				draw();
+				return end();
+			},
+		});
+		segment($('[data-given]'), (b) => {
+			plumb = b.dataset.from === 'plumb';
+			draw();
+		});
+		draw();
+		put(end());
+	}
+</script>

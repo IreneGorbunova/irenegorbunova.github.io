@@ -1,0 +1,84 @@
+---
+/**
+ * «Дуга, синус и тангенс»: a sector of radius 1 whose angle is pulled from 40° to 1°. The arc (the angle in radians) is green, the perpendicular (the sine) red, the
+ * piece of the tangent line (the tangent) violet. Beside: the three numbers and by how many per cent the sine and the tangent differ from the angle.
+ */
+import TrigStyles from './TrigStyles.astro';
+import Plane from '../../math/Plane.astro';
+import type { PlaneSpec } from '../../math/plane';
+
+const R = 280; // px of the radius
+const spec: PlaneSpec = { box: [14, 262 - 0.86 * R, 1.08 * R, 0.86 * R], x: { max: 1.08, step: 1, letter: 'x' }, y: { max: 0.86, step: 1, letter: 'y' } };
+---
+
+<TrigStyles />
+<figure class="g7 fs2 fs2--wide tri-bare smalllab not-content" data-smalllab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 282" role="group" aria-label="Сектор круга, угол которого можно менять: дуга, перпендикуляр и отрезок касательной">
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__read">
+				<li><span>угол <i>α</i></span><b data-out="deg"></b></li>
+				<li><span class="tri-word tri-opp">sin&nbsp;<i>α</i></span><b data-out="sin"></b></li>
+				<li><span class="tri-word tri-arc">дуга: <i>α</i> в радианах</span><b data-out="rad"></b></li>
+				<li><span class="tri-word tri-tg">tg&nbsp;<i>α</i></span><b data-out="tg"></b></li>
+				<li class="is-key"><span>синус меньше <i>α</i> на</span><b data-out="less"></b></li>
+				<li class="is-key"><span>тангенс больше <i>α</i> на</span><b data-out="more"></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните точку на дуге вниз. Радиус принят за единицу.</figcaption>
+</figure>
+
+<script>
+	import { fmt } from '../g7/kit';
+	import { plane, sample, type Pt } from '../../math/live';
+	import { RAD, clamp } from './geom';
+
+	/** two significant digits are enough for a difference */
+	const percent = (v: number) => `${fmt(v, v >= 10 ? 0 : v >= 1 ? 1 : v >= 0.1 ? 2 : 3)} %`;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-smalllab]')) {
+		const p = plane(root.querySelector<SVGGElement>('[data-plane]')!);
+		const out = (key: string, text: string) => (root.querySelector(`[data-out="${key}"]`)!.textContent = text);
+		let deg = 40;
+		const at = (): Pt => [Math.cos(deg * RAD), Math.sin(deg * RAD)];
+		const step: Pt = [0, 0]; // one press of an arrow key: one degree
+		const draw = () => {
+			const a = deg * RAD;
+			const [x, y] = at();
+			const tg = Math.tan(a);
+			p.path('radii', [[1, 0], [0, 0], [1, tg]], { color: 'ink', thin: true });
+			p.path('tg', [[1, 0], [1, tg]], { color: 'violet' });
+			p.path('arc', sample((v) => v, 0, a, 40).map(([v]) => [Math.cos(v), Math.sin(v)]), { color: 'green' });
+			p.path('sin', [[x, 0], [x, y]], { color: 'red' });
+			// below 12° the names have no room beside the lines
+			const wide = deg >= 12;
+			p.text('tg', [1, tg / 2], wide ? 'tg <tspan class="t-i">α</tspan>' : '', { dx: 6, dy: 5, color: 'violet' });
+			p.text('sin', [x, y / 2], wide ? 'sin <tspan class="t-i">α</tspan>' : '', { dx: -7, dy: 5, anchor: 'end', color: 'red' });
+			p.text('one', [0.4, 0], '1', { dy: 15, anchor: 'middle' });
+			out('deg', `${deg}°`);
+			out('sin', fmt(Math.sin(a), 4));
+			out('rad', fmt(a, 4));
+			out('tg', fmt(tg, 4));
+			out('less', percent((1 - Math.sin(a) / a) * 100));
+			out('more', percent((tg / a - 1) * 100));
+			step[0] = deg > 1 ? y / Math.tan((deg - 1) * RAD) - x : 0;
+			step[1] = x * Math.tan((deg + 1) * RAD) - y;
+		};
+		const put = p.handle('end', {
+			name: 'Точка на дуге: угол α',
+			at: at(),
+			step,
+			say: () => `${deg} градусов`,
+			color: 'green',
+			move: ([x, y]) => {
+				deg = clamp(Math.round(Math.atan2(y, Math.max(x, 0.01)) / RAD), 1, 40);
+				draw();
+				return at();
+			},
+		});
+		draw();
+		put(at());
+	}
+</script>
