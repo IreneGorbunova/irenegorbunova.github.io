@@ -8,7 +8,7 @@ export interface Thing {
 }
 export const THINGS: Thing[] = [
 	{ id: 'galaxy', name: 'Галактика', size: 'диаметр', exp: 21 },
-	{ id: 'year', name: 'световой год', size: 'расстояние', exp: 16 },
+	{ id: 'year', name: 'световой год', size: 'расстояние, которое свет проходит за год', exp: 16 },
 	{ id: 'orbit', name: 'до Солнца', size: 'расстояние от Земли', exp: 11 },
 	{ id: 'sun', name: 'Солнце', size: 'диаметр', exp: 9 },
 	{ id: 'earth', name: 'Земля', size: 'диаметр', exp: 7 },
@@ -20,7 +20,7 @@ export const THINGS: Thing[] = [
 	{ id: 'bacterium', name: 'бактерия', size: 'длина', exp: -6 },
 	{ id: 'virus', name: 'вирус', size: 'диаметр', exp: -7 },
 	{ id: 'atom', name: 'атом', size: 'диаметр', exp: -10 },
-	{ id: 'nucleus', name: 'ядро атома', size: 'диаметр', exp: -15 },
+	{ id: 'nucleus', name: 'ядро водорода', size: 'диаметр', exp: -15 },
 ];
 export const AXIS = 170;
 export const STEP = 9; // px for one power of ten

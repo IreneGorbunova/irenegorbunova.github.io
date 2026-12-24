@@ -36,12 +36,15 @@ export const bestLine = ({ points, slip }: FitCase): Line => {
 	const k = good.reduce((s, [x, y]) => s + (x - mx) * (y - my), 0) / good.reduce((s, [x]) => s + (x - mx) ** 2, 0);
 	return { k, b: my - k * mx };
 };
-/** Where the points stand: above the line, below it, and how many crosses the line goes through. */
+/**
+ * Where the points stand: above the line, below it, and how many crosses the line goes through. A cross is two bars: the line meets it when it passes the point
+ * within ΔU up and down or within ΔI to the sides (that is |k|·ΔI up and down); 0,02 В more is the thickness of the drawn line.
+ */
 export const judge = (points: Pt[], { k, b }: Line) => {
 	const off = points.map(([x, y]) => y - (k * x + b));
 	return {
 		above: off.filter((d) => d > 0.02).length,
 		below: off.filter((d) => d < -0.02).length,
-		crossed: off.filter((d) => Math.abs(d) <= ERROR[1] + Math.abs(k) * ERROR[0]).length,
+		crossed: off.filter((d) => Math.abs(d) <= Math.max(ERROR[1], Math.abs(k) * ERROR[0]) + 0.02).length,
 	};
 };

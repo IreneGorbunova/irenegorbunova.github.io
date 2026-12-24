@@ -22,8 +22,8 @@ interface HandleOptions {
 	/** for a screen reader: «Точка A» */
 	name: string;
 	at: Pt;
-	/** the shift of one press of an arrow key */
-	step: Pt;
+	/** the shift of one press of an arrow key, or the place where a key sends the handle ([±1, 0] or [0, ±1]): for an angle, whose steps are not equal shifts */
+	step: Pt | ((key: Pt) => Pt);
 	/** the pupil has pulled the handle to this place; returns where it really goes (on a node of the grid, on the curve) */
 	move: (to: Pt) => Pt;
 	/** what a screen reader says after a move */
@@ -101,10 +101,10 @@ export const plane = (g: SVGGElement) => {
 			const go = (to: Pt) => put(o.move(to));
 			drag(h, svg, { move: (p) => go([sc.x(p.x), sc.y(p.y)]) });
 			h.addEventListener('keydown', (e) => {
-				const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[(e as KeyboardEvent).key];
+				const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, Pt>)[(e as KeyboardEvent).key];
 				if (!d) return;
 				e.preventDefault();
-				go([at[0] + d[0] * o.step[0], at[1] + d[1] * o.step[1]]);
+				go(typeof o.step === 'function' ? o.step(d) : [at[0] + d[0] * o.step[0], at[1] + d[1] * o.step[1]]);
 			});
 			put(at);
 			handles.set(key, put);

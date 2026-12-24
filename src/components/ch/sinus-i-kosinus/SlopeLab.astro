@@ -3,9 +3,11 @@
  * «Наклоните доску»: a crate of 10 кг (mg = 100 Н, g = 10 м/с²) on a smooth board, held by a rope along the board. The end of the board is pulled from 0° to 90°
  * in whole degrees. The weight mg (gold) is split into mg sin α along the board (red) and mg cos α across it (blue); 0,8 px per Н. The buttons give the same tilt by
  * its angle α with the horizontal or by its angle β = 90° − α with the vertical: the two functions change places, the forces stay.
+ * The same angle is marked at the crate: α between mg and the part across the board, β between mg and the part along it.
  */
 import TrigStyles from './TrigStyles.astro';
 import Plane from '../../math/Plane.astro';
+import { vlabSvg } from '../elektrostatika/vlab';
 import { VIEW } from './slope';
 ---
 
@@ -24,7 +26,10 @@ import { VIEW } from './slope';
 				<path class="slopelab__plank" d={`M${VIEW.crate - 22} -23h44M${VIEW.crate - 22} -13h44`} />
 			</g>
 			<path class="tri-dash" data-frame />
+			<path class="tri-dash" data-side />
+			<path class="tri-mark" data-same />
 			{['hyp', 'adj', 'opp'].map((s) => <g class={`tri-${s}`}><path class="tri-line" data-line={s} /><path class="tri-head" data-head={s} /></g>)}
+			<g data-weight set:html={vlabSvg('g', '', 'vl--gold', 18, '', 'm')} />
 			<Plane spec={{ box: [0, 0, VIEW.w, VIEW.h], x: { max: VIEW.w, step: VIEW.w, letter: 'x' }, y: { max: VIEW.h, step: VIEW.h, letter: 'y' } }} />
 		</svg>
 		<div class="g7__side">
@@ -93,9 +98,8 @@ import { VIEW } from './slope';
 	import { fmt, fmtTrim, k as katex, segment, set, tex } from '../g7/kit';
 	import { plane, type Pt } from '../../math/live';
 	import { RAD, arc, arrow, clamp, polar } from './geom';
-	import { VIEW, WEIGHT } from './slope';
+	import { PX, VIEW, WEIGHT, sameAngle, weightName } from './slope';
 
-	const PX = 0.8; // px per newton
 	for (const root of document.querySelectorAll<HTMLElement>('[data-slopelab]')) {
 		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
 		const p = plane($<SVGGElement>('[data-plane]'));
@@ -103,8 +107,7 @@ import { VIEW } from './slope';
 		const pivot = VIEW.pivot;
 		let alpha = 25;
 		let plumb = false;
-		const end = () => up(polar(pivot, VIEW.board, alpha));
-		const step: Pt = [0, 0]; // one press of an arrow key: one degree
+		const end = (deg = alpha) => up(polar(pivot, VIEW.board, deg));
 
 		const draw = () => {
 			const [sin, cos] = [Math.sin(alpha * RAD), Math.cos(alpha * RAD)];
@@ -126,7 +129,14 @@ import { VIEW } from './slope';
 			// the angle is written where no arrow comes: under the ground line, or to the left of the vertical
 			if (plumb) p.text('angle', up(pivot), `<tspan class="t-i">β</tspan> = ${90 - alpha}°`, { anchor: 'end', dx: -9, dy: -10 });
 			else p.text('angle', up(pivot), `<tspan class="t-i">α</tspan> = ${alpha}°`, { dx: 14, dy: 28 });
-			p.text('mg', up(tips.hyp), '<tspan class="t-i">mg</tspan>', { anchor: 'middle', dy: 17, color: 'gold' });
+			const [wx, wy] = weightName(alpha);
+			$('[data-weight]').setAttribute('transform', `translate(${tips.hyp[0] + wx} ${tips.hyp[1] + wy})`);
+			// the same angle at the crate, with a dashed line where the arrow of its side is shorter than the arc
+			const same = sameAngle(alpha, plumb);
+			set($('[data-same]'), { d: same ? arc(o, same.r, same.from, same.to) : '' });
+			set($('[data-side]'), { d: same && same.side < same.r + 6 ? `M${o.join(' ')}L${polar(o, same.r + 6, same.dir).join(' ')}` : '' });
+			if (same) p.text('same', up(polar(o, ...same.name)), `<tspan class="t-i">${plumb ? 'β' : 'α'}</tspan>`, { anchor: 'middle', dy: 5 });
+			else p.remove('same');
 
 			const letter = plumb ? '\\beta' : '\\alpha';
 			const row = (key: string, fn: string, share: number) => {
@@ -136,17 +146,11 @@ import { VIEW } from './slope';
 			};
 			row('opp', plumb ? 'cos' : 'sin', sin);
 			row('adj', plumb ? 'sin' : 'cos', cos);
-
-			const [x, y] = [VIEW.board * cos, VIEW.board * sin];
-			step[0] = alpha > 1 ? y / Math.tan((alpha - 1) * RAD) - x : 2 * VIEW.board;
-			step[1] = alpha < 89 ? x * Math.tan((alpha + 1) * RAD) - y : 2 * VIEW.board;
-			if (alpha === 90) step[0] = VIEW.board * Math.tan(RAD);
-			if (alpha === 0) step[1] = VIEW.board * Math.tan(RAD);
 		};
 		const put = p.handle('end', {
 			name: 'Конец доски: угол наклона',
 			at: end(),
-			step,
+			step: ([dx, dy]) => end(alpha + dy - dx), // ↑ and ← one degree up, ↓ and → one degree down
 			say: () => `наклон ${alpha} градусов`,
 			color: 'ink',
 			move: (to) => {

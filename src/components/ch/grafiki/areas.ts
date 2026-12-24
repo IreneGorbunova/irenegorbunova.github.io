@@ -20,7 +20,7 @@ export const AREAS: AreaCase[] = [
 		button: 'Скорость',
 		spec: { box, x: t, y: { min: -4, max: 8, step: 1, every: 2, letter: 'υ', sub: 'x', unit: 'м/с' } },
 		from: [[0, 0], [3, 6], [7, 6], [10, 0]],
-		result: (s, l) => `s_x = ${n(s)}~\\text{м},\\quad l = ${n(l)}~\\text{м}`,
+		result: (s, l) => `s_x = ${n(s)}~\\text{м},\\quad \\text{путь}~l = ${n(l)}~\\text{м}`,
 		meaning: (s, l) =>
 			below(s, l)
 				? 'Площадь под осью вошла с минусом: тело двигалось против оси. Для пути <i>l</i> все площади складывают с плюсом.'
@@ -52,8 +52,8 @@ export const AREAS: AreaCase[] = [
 		button: 'Газ',
 		spec: { box, x: { max: 11, step: 1, every: 2, letter: 'V', unit: 'л' }, y: { max: 200, step: 25, every: 2, letter: 'p', unit: 'кПа' } },
 		from: [[2, 150], [4, 150], [6, 100], [10, 50]],
-		result: (s) => `A = ${n(s)}~\\text{кПа·л} = ${n(s)}~\\text{Дж}`,
-		meaning: () => 'Площадь — работа газа при расширении: 1&nbsp;кПа·л = 1000&nbsp;Па · 0,001&nbsp;м³ = 1&nbsp;Дж.',
+		result: (s) => `A' = ${n(s)}~\\text{кПа·л} = ${n(s)}~\\text{Дж}`,
+		meaning: () => 'Площадь — работа газа <i>A</i>′ при расширении: 1&nbsp;кПа·л = 1000&nbsp;Па · 0,001&nbsp;м³ = 1&nbsp;Дж.',
 	},
 ];
 
