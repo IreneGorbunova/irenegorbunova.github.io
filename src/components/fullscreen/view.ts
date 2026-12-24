@@ -1,13 +1,15 @@
 // «Полный экран»: one model of the page on the whole screen, for a projector, an interactive board or a phone
 // turned on its side.
 // The model's own root element is moved into the view (the same live node: it keeps its state and scripts) and put
-// back on closing. The view uses the whole screen: the model's blocks (picture, controls, readings, caption) flow
-// into one, two or three columns, and the layout that fills the screen best without scrolling is chosen (fit below);
-// the result is scaled with a CSS transform, which the models' pointer maths (getScreenCTM, getBoundingClientRect)
-// already follows. Fullscreen API where it exists (on the whole document, so a note's popover still shows), a fixed
-// view otherwise.
+// back on closing. The view uses the whole screen: the drawing stands large on the left with everything else beside it
+// (split.ts), or the model's blocks (picture, controls, readings, caption) flow into one, two or three columns; the
+// layout with the largest drawing and a text of a readable size is chosen (fit below). The result is scaled with a CSS
+// transform, which the models' pointer maths (getScreenCTM, getBoundingClientRect) already follows. A model that grows
+// while it is used (a table gets its next row) keeps the size of its drawing. Fullscreen API where it exists (on the
+// whole document, so a note's popover still shows), a fixed view otherwise.
 
 import { bodyOf, copyOf, tasksOf } from './extract';
+import { drawings, dress, finer, partsOf, splitter, textWorth, type Parts, type SplitSize } from './split';
 
 const THEME_KEY = 'ig:teach-theme';
 const ZOOM_STEP = 1.15;
@@ -44,6 +46,11 @@ interface Layout {
 	unwrap: boolean;
 	/** too tall for the screen at a readable size: shown larger, the view scrolls */
 	scroll?: boolean;
+	/** the drawing apart from the rest (split.ts) */
+	split?: SplitSize;
+	parts?: Parts;
+	/** the size of the drawing on the screen, weighed with the size of the text */
+	worth: number;
 }
 
 let open = false;
@@ -149,8 +156,11 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 	// --- size ---------------------------------------------------------------------------------------
 	// The model's blocks flow into `cols` columns of the figure (CSS columns, the blocks never break), the holder is
 	// `w` wide and `h` high in the model's own pixels and is shown at the scale `s`.
+	const pageWidth = fig.offsetWidth;
 	let zoom = 1;
 	let cur: Layout | null = null;
+	let parts: Parts | null = null;
+	let split: ReturnType<typeof splitter> | null = null;
 	const colsFree = getComputedStyle(fig).display === 'block'; // a figure that is a grid or a flex box keeps its own layout
 	const wide = !colsFree && fig.classList.contains('fs2--wide');
 	// A tall wrapper that only stacks several blocks (the panel of a tab, a grid of views) would stay in one column:
@@ -187,11 +197,34 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 		fig.style.columnGap = n > 1 ? `${COL_GAP}px` : '';
 		fig.classList.toggle('igf-cols', n > 1);
 	};
+	const setParts = (p: Parts | null) => {
+		if (parts) dress(fig, parts, false);
+		parts = p;
+		split = p && splitter(fig, holder, p);
+	};
+	// The drawing on the left with one or two columns beside it, or on top with the columns under it. A model that has its own layout for the
+	// view (fs2, fs.css) keeps it.
+	type Way = [parts: Parts, kind: 'side' | 'top', cols: number, row: boolean];
+	let ways: Way[] = [];
+	/** Finds the ways for the present state of the model; it takes the look that it has on the page for that. */
+	const findWays = () => {
+		if (!colsFree) return;
+		setParts(null);
+		setUnwrap(false);
+		setCols(1);
+		holder.style.transform = '';
+		holder.style.width = `${pageWidth}px`;
+		ways = partsOf(fig).flatMap((p): Way[] => {
+			const f = finer(p);
+			const several: Way[] = p.pics.length > 1 ? [[p, 'side', 1, false], [f, 'side', 2, false]] : [];
+			return [...several, [p, 'side', 1, true], [f, 'side', 2, true], [f, 'top', 0, true]];
+		});
+	};
 	const measure = (cols: number, w: number, unwrap: boolean): Layout => {
 		setUnwrap(unwrap);
 		setCols(cols);
 		holder.style.width = `${w}px`;
-		return { cols, w, h: holder.offsetHeight, s: 1, unwrap };
+		return { cols, w, h: holder.offsetHeight, s: 1, unwrap, worth: 0 };
 	};
 	const room = () => {
 		const cs = getComputedStyle(stage);
@@ -205,86 +238,159 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 	};
 	const apply = (l: Layout) => {
 		cur = l;
-		setUnwrap(l.unwrap);
-		setCols(l.cols);
-		holder.style.width = `${l.w}px`;
+		if (l.split) {
+			if (parts !== l.parts) setParts(l.parts!);
+			for (const e of l.parts!.pics) ro.observe(e); // they stand apart from the rest: the holder does not grow with them
+			split!.lay(l.split, room().h / l.s);
+			l.w = holder.offsetWidth;
+			l.h = holder.offsetHeight;
+		} else {
+			setUnwrap(l.unwrap);
+			setCols(l.cols);
+			holder.style.width = `${l.w}px`;
+		}
 		const s = Math.min(l.s * zoom, MAX_SCALE * 1.5);
 		holder.style.transform = Math.abs(s - 1) < 0.004 ? '' : `scale(${s})`;
 		sizer.style.width = `${l.w * s}px`;
 		sizer.style.height = `${l.h * s}px`;
 	};
-	/** The layout that fills the room best without scrolling. */
-	const search = (): Layout | null => {
-		const { w: availW, h: availH } = room();
-		if (availW <= 0 || availH <= 0) return null;
+	/** The model's blocks in one, two or three columns, the drawing among them. */
+	const columns = (availW: number, availH: number, ref: number): Layout[] => {
 		const cand: Layout[] = [];
 		const maxCols = colsFree ? 3 : 1;
 		const widths = availW < 560 ? [Math.floor(availW)] : wide ? [...COL_W, ...WIDE_W] : COL_W;
 		for (const unwrap of unwrapped.length ? [false, true] : [false]) {
 			for (let cols = unwrap ? 2 : 1; cols <= maxCols; cols++) {
-				for (const cw of widths) {
+				// one column may be as wide as the screen: pictures that stand in a row
+				for (const cw of cols === 1 && colsFree && availW >= 560 ? [...COL_W, ...WIDE_W] : widths) {
 					const l = measure(cols, cols * cw + (cols - 1) * COL_GAP, unwrap);
 					l.s = Math.min(availW / l.w, availH / l.h, MAX_SCALE);
-					cand.push(l);
+					const pics = drawings(fig).reduce((t, e) => t + e.getBoundingClientRect().width * e.getBoundingClientRect().height, 0);
+					// a model without a drawing: the share of the screen it covers
+					cand.push({ ...l, worth: (pics || l.w * l.h) * l.s * l.s * textWorth(l.s, ref) });
 				}
 			}
 		}
-		// the share of the screen the model covers, with a slight preference for a larger scale (larger text)
-		const score = (l: Layout) => ((l.s * l.w * l.s * l.h) / (availW * availH)) * Math.sqrt(Math.min(l.s, 1.5));
-		// a phone held upright shows the model at its own size, as on the page, and scrolls if it is taller
-		const minS = availW < 560 ? 1 : MIN_SCALE;
-		let best = cand.filter((l) => l.s >= minS).sort((a, b) => score(b) - score(a))[0];
-		if (!best) {
-			// nothing fits at a readable size: the model takes the width of the screen (never above its own size; on a
-			// phone held upright that is the model exactly as on the page) in the layout that needs the least
-			// scrolling, and the view scrolls
-			for (const l of cand) l.s = Math.max(minS, Math.min(availW / l.w, 1));
-			const fits = cand.filter((l) => l.w * l.s <= availW + 1);
-			best = (fits.length ? fits : cand).sort((a, b) => a.h * a.s - b.h * b.s || b.s - a.s)[0];
-			best.scroll = true;
-		}
-		return best;
+		return cand;
 	};
-	/** Lays the view out: the tasks (when shown) go to the side or below the model, whichever leaves the model larger. */
+	/** The drawing on the left or on top, large, and the rest beside or under it. */
+	const apart = (availW: number, availH: number, ref: number, floor: number): Layout | null => {
+		setUnwrap(false);
+		setCols(1);
+		const scales = Array.from({ length: 16 }, (_, i) => ref * 1.3 * 0.95 ** i).filter((s) => s >= floor);
+		let own: SplitSize | null = null;
+		let mine: Parts | null = null;
+		for (const [p, kind, cols, row] of ways) {
+			setParts(p);
+			if (!split!.alike) continue;
+			const l = kind === 'side' ? split!.side(availW, availH, scales, ref, cols, row) : split!.top(availW, availH, scales, ref);
+			if (l && (!own || l.worth > own.worth)) [own, mine] = [l, p];
+		}
+		setParts(null);
+		return own && { cols: 1, unwrap: false, w: 0, h: 0, s: own.s, split: own, parts: mine!, worth: own.worth };
+	};
+	/** The scale at which the text of a model suits a room of this size. */
+	const readable = (availW: number, availH: number) => Math.max(0.9, Math.min(availW / 1240, availH / 640));
+	/** The layout with the largest drawing at a readable size of the text, without scrolling. */
+	const search = (): Layout | null => {
+		const { w: availW, h: availH } = room();
+		if (availW <= 0 || availH <= 0) return null;
+		// everything is measured at the model's own size
+		holder.style.transform = '';
+		setParts(null);
+		const phone = availW < 560;
+		const minS = phone ? 1 : MIN_SCALE;
+		const ref = readable(availW, availH);
+		const own = phone || !ways.length ? null : (apart(availW, availH, ref, 0.92 * Math.min(1, ref)) ?? apart(availW, availH, ref, MIN_SCALE));
+		// the drawing takes a good part of the screen: columns would not make it larger
+		if (own && own.worth > 0.33 * availW * availH) return own;
+		const cand = columns(availW, availH, ref);
+		const best = [...cand.filter((l) => l.s >= minS), ...(own ? [own] : [])].sort((a, b) => b.worth - a.worth)[0];
+		if (best) return best;
+		// nothing fits at a readable size: the model takes the width of the screen (never above its own size; on a
+		// phone held upright that is the model exactly as on the page) in the layout that needs the least
+		// scrolling, and the view scrolls
+		for (const l of cand) l.s = Math.max(minS, Math.min(availW / l.w, 1));
+		const fits = cand.filter((l) => l.w * l.s <= availW + 1);
+		const least = (fits.length ? fits : cand).sort((a, b) => a.h * a.s - b.h * b.s || b.s - a.s)[0];
+		return { ...least, scroll: true };
+	};
+	/** Lays the view out: the tasks (when shown) go to the side or below the model, whichever leaves the drawing larger. */
 	const fit = () => {
 		const upright = window.innerWidth < 760 && window.innerWidth < window.innerHeight;
 		view.classList.toggle('is-stacked', upright && !side.hidden);
 		view.classList.remove('is-below');
+		findWays();
 		let best = search();
 		if (!side.hidden && !upright && best) {
-			const area = (l: Layout) => (l.scroll ? 0 : l.s * l.s * l.w * l.h);
+			const beside = best.scroll ? 0 : best.worth;
 			view.classList.add('is-below');
-			const below = search();
-			if (!below || area(below) <= area(best) * 1.08) view.classList.remove('is-below');
-			else best = below;
+			best = search();
+			if (!best || best.scroll || best.worth <= beside * 1.08) {
+				view.classList.remove('is-below');
+				best = search();
+			}
 		}
 		if (best) apply(best);
 	};
-	/** The model changed its own height (a panel opened, a table grew): the same layout, a new scale. */
+	/** The model changed its own height (a panel opened, a table grew). Its drawing keeps the size it has on the screen, the text gets smaller and
+	    does not grow back. Only when that is not enough the drawing gets smaller too. */
 	const refit = () => {
 		if (!cur) return;
+		const { w: availW, h: availH } = room();
+		if (cur.split && split) {
+			if (!split.valid()) return fit(); // the model shows another drawing now
+			if (!split.moved() && holder.offsetHeight * cur.s <= availH + 2) return;
+			holder.style.transform = ''; // measured at the model's own size
+			for (let s = cur.s; s >= 0.8 * Math.min(1, readable(availW, availH)); s *= 0.96) {
+				const next = split.at(cur.split, s);
+				if (split.fits(next, availH)) return apply({ ...cur, s, split: next });
+			}
+			return fit();
+		}
 		const h = holder.offsetHeight;
 		if (Math.abs(h - cur.h) < 1) return;
-		const { w: availW, h: availH } = room();
-		const fitted = Math.min(availW / cur.w, availH / h, MAX_SCALE);
-		if (cur.scroll) apply({ ...cur, h });
-		else if (fitted >= (availW < 560 ? 1 : MIN_SCALE)) apply({ ...cur, h, s: fitted });
+		if (cur.scroll) return apply({ ...cur, h });
+		const phone = availW < 560;
+		const min = 0.8 * Math.min(1, readable(availW, availH));
+		// wider in its own pixels and shown smaller: the text gets smaller, what is as wide as the model or its column does not
+		for (let s = cur.s; !phone && s >= min; s *= 0.97) {
+			const w = (cur.w * cur.s) / s;
+			holder.style.width = `${w}px`;
+			if (holder.offsetHeight * s <= availH + 1) return apply({ ...cur, w, h: holder.offsetHeight, s });
+		}
+		holder.style.width = `${cur.w}px`;
+		const fitted = Math.min(availW / cur.w, availH / h, cur.s);
+		if (fitted >= (phone ? 1 : MIN_SCALE)) apply({ ...cur, h, s: fitted });
 		else fit();
 	};
 	const ro = new ResizeObserver(() => refit());
 
 	// --- open ---------------------------------------------------------------------------------------
+	holder.style.width = `${pageWidth}px`; // as on the page until it is laid out
 	holder.append(fig);
 	document.body.append(view);
-	fit();
-	ro.observe(holder);
 	let fs = false;
+	let shown = false;
+	const show = () => {
+		if (shown || !open) return;
+		shown = true;
+		fit();
+		stage.style.visibility = '';
+		ro.observe(holder);
+	};
 	if (document.fullscreenEnabled && html.requestFullscreen) {
+		// the model is laid out once, when the window has taken the whole screen
+		stage.style.visibility = 'hidden';
 		html.requestFullscreen({ navigationUI: 'hide' }).then(
-			() => (fs = true),
-			() => {},
+			() => {
+				fs = true;
+				requestAnimationFrame(show);
+			},
+			show,
 		);
-	}
+		setTimeout(show, 700);
+	} else show();
 	bClose.focus({ preventScroll: true });
 
 	const toggle = (b: HTMLButtonElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
@@ -343,10 +449,11 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 	};
 	const onFs = () => {
 		if (fs && !document.fullscreenElement) close();
-		else fit();
+		else if (shown) fit();
 	};
 	let raf = 0;
 	const onResize = () => {
+		if (!shown) return;
 		cancelAnimationFrame(raf);
 		raf = requestAnimationFrame(fit);
 	};
@@ -365,6 +472,7 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 		document.querySelector<HTMLElement>(':popover-open')?.hidePopover?.();
 		setCols(1);
 		setUnwrap(false);
+		setParts(null);
 		for (const t of unwrapped) t.style.removeProperty('--igf-gap');
 		marker.after(fig);
 		marker.remove();

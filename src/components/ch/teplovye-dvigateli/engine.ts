@@ -210,7 +210,7 @@ export interface EngineView {
 }
 
 export function buildEngine(host: Element, uid: string, withParts = false): EngineView {
-	const svg = el('svg', { viewBox: '0 0 360 410', class: 'td-eng', role: 'img' });
+	const svg = el('svg', { viewBox: '0 0 360 410', class: 'td-eng', role: 'img', 'data-fs-main': '' });
 	svg.setAttribute('aria-label', 'Четырёхтактный двигатель внутреннего сгорания в разрезе');
 	host.append(svg);
 	const defs = el('defs', {}, svg);
