@@ -1,0 +1,49 @@
+---
+/**
+ * Marks over a fixed graph (Plane.astro) with the same spec, in the values of its axes:
+ *   drop  dashed lines from a point to both axes, and the point      dot   a point
+ *   line  a polyline (`dash`, `thin`)                                area  the figure between the points and the level `base` (zero)
+ *   span  a bracket from one x to another at the height `at`         text  a caption, `dx` and `dy` in pixels of the drawing
+ * `when` is the data-when of an interactive task (Itask.astro): the mark is a hint, or shows the answer.
+ *   <Marks spec={spec} items={[{ when: '0.hint', kind: 'drop', at: [3, 35] }]} />
+ */
+import { areaOf, pathOf, planeScale, type Color, type PlaneSpec, type Pt } from '../../math/plane';
+
+export type Mark = { when?: string; color?: Color } & (
+	| { kind: 'drop' | 'dot'; at: Pt }
+	| { kind: 'line'; pts: Pt[]; dash?: boolean; thin?: boolean }
+	| { kind: 'area'; pts: Pt[]; base?: number }
+	| { kind: 'span'; at: number; from: number; to: number; text: string }
+	| { kind: 'text'; at: Pt; text: string; anchor?: 'start' | 'middle' | 'end'; dx?: number; dy?: number }
+);
+interface Props {
+	spec: PlaneSpec;
+	items: Mark[];
+}
+const { spec, items } = Astro.props;
+const { X, Y } = planeScale(spec);
+const f = (v: number) => v.toFixed(1);
+// the axes stand at zero, or at the lowest value
+const [zx, zy] = [X(Math.max(spec.x.min ?? 0, 0)), Y(Math.max(spec.y.min ?? 0, 0))];
+---
+
+{
+	items.map((m) => {
+		const color = `pl--${m.color ?? 'gold'}`;
+		return (
+			<g data-when={m.when}>
+				{m.kind === 'drop' && <path class="pl__drop" d={`M${f(zx)} ${f(Y(m.at[1]))}H${f(X(m.at[0]))}V${f(zy)}`} />}
+				{(m.kind === 'drop' || m.kind === 'dot') && <circle class={`pl__dot ${color}`} cx={f(X(m.at[0]))} cy={f(Y(m.at[1]))} r="5" />}
+				{m.kind === 'line' && <path class:list={['pl__line', color, m.dash && 'is-dash', m.thin && 'is-thin']} d={pathOf(spec, m.pts)} />}
+				{m.kind === 'area' && <path class={`pl__area ${color}`} d={areaOf(spec, m.pts, m.base)} />}
+				{m.kind === 'span' && (
+					<g>
+						<path class={`pl__line is-thin ${color}`} d={`M${f(X(m.from))} ${f(Y(m.at))}H${f(X(m.to))}m0 -5v10M${f(X(m.from))} ${f(Y(m.at) - 5)}v10`} />
+						<text class={`pl__t t-halo ${color}`} x={f((X(m.from) + X(m.to)) / 2)} y={f(Y(m.at) - 8)} text-anchor="middle" set:html={m.text} />
+					</g>
+				)}
+				{m.kind === 'text' && <text class={`pl__t t-halo ${color}`} x={f(X(m.at[0]) + (m.dx ?? 0))} y={f(Y(m.at[1]) + (m.dy ?? 0))} text-anchor={m.anchor ?? 'start'} set:html={m.text} />}
+			</g>
+		);
+	})
+}

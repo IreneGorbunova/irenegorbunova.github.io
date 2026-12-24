@@ -1,0 +1,146 @@
+---
+/**
+ * «Прямая по точкам опыта»: six measurements of the current and the voltage of a resistor, with crosses of their errors. The pupil lays a ruler over
+ * them (its two ends go up and down) and reads the resistance off its slope, R = ΔU/ΔI; the model counts the points on each side and the crosses
+ * the line goes through, and draws the best line (least squares) for comparison. Data and rules: fit.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { FITS, spec } from './fit';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-fitlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 272" role="group" aria-label="Шесть точек опыта: напряжение на резисторе и сила тока в нём, и линейка, концы которой можно двигать">
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Опыт" data-cases>
+				{FITS.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{c.button}</button>)}
+			</div>
+			<ul class="g7__lines">
+				<li class="is-key" data-slope></li>
+			</ul>
+			<ul class="g7__read">
+				<li>Точек выше прямой <b data-above></b></li>
+				<li>Точек ниже прямой <b data-below></b></li>
+				<li>Прямая проходит через кресты <b data-crossed></b></li>
+				<li><span>Лучшая прямая: <i>R</i></span> <b data-best></b></li>
+			</ul>
+			<p class="g7__msg g-fit__msg" aria-live="polite" data-msg></p>
+			<button type="button" class="g7__btn" aria-pressed="false" data-show>Показать лучшую прямую</button>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните концы линейки вверх и вниз. Размер креста — погрешность: ±0,02&nbsp;А по горизонтали и ±0,2&nbsp;В по вертикали.</figcaption>
+</figure>
+
+<style is:global>
+	.g-fit__ruler {
+		fill: color-mix(in srgb, var(--g7-gold) 16%, transparent);
+	}
+	.g-fit__cross {
+		fill: none;
+		stroke: var(--g7-blue);
+		stroke-width: 1.8;
+	}
+	.g-fit__cross.is-slip {
+		stroke: var(--g7-red);
+	}
+	.g-fit__msg {
+		min-height: 6.8em;
+	}
+</style>
+
+<script>
+	import { el, k as katex, segment, set, tex } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { bestLine, ENDS, ERROR, FITS, judge, type FitCase } from './fit';
+
+	const RULER = 26; // the width of the ruler in the drawing
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-fitlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const plot = $<SVGGElement>('[data-plane]');
+		const p = plane(plot);
+		// under everything that moves
+		const under = plot.insertBefore(el('g'), plot.querySelector('[data-axes]')!.nextSibling);
+		const ruler = under.appendChild(el('path', { class: 'g-fit__ruler' }));
+		const crosses = under.appendChild(el('g'));
+		const start: [number, number] = [1.5, 3.5];
+		let c: FitCase = FITS[0];
+		let u: [number, number] = [...start];
+		let best = false;
+
+		const drawPoints = () => {
+			crosses.replaceChildren(
+				...c.points.map(([x, y], i) => {
+					const [l, t] = p.place([x - ERROR[0], y + ERROR[1]]);
+					const [r, b] = p.place([x + ERROR[0], y - ERROR[1]]);
+					const [mx, my] = p.place([x, y]);
+					return el('path', { class: `g-fit__cross${best && i === c.slip ? ' is-slip' : ''}`, d: `M${l} ${my}H${r}M${mx} ${t}V${b}` });
+				}),
+			);
+			c.points.forEach((q, i) => p.dot(`point${i}`, q, { color: best && i === c.slip ? 'red' : 'blue', r: 2.6 }));
+		};
+		const verdict = (above: number, below: number, crossed: number) => {
+			const good = c.points.length - (c.slip === undefined ? 0 : 1);
+			if (above - below > 2) return 'Почти все точки выше прямой: поднимите линейку.';
+			if (below - above > 2) return 'Почти все точки ниже прямой: опустите линейку.';
+			if (crossed < good) return 'По обе стороны точек почти поровну, но прямая проходит не через все кресты: измените наклон.';
+			if (c.slip !== undefined) return 'Пять крестов лежат на прямой, один далеко в стороне: это промах, такое измерение повторяют.';
+			return 'Прямая проходит через все кресты, и точек по обе стороны почти поровну. Так и нужно.';
+		};
+		const draw = () => {
+			const [a, b]: Pt[] = [[ENDS[0], u[0]], [ENDS[1], u[1]]];
+			const k = (b[1] - a[1]) / (b[0] - a[0]);
+			const line = { k, b: a[1] - k * a[0] };
+			p.path('ruler', [a, b], { color: 'gold' });
+			const [[ax, ay], [bx, by]] = [p.place(a), p.place(b)];
+			const long = Math.hypot(bx - ax, by - ay);
+			const [sx, sy] = [((ay - by) / long) * RULER, ((bx - ax) / long) * RULER]; // across the ruler, downward
+			set(ruler, { d: `M${ax} ${ay}L${bx} ${by}l${sx} ${sy}L${ax + sx} ${ay + sy}Z` });
+			const n = (v: number) => tex(num(v, 2));
+			$('[data-slope]').innerHTML = katex(`R = \\dfrac{\\Delta U}{\\Delta I} = \\dfrac{${n(b[1])} - ${n(a[1])}}{${n(b[0])} - ${n(a[0])}} ${Math.abs(k * 10 - Math.round(k * 10)) < 1e-6 ? '=' : '\\approx'} ${tex(num(k, 1))}~\\text{Ом}`);
+			const { above, below, crossed } = judge(c.points, line);
+			$('[data-above]').textContent = String(above);
+			$('[data-below]').textContent = String(below);
+			$('[data-crossed]').textContent = `${crossed} из ${c.points.length}`;
+			const msg = $('[data-msg]');
+			msg.textContent = verdict(above, below, crossed);
+			const r = bestLine(c);
+			p.remove('best');
+			if (best) p.path('best', [[0, r.b], [0.7, r.b + 0.7 * r.k]], { color: 'green', dash: true });
+			$('[data-best]').textContent = best ? `≈ ${num(r.k, 1)} Ом` : '?';
+		};
+		const put = ([0, 1] as const).map((i) =>
+			p.handle(`end${i}`, {
+				name: i ? 'Правый конец линейки' : 'Левый конец линейки',
+				at: [ENDS[i], u[i]],
+				step: [0, 0.05],
+				say: () => `${num(u[i])} В`,
+				move: ([, y]) => {
+					u[i] = Math.min(6, Math.max(0, Math.round(y * 20) / 20));
+					draw();
+					return [ENDS[i], u[i]];
+				},
+			}),
+		);
+		const show = $<HTMLButtonElement>('[data-show]');
+		const setBest = (on: boolean) => {
+			best = on;
+			show.setAttribute('aria-pressed', String(on));
+			show.textContent = on ? 'Скрыть лучшую прямую' : 'Показать лучшую прямую';
+			drawPoints();
+			draw();
+		};
+		show.addEventListener('click', () => setBest(!best));
+		segment($('[data-cases]'), (btn) => {
+			c = FITS[Number(btn.dataset.case)];
+			u = [...start];
+			put.forEach((f, i) => f([ENDS[i], u[i]]));
+			setBest(false);
+		});
+		setBest(false);
+	}
+</script>

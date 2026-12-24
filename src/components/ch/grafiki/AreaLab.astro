@@ -1,0 +1,103 @@
+---
+/**
+ * «Площадь под графиком»: the pupil pulls the four corners of a broken line along the nodes of the grid; the model cuts the figure under each piece
+ * into a rectangle and a triangle, adds them (below the axis with a minus) and says what the area is: the projection of the displacement and the way,
+ * the work of a force, the charge, the impulse of a force, the work of a gas. The first and the last corner move up and down only.
+ * The cases, their axes and the rules of cutting are in areas.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { AREAS } from './areas';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-arealab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 272" role="group" aria-label="График из трёх отрезков, четыре точки которого можно двигать, и площадь под ним">
+			<Plane spec={AREAS[0].spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Что отложено на графике" data-cases>
+				{AREAS.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{c.button}</button>)}
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note g-area__note" data-meaning></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните точки графика: они ходят по узлам сетки, крайние — только вверх и вниз.</figcaption>
+</figure>
+
+<style is:global>
+	/* the longest text takes four lines of the narrow column: the frame keeps its height */
+	.g-area__note {
+		min-height: 6.2em;
+	}
+</style>
+
+<script>
+	import { k as katex, segment } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { AREAS, stripOf, stripTex, type AreaCase } from './areas';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-arealab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let c: AreaCase = AREAS[0];
+		let at: Pt[] = [...c.from];
+
+		const draw = () => {
+			const strips = [0, 1, 2].map((i) => stripOf(at[i], at[i + 1]));
+			p.remove('part*');
+			strips.forEach((s, i) => {
+				const [a, b] = [at[i], at[i + 1]];
+				if (s.up) p.area(`part-up${i}`, s.up, { color: 'gold' });
+				if (s.down) p.area(`part-down${i}`, s.down, { color: 'red' });
+				// the cut between the rectangle and the triangle
+				if (a[1] * b[1] > 0 && a[1] !== b[1]) {
+					const low = Math.abs(a[1]) < Math.abs(b[1]) ? a[1] : b[1];
+					p.path(`part-cut${i}`, [[a[0], low], [b[0], low]], { color: 'gold', dash: true });
+				}
+				const middle: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 4];
+				p.text(`part-name${i}`, middle, s.abs > 1e-9 && b[0] - a[0] > 1 ? `<tspan class="t-i">S</tspan><tspan class="pl__sub" dy="4">${i + 1}</tspan>` : '', { anchor: 'middle', dy: 5 });
+			});
+			for (const i of [0, 1, 2, 3]) p.path(`edge${i}`, [[at[i][0], 0], at[i]], { color: 'gold', dash: true });
+			p.path('line', at, { color: 'blue' });
+			const [sum, abs] = [strips.reduce((v, s) => v + s.sum, 0), strips.reduce((v, s) => v + s.abs, 0)];
+			$('[data-calc]').innerHTML = [...strips.map(stripTex), c.result(sum, abs)].map((s, i) => `<li${i > 2 ? ' class="is-key"' : ''}>${katex(s)}</li>`).join('');
+			$('[data-meaning]').innerHTML = c.meaning(sum, abs);
+		};
+		const node = ([x, y]: Pt, i: number): Pt => {
+			const { x: ax, y: ay } = c.spec;
+			const fit = (v: number, step: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
+			// the ends keep their x, the inner corners stay between their neighbors
+			const column = i === 0 || i === 3 ? c.from[i][0] : fit(x, ax.step, at[i - 1][0] + ax.step, at[i + 1][0] - ax.step);
+			return [column, fit(y, ay.step, ay.min ?? 0, ay.max)];
+		};
+		const step: Pt = [1, 1]; // a press of an arrow key: one node, the values are set below
+		const put = [0, 1, 2, 3].map((i) =>
+			p.handle(`corner${i}`, {
+				name: `Точка ${i + 1}`,
+				at: at[i],
+				step,
+				color: 'blue',
+				say: () => `${num(at[i][0])} ${c.spec.x.unit}, ${num(at[i][1])} ${c.spec.y.unit}`,
+				move: (to) => {
+					at[i] = node(to, i);
+					draw();
+					return at[i];
+				},
+			}),
+		);
+		const show = (next: AreaCase) => {
+			c = next;
+			at = [...c.from];
+			step[0] = c.spec.x.step;
+			step[1] = c.spec.y.step;
+			p.rescale(c.spec);
+			put.forEach((f, i) => f(at[i]));
+			draw();
+		};
+		segment($('[data-cases]'), (btn) => show(AREAS[Number(btn.dataset.case)]));
+		show(c);
+	}
+</script>
