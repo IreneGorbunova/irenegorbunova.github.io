@@ -1,0 +1,112 @@
+---
+/**
+ * «Касательная чертит производную»: above the graph of a quantity, below its derivative, one time axis. The pupil pulls the point along the upper graph;
+ * the tangent turns with it, its slope is found from the triangle of 2 units of time, and its value is the point of the lower graph. The lower graph
+ * appears only where the point has been. The three quantities are in tangents.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { CASES } from './tangents';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-tangentlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 362" role="group" aria-label="Два графика один под другим: величина с касательной в точке, которую можно двигать, и производная этой величины">
+			<g data-up><Plane spec={CASES[0].up} /></g>
+			<g data-down><Plane spec={CASES[0].down} /></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Величина" data-cases>
+				{CASES.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{c.button}</button>)}
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__msg pr-tan__msg" data-sign></p>
+			<p class="g7__note pr-tan__note" data-meaning></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните точку по верхнему графику. Нижний график появляется там, где вы провели касательную.</figcaption>
+</figure>
+
+<style is:global>
+	/* the longest texts take three and four lines of the narrow column: the frame keeps its height */
+	.pr-tan__msg {
+		min-height: 6.5em;
+	}
+	[data-tangentlab] .g7__lines li {
+		min-height: 2.2rem;
+	}
+	[data-tangentlab] .g7__lines li.is-key {
+		min-height: 3.1rem;
+	}
+	.pr-tan__note {
+		min-height: 7.2em;
+	}
+</style>
+
+<script>
+	import { k as katex, segment, tex } from '../g7/kit';
+	import { num, plane, sample, type Pt } from '../../math/live';
+	import { CASES, type TangentCase } from './tangents';
+
+	const HALF = 1; // units of time from the point to each end of the triangle
+	const n = (v: number, digits = 2) => tex(num(v, digits));
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-tangentlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const up = plane($<SVGGElement>('[data-up] [data-plane]'));
+		const down = plane($<SVGGElement>('[data-down] [data-plane]'));
+		let c: TangentCase = CASES[0];
+		let t = c.from;
+		let seen: [number, number] = [t, t];
+
+		const draw = () => {
+			const [y, d] = [c.f(t), c.d(t)];
+			seen = [Math.min(seen[0], t), Math.max(seen[1], t)];
+			const on = (v: number): Pt => [v, y + d * (v - t)];
+			up.path('tangent', [on(Math.max(0, t - 2.2)), on(Math.min(c.up.x.max, t + 2.2))], { color: 'gold' });
+			// near an end of the axis the triangle moves inside, the slope is the same
+			const mid = Math.min(c.up.x.max - HALF, Math.max(HALF, t));
+			up.path('legs', [on(mid - HALF), [mid + HALF, on(mid - HALF)[1]], on(mid + HALF)], { color: 'gold', dash: true });
+			down.path('trace', sample(c.d, seen[0], seen[1], 240), { color: 'red' });
+			down.drop('now', [t, d]);
+			down.dot('now', [t, d], { color: 'red', r: 6 });
+			const [q, u] = [c.up.y.unit!, c.up.x.unit!];
+			const rise = Math.round(2 * HALF * d * 100) / 100; // as printed, so that the division agrees with it
+			$('[data-calc]').innerHTML = [
+				`t = ${n(t)}~\\text{${u}}, \\quad ${c.tex} = ${n(y)}~\\text{${q}}`,
+				`${c.dtex} = \\dfrac{\\Delta ${c.tex}}{\\Delta t} = \\dfrac{${n(rise)}}{${n(2 * HALF)}} = ${n(rise / (2 * HALF), 3)}~\\text{${c.down.y.unit}}`,
+			]
+				.map((s, i) => `<li${i ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			$('[data-sign]').innerHTML =
+				Math.abs(d) < 5e-3 ? 'Касательная горизонтальна: производная равна нулю.'
+				: d > 0 ? 'Касательная идёт вверх: производная положительна.'
+				: 'Касательная идёт вниз: производная отрицательна.';
+		};
+		const put = up.handle('t', {
+			name: 'Точка графика',
+			at: [t, c.f(t)],
+			step: [0.5, 0],
+			say: () => `${num(t)} ${c.up.x.unit}, производная ${num(c.d(t), 2)} ${c.down.y.unit}`,
+			move: ([x]) => {
+				t = Math.min(c.up.x.max, Math.max(0, Math.round(x * 10) / 10));
+				draw();
+				return [t, c.f(t)];
+			},
+		});
+		const show = (next: TangentCase) => {
+			c = next;
+			t = c.from;
+			seen = [t, t];
+			up.rescale(c.up);
+			down.rescale(c.down);
+			up.curve('law', c.f, { color: 'blue', n: 240 });
+			$('[data-meaning]').innerHTML = c.meaning;
+			put([t, c.f(t)]);
+			draw();
+		};
+		segment($('[data-cases]'), (btn) => show(CASES[Number(btn.dataset.case)]));
+		show(c);
+	}
+</script>

@@ -1,0 +1,89 @@
+---
+/**
+ * «Поймайте наибольшую мощность»: the useful power of a source against the current, P = ℰI − I²r (source.ts). The pupil pulls the point along the parabola;
+ * the tangent levels at the top, I = ℰ/2r, where the outer resistance R = ℰ/I − r equals r: 36, 18 and 12 Вт for r = 1, 2 and 3 Ом.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { INNER, spec } from './source';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-maxlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 278" role="group" aria-label="Полезная мощность источника от силы тока — парабола; по ней можно двигать точку с касательной">
+			<Plane spec={spec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__row">
+				<span class="g7__label">Внутреннее сопротивление <i>r</i></span>
+				<div class="g7__seg" role="group" aria-label="Внутреннее сопротивление" data-inner>
+					{INNER.map((r) => <button type="button" class="g7__btn" aria-pressed={r === 2} data-r={r}>{r}&nbsp;Ом</button>)}
+				</div>
+			</div>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__msg pr-max__msg" data-sign></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">ЭДС источника 12&nbsp;В. Тяните точку по параболе и ищите наибольшую мощность.</figcaption>
+</figure>
+
+<style is:global>
+	.pr-max__msg {
+		min-height: 5em;
+	}
+	[data-maxlab] .g7__lines li {
+		min-height: 2.2rem;
+	}
+	[data-maxlab] .g7__lines li:last-child {
+		min-height: 3.1rem;
+	}
+</style>
+
+<script>
+	import { k as katex, segment, tex } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { EMF, limit, power, powerRate, spec } from './source';
+
+	const n = (v: number, digits = 2) => tex(num(v, digits));
+	for (const root of document.querySelectorAll<HTMLElement>('[data-maxlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		let r = 2;
+		let i = 1;
+		const draw = () => {
+			const [y, d] = [power(i, r), powerRate(i, r)];
+			p.curve('law', (v) => power(v, r), { color: 'blue', to: limit(r) });
+			p.path('tangent', [Math.max(0, i - 1.6), Math.min(spec.x.max, i + 1.6)].map((v): Pt => [v, y + d * (v - i)]), { color: 'gold' });
+			$('[data-calc]').innerHTML = [
+				`I = ${n(i)}~\\text{А}, \\quad P = ${n(y)}~\\text{Вт}`,
+				`P' = 12 - 2 \\cdot ${r} \\cdot ${n(i)} = ${n(d)}~\\text{Вт/А}`,
+				i ? `R = \\dfrac{12}{${n(i)}} - ${r} = ${n(EMF / i - r)}~\\text{Ом}` : '\\text{цепь разомкнута}',
+			]
+				.map((s, k) => `<li${k === 1 ? ' class="is-key"' : ''}>${katex(s)}</li>`)
+				.join('');
+			$('[data-sign]').innerHTML =
+				Math.abs(d) < 1e-9 ? 'Касательная горизонтальна, производная равна нулю: мощность наибольшая.'
+				: d > 0 ? 'Производная положительна: если увеличить силу тока, мощность вырастет.'
+				: 'Производная отрицательна: если увеличить силу тока, мощность уменьшится.';
+		};
+		const put = p.handle('I', {
+			name: 'Точка параболы, сила тока',
+			at: [i, power(i, r)],
+			step: [0.5, 0],
+			say: () => `${num(i, 1)} А, ${num(power(i, r), 2)} Вт`,
+			move: ([x]) => {
+				i = Math.min(limit(r), Math.max(0, Math.round(x * 10) / 10));
+				draw();
+				return [i, power(i, r)];
+			},
+		});
+		segment($('[data-inner]'), (btn) => {
+			r = Number(btn.dataset.r);
+			i = Math.min(i, limit(r));
+			put([i, power(i, r)]);
+			draw();
+		});
+		draw();
+	}
+</script>
