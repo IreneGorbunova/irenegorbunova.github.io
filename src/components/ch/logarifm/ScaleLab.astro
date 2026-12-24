@@ -1,0 +1,245 @@
+---
+/**
+ * «Одни скорости — две шкалы»: eight speeds from a snail to light on an ordinary scale (up to 300 000 км/с, 30 км/с or 30 м/с) or on a logarithmic one. The names keep
+ * their places on the right, thin lines lead from them to the axis. A compass stands on the axis: the lower foot moves both feet, the upper one opens it. The model
+ * reads the speeds under the feet and compares them: the same opening means the same difference on the first scale and the same ratio on the second.
+ * A foot catches a speed of the list when it is near. The scales are in scale.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import { ROW, SPEEDS } from './scale';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-speedscale>
+	<div class="g7__grid">
+		<svg class="g7__svg spsc" viewBox="0 0 340 352" role="group" aria-label="Шкала скоростей, на которой стоит циркуль с двумя ножками">
+			<text class="spsc__unit" x="104" y="16" text-anchor="end">м/с</text>
+			<line class="spsc__axis" x1="112" x2="112" y1="14" y2="336"></line>
+			<g data-marks></g>
+			<path class="spsc__leads" data-leads></path>
+			{
+				SPEEDS.map((s, i) => (
+					<g data-speed>
+						<text class="spsc__name" x="190" y={ROW(i)}>{s.name}</text>
+						<text class="t-num" x="190" y={ROW(i) + 15}>{s.text}</text>
+					</g>
+				))
+			}
+			<path class="spsc__span" data-span></path>
+			<g class="spsc__foot" data-foot="0" tabindex="0" role="slider" aria-label="Нижняя ножка: двигает весь циркуль"><circle r="21" fill="transparent"></circle><circle class="spsc__ring" r="10"></circle><circle class="spsc__dot" r="4.5"></circle></g>
+			<g class="spsc__foot" data-foot="1" tabindex="0" role="slider" aria-label="Верхняя ножка: раздвигает циркуль"><circle r="21" fill="transparent"></circle><circle class="spsc__ring" r="10"></circle><circle class="spsc__dot" r="4.5"></circle></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Шкала" data-kinds>
+				<button type="button" class="g7__btn" aria-pressed="true" data-kind="plain">Обычная</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-kind="log">Логарифмическая</button>
+			</div>
+			<div class="spsc__max" data-max-row>
+				<span class="g7__label">Обычная шкала до</span>
+				<div class="g7__seg" role="group" aria-label="До какой скорости" data-maxes>
+					<button type="button" class="g7__btn" aria-pressed="true" data-max="3e8">300 000 км/с</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-max="3e4">30 км/с</button>
+					<button type="button" class="g7__btn" aria-pressed="false" data-max="30">30 м/с</button>
+				</div>
+			</div>
+			<ul class="g7__read" aria-live="polite">
+				<li>Верхняя ножка<b data-upper></b></li>
+				<li>Нижняя ножка<b data-lower></b></li>
+				<li data-key="plain">На сколько больше<b data-diff></b></li>
+				<li data-key="log">Во сколько раз больше<b data-ratio></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Нижняя ножка двигает весь циркуль, верхняя раздвигает его.</figcaption>
+</figure>
+
+<style is:global>
+	.spsc__axis {
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+	}
+	.spsc__tick {
+		stroke: var(--g7-ink);
+		stroke-width: 1.4;
+	}
+	.g7__svg .spsc__mark {
+		font-size: 13.5px;
+		font-variant-numeric: tabular-nums;
+	}
+	.g7__svg .spsc__unit,
+	.g7__svg .spsc__name {
+		font-size: 14px;
+		fill: var(--sl-color-white);
+	}
+	.g7__svg [data-speed] .t-num {
+		font-size: 13px;
+		fill: var(--g7-blue);
+	}
+	.g7__svg [data-speed].is-off {
+		opacity: 0.4;
+	}
+	.spsc__leads {
+		fill: none;
+		stroke: var(--g7-blue);
+		stroke-width: 1.3;
+	}
+	.spsc__span {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 5;
+		stroke-linecap: round;
+	}
+	.spsc__foot {
+		cursor: grab;
+		touch-action: none;
+		outline: none;
+	}
+	.spsc__foot:active {
+		cursor: grabbing;
+	}
+	.spsc__ring {
+		fill: color-mix(in srgb, var(--g7-gold) 26%, var(--g7-paper));
+		stroke: var(--g7-gold);
+		stroke-width: 1.5;
+	}
+	.spsc__foot:focus-visible .spsc__ring {
+		stroke-width: 3.5;
+	}
+	.spsc__dot {
+		fill: var(--g7-gold);
+	}
+	/* a power of ten does not make its row higher */
+	[data-speedscale] .g7__read sup {
+		line-height: 0;
+	}
+	.spsc__max {
+		display: grid;
+		justify-items: start;
+		gap: 0.3rem;
+	}
+	.spsc__max.is-off {
+		visibility: hidden;
+	}
+</style>
+
+<script>
+	import { clamp, drag, ease, segment } from '../g7/kit';
+	import { num } from '../../math/plane';
+	import { svgTen, ten } from '../stepeni/powers';
+	import { LOG_STEP, logScale, plainScale, ROW, SPEEDS, type Scale } from './scale';
+
+	const [AXIS, BOTTOM, HEIGHT] = [112, 330, 300];
+	const Y = (at: number) => BOTTOM - HEIGHT * at;
+	/** 7900, but 10 000 */
+	const grouped = (v: number) => (v < 1e4 ? num(v, 5) : num(v).replace(/\B(?=(\d{3})+$)/g, ' '));
+	/** two figures: 0,0014, 25, 7900, 3 · 10⁸ */
+	const short = (v: number) => {
+		if (v === 0) return '0';
+		const n = Math.floor(Math.log10(v) + 1e-9);
+		const m = Number((v / 10 ** n).toPrecision(2));
+		const [mm, nn] = m >= 10 ? [m / 10, n + 1] : [m, n];
+		return nn >= -3 && nn < 5 ? grouped(mm * 10 ** nn) : ten(nn, Math.abs(mm - 1) < 1e-9 ? '' : num(mm));
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-speedscale]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const svg = $<SVGSVGElement>('svg');
+		const feet = [...root.querySelectorAll<SVGGElement>('[data-foot]')];
+		const names = [...root.querySelectorAll('[data-speed]')];
+		let kind: 'plain' | 'log' = 'plain';
+		let max = 3e8;
+		let scale: Scale = plainScale(max);
+		let places = SPEEDS.map((s) => scale.at(s.value)); // on their way during a change of the scale
+		let [low, open] = [0, 1 / 3]; // the lower foot and the opening of the compass, in parts of the scale
+		let frame = 0;
+
+		const drawPlaces = () => {
+			$('[data-leads]').setAttribute(
+				'd',
+				places.map((at, i) => `M${AXIS} ${Y(Math.min(1.03, at)).toFixed(1)}C146 ${Y(Math.min(1.03, at)).toFixed(1)} 150 ${ROW(i)} 184 ${ROW(i)}`).join(''),
+			);
+			names.forEach((g, i) => g.classList.toggle('is-off', places[i] > 1.001));
+		};
+		const drawMarks = () => {
+			$('[data-marks]').innerHTML = scale.marks
+				.map((v) => {
+					const y = Y(scale.at(v));
+					const n = Math.round(Math.log10(v || 1));
+					const text = kind === 'log' ? svgTen(n, 14) : v >= 1e5 ? svgTen(8, 14, `${num(v / 1e8)} · `) : grouped(v);
+					return `<path class="spsc__tick" d="M${AXIS - 5} ${y}h10"/><text class="spsc__mark" x="${AXIS - 13}" y="${y + 5}" text-anchor="end">${v === 0 ? '0' : text}</text>`;
+				})
+				.join('');
+		};
+		const drawFeet = () => {
+			const [a, b] = [low, low + open];
+			const [va, vb] = [scale.value(a), scale.value(b)];
+			feet.forEach((g, i) => {
+				g.setAttribute('transform', `translate(${AXIS} ${Y(i ? b : a).toFixed(1)})`);
+				g.setAttribute('aria-valuetext', `${num(i ? vb : va, 4)} м/с`);
+			});
+			$('[data-span]').setAttribute('d', `M${AXIS} ${Y(a).toFixed(1)}V${Y(b).toFixed(1)}`);
+			$('[data-upper]').innerHTML = `${short(vb)}&nbsp;м/с`;
+			$('[data-lower]').innerHTML = `${short(va)}&nbsp;м/с`;
+			$('[data-diff]').innerHTML = `${short(vb - va)}&nbsp;м/с`;
+			$('[data-ratio]').innerHTML = va > 0 ? short(vb / va) : '—';
+			for (const li of root.querySelectorAll<HTMLElement>('[data-key]')) li.classList.toggle('is-warm', li.dataset.key === kind);
+		};
+		/** the nearest speed of the list, or the nearest step */
+		const settle = (at: number) => {
+			const near = SPEEDS.map((s) => scale.at(s.value)).find((p) => p <= 1.0001 && Math.abs(p - at) < 0.007);
+			const step = kind === 'log' ? LOG_STEP : 1 / 60;
+			return near ?? Math.round(at / step) * step;
+		};
+		const least = 1 / 60;
+		const move = (foot: number, at: number) => {
+			if (foot) open = settle(clamp(at)) - low;
+			else low = Math.min(1 - open, Math.max(0, settle(at)));
+			open = Math.min(1 - low, Math.max(least, open));
+			drawFeet();
+		};
+		feet.forEach((g, i) => {
+			let shift = 0; // the finger may take the foot beside its center
+			const at = () => (i ? low + open : low);
+			drag(g, svg, {
+				start: (p) => (shift = Y(at()) - p.y),
+				move: (p) => move(i, (BOTTOM - p.y - shift) / HEIGHT),
+			});
+			g.addEventListener('keydown', (e) => {
+				const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[(e as KeyboardEvent).key];
+				if (!d) return;
+				e.preventDefault();
+				const step = kind === 'log' ? LOG_STEP : 1 / 60;
+				const next = d > 0 ? Math.floor(at() / step + 1e-6) + 1 : Math.ceil(at() / step - 1e-6) - 1;
+				if (i) open = Math.min(1 - low, Math.max(least, next * step - low));
+				else low = Math.min(1 - open, Math.max(0, next * step));
+				drawFeet();
+			});
+		});
+		const change = () => {
+			scale = kind === 'log' ? logScale : plainScale(max);
+			$('[data-max-row]').classList.toggle('is-off', kind === 'log');
+			[low, open] = kind === 'log' ? [scale.at(1), scale.at(100) - scale.at(1)] : [0, 1 / 3];
+			drawMarks();
+			drawFeet();
+			const [from, to, began] = [places, SPEEDS.map((s) => scale.at(s.value)), performance.now()];
+			cancelAnimationFrame(frame);
+			const go = (now: number) => {
+				const u = clamp((now - began) / 700);
+				places = from.map((p, i) => Math.min(1.1, p) + (Math.min(1.1, to[i]) - Math.min(1.1, p)) * ease(u));
+				drawPlaces();
+				if (u < 1) frame = requestAnimationFrame(go);
+			};
+			go(began);
+		};
+		segment($('[data-kinds]'), (b) => {
+			kind = b.dataset.kind as 'plain' | 'log';
+			change();
+		});
+		segment($('[data-maxes]'), (b) => {
+			max = Number(b.dataset.max);
+			change();
+		});
+		drawMarks();
+		drawPlaces();
+		drawFeet();
+	}
+</script>

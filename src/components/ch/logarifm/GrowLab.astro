@@ -1,0 +1,120 @@
+---
+/**
+ * «По сколько и во сколько раз»: two quantities with the same first step. On every step the blue one changes by the same number, the golden one by the same factor
+ * (× 2, × 1,5, × ½). The slider takes the steps; the table and the graph fill, the last lines show how both values are counted. The rules are in growth.ts.
+ *   After 6 steps: × 2  70 and 640;  × 1,5  40 and 113,9;  × ½  0 (already after 2 steps) and 10.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { GROWTHS, STEPS } from './growth';
+import { growthSpec } from './planes';
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-growlab>
+	<div class="g7__grid">
+		<svg class="g7__svg" viewBox="0 0 340 290" role="img" aria-label="Две величины по шагам: одна меняется на одно и то же число, другая в одно и то же число раз">
+			<Plane spec={growthSpec(GROWTHS[0])} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Во сколько раз меняется золотая величина на каждом шаге" data-cases>
+				{GROWTHS.map((g, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{g.button}</button>)}
+			</div>
+			<label class="g7__slider">
+				<span>Сколько шагов сделано</span><output data-n></output>
+				<input type="range" min="0" max={STEPS} step="1" value="3" data-steps />
+			</label>
+			<table class="lg-table">
+				<thead><tr><th scope="col">шаг</th><th scope="col" class="is-add" data-head-add></th><th scope="col" class="is-times" data-head-times></th></tr></thead>
+				<tbody>{Array.from({ length: STEPS + 1 }, (_, i) => <tr data-row><td>{i}</td><td class="is-add"></td><td class="is-times"></td></tr>)}</tbody>
+			</table>
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Голубая меняется <b>на</b> одно и то же число, золотая — <b>в</b> одно и то же число раз.</figcaption>
+</figure>
+
+<style is:global>
+	.lg-table {
+		display: table;
+		width: 100%;
+		margin: 0;
+		border-collapse: collapse;
+		font-size: var(--sl-text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+	.lg-table th,
+	.lg-table td {
+		width: 33%;
+		height: 1.45em;
+		padding: 0.1rem 0.5rem;
+		border: 0;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		text-align: right;
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+	}
+	.g7__lines li.lg-gold {
+		box-shadow: inset 3px 0 0 var(--g7-gold);
+		background: color-mix(in oklab, var(--ig-v) 14%, var(--sl-color-gray-6));
+	}
+	.lg-table .is-add {
+		color: var(--g7-blue);
+	}
+	.lg-table .is-times {
+		color: var(--g7-gold);
+	}
+	.lg-table tr.is-last td {
+		background: color-mix(in oklab, var(--g7-gold) 14%, transparent);
+	}
+</style>
+
+<script>
+	import { k as katex, segment, tex } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { add, GROWTHS, times, type Growth } from './growth';
+	import { growthSpec } from './planes';
+
+	const n1 = (v: number) => num(v, 1);
+	for (const root of document.querySelectorAll<HTMLElement>('[data-growlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const slider = $<HTMLInputElement>('[data-steps]');
+		const rows = [...root.querySelectorAll<HTMLTableRowElement>('[data-row]')];
+		let g: Growth = GROWTHS[0];
+
+		const draw = () => {
+			const n = Number(slider.value);
+			$('[data-n]').textContent = String(n);
+			$('[data-head-add]').textContent = `${g.d > 0 ? '+' : '−'} ${Math.abs(g.d)}`;
+			$('[data-head-times]').textContent = g.button;
+			p.remove('*');
+			p.path('add', Array.from({ length: n + 1 }, (_, i): Pt => [i, add(g, i)]), { color: 'blue', dash: true });
+			if (n) p.curve('times', (x) => times(g, x), { color: 'gold', from: 0, to: n });
+			rows.forEach((r, i) => {
+				const on = i <= n;
+				r.classList.toggle('is-last', i === n);
+				r.cells[1].textContent = on ? n1(add(g, i)) : '';
+				r.cells[2].textContent = on ? n1(times(g, i)) : '';
+				if (!on) return;
+				p.dot(`add${i}`, [i, add(g, i)], { color: 'blue' });
+				p.dot(`times${i}`, [i, times(g, i)], { color: 'gold' });
+			});
+			const [a, b] = [add(g, n), times(g, n)];
+			const exact = Math.abs(b * 10 - Math.round(b * 10)) < 1e-9;
+			$('[data-calc]').innerHTML = [
+				g.d > 0 ? `${g.from} + ${n} \\cdot ${g.d} = ${tex(n1(a))}` : n > 2 ? `${tex(n1(a))}:~\\text{вычитать уже нечего}` : `${g.from} - ${n} \\cdot ${-g.d} = ${tex(n1(a))}`,
+				`${g.from} \\cdot ${g.qTex}^{${n}} ${exact ? '=' : '\\approx'} ${tex(n1(b))}`,
+			]
+				.map((s, i) => `<li class="${i ? 'is-key lg-gold' : 'is-key'}">${katex(s)}</li>`)
+				.join('');
+		};
+		slider.addEventListener('input', draw);
+		segment($('[data-cases]'), (btn) => {
+			g = GROWTHS[Number(btn.dataset.case)];
+			p.rescale(growthSpec(g));
+			draw();
+		});
+		draw();
+	}
+</script>

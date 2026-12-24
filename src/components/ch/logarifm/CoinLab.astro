@@ -1,0 +1,143 @@
+---
+/**
+ * «Доля и вероятность»: throws of a coin (a head, 1/2) or of a die (a six, 1/6), by 1, 10, 100 or 1000 up to 10 000. The upper row shows the last ten throws, the
+ * graph the share of successes after every throw; the axis of the throws is logarithmic. The throws are random, so every run is a new one.
+ * Check (python, 95 of 100 runs): the share of heads after 10 throws 0,2 … 0,8, after 100 0,40 … 0,60, after 10 000 0,490 … 0,510; of sixes after 10 000 0,159 … 0,174.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Plane from '../../math/Plane.astro';
+import { coinSpec } from './planes';
+
+const faces = Array.from({ length: 10 }, (_, i) => 31 + i * 31);
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-coinlab>
+	<div class="g7__grid">
+		<svg class="g7__svg coin" viewBox="0 0 340 300" role="img" aria-label="Последние десять бросков и график доли успехов от числа бросков">
+			{faces.map((x) => (
+				<g data-face transform={`translate(${x} 24)`}>
+					<rect class="coin__die" x="-12" y="-12" width="24" height="24" rx="5" />
+					<circle class="coin__disc" r="13" />
+					<text class="coin__t" y="5.5" text-anchor="middle"></text>
+				</g>
+			))}
+			<Plane spec={coinSpec} />
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Что бросают" data-kinds>
+				<button type="button" class="g7__btn" aria-pressed="true" data-kind="coin">Монета: орёл</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-kind="die">Кубик: шестёрка</button>
+			</div>
+			<div class="g7__row" data-throws>
+				<span class="g7__label">Бросить</span>
+				{[1, 10, 100, 1000].map((n) => <button type="button" class="g7__btn" data-by={n}>{n}</button>)}
+				<button type="button" class="g7__btn" data-reset>Сначала</button>
+			</div>
+			<ul class="g7__read" aria-live="polite">
+				<li>Бросков<b data-n></b></li>
+				<li><span data-what></span><b data-hits></b></li>
+				<li class="is-warm">Доля<b data-share></b></li>
+				<li class="is-key">Вероятность<b data-p></b></li>
+			</ul>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Золотая линия — доля после каждого броска, голубой пунктир — вероятность.</figcaption>
+</figure>
+
+<style is:global>
+	.coin__disc,
+	.coin__die {
+		fill: color-mix(in oklab, var(--g7-blue) 20%, var(--g7-paper));
+		stroke: var(--g7-line);
+		stroke-width: 1.4;
+	}
+	.coin .is-hit .coin__disc,
+	.coin .is-hit .coin__die {
+		fill: var(--g7-gold);
+		stroke: var(--g7-gold);
+	}
+	.g7__svg .coin__t {
+		font-size: 15px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.g7__svg .is-hit .coin__t {
+		fill: var(--g7-paper);
+	}
+</style>
+
+<script>
+	import { fmtInt, segment } from '../g7/kit';
+	import { num, plane, type Pt } from '../../math/live';
+	import { coinSpec } from './planes';
+
+	const LIMIT = 10_000;
+	const KINDS = {
+		coin: { p: 1 / 2, of: '1/2 = 0,5', what: 'Орлов', throw: () => (Math.random() < 0.5 ? { hit: true, face: 'О' } : { hit: false, face: 'Р' }) },
+		die: {
+			p: 1 / 6,
+			of: '1/6 ≈ 0,167',
+			what: 'Шестёрок',
+			throw: () => {
+				const n = 1 + Math.floor(6 * Math.random());
+				return { hit: n === 6, face: String(n) };
+			},
+		},
+	};
+	for (const root of document.querySelectorAll<HTMLElement>('[data-coinlab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const p = plane($<SVGGElement>('[data-plane]'));
+		const faces = [...root.querySelectorAll<SVGGElement>('[data-face]')];
+		const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-by]')];
+		let kind = KINDS.coin;
+		let [n, hits] = [0, 0];
+		let last: { hit: boolean; face: string }[] = [];
+		let line: Pt[] = [];
+
+		const draw = () => {
+			faces.forEach((g, i) => {
+				const t = last[i];
+				g.style.visibility = t ? 'visible' : 'hidden';
+				if (!t) return;
+				g.classList.toggle('is-hit', t.hit);
+				g.querySelector('text')!.textContent = t.face;
+				g.querySelector<SVGElement>('.coin__disc')!.style.display = kind === KINDS.coin ? '' : 'none';
+				g.querySelector<SVGElement>('.coin__die')!.style.display = kind === KINDS.coin ? 'none' : '';
+			});
+			p.path('p', [[0, kind.p], [coinSpec.x.max, kind.p]], { color: 'blue', dash: true });
+			p.path('share', line, { color: 'gold' });
+			if (n) p.dot('now', [Math.log10(n), hits / n]);
+			else p.remove('now');
+			$('[data-n]').textContent = fmtInt(n);
+			$('[data-hits]').textContent = fmtInt(hits);
+			$('[data-share]').textContent = n ? num(hits / n) : '—';
+			$('[data-what]').textContent = kind.what;
+			$('[data-p]').textContent = kind.of;
+			for (const b of buttons) b.disabled = n + Number(b.dataset.by) > LIMIT;
+		};
+		const reset = () => {
+			[n, hits, last, line] = [0, 0, [], []];
+			draw();
+		};
+		for (const b of buttons)
+			b.addEventListener('click', () => {
+				for (let i = 0; i < Number(b.dataset.by); i++) {
+					const t = kind.throw();
+					n++;
+					if (t.hit) hits++;
+					last = [...last.slice(-9), t];
+					// on the logarithmic axis later throws stand closer together than a pixel
+					const at = Math.log10(n);
+					if (!line.length || at - line[line.length - 1][0] > 0.004) line.push([at, hits / n]);
+				}
+				draw();
+			});
+		$('[data-reset]').addEventListener('click', reset);
+		segment($('[data-kinds]'), (btn) => {
+			kind = KINDS[btn.dataset.kind as keyof typeof KINDS];
+			reset();
+		});
+		reset();
+	}
+</script>
