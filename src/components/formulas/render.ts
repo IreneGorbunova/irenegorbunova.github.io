@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CollectionEntry } from 'astro:content';
 import { validMathml } from '../../plugins/mathml.mjs';
-import { leadingPunct, keepWithPunct } from '../../plugins/nobreak.mjs';
+import { tailOf, keepWithTail } from '../../plugins/nobreak.mjs';
 
 export type Formula = NonNullable<CollectionEntry<'docs'>['data']['formulas']>[number];
 
@@ -16,15 +16,15 @@ const esc = (s: string) =>
 export const tex = (s: string, displayMode = false) =>
 	validMathml(katex.renderToString(s, { displayMode, throwOnError: true }));
 
-/** Plain text with inline math in $…$; punctuation right after a formula stays on its line (plugins/nobreak.mjs). */
+/** Plain text with inline math in $…$; what belongs to a formula stays on its line (plugins/nobreak.mjs). */
 export const inline = (s: string) => {
 	const parts = s.split(/(\$[^$]+\$)/);
 	return parts
 		.map((part, i) => {
 			if (!(part.startsWith('$') && part.endsWith('$'))) return esc(part);
-			const punct = leadingPunct(parts[i + 1] ?? '');
-			parts[i + 1] = (parts[i + 1] ?? '').slice(punct.length);
-			return keepWithPunct(tex(part.slice(1, -1)), punct);
+			const tail = tailOf(parts[i + 1] ?? '');
+			parts[i + 1] = (parts[i + 1] ?? '').slice(tail.length);
+			return keepWithTail(tex(part.slice(1, -1)), tail);
 		})
 		.join('');
 };
