@@ -63,6 +63,9 @@ export const annotate = (tex, gloss) => {
 			} else k += 1;
 			j = k;
 		} else j = afterBase;
+		// a primed letter with a line of its own in the glossary is another quantity: A′ beside A
+		const primes = /^'+/.exec(tex.slice(j));
+		if (primes && gloss.has(symKey(tex.slice(start, j) + primes[0]))) j += primes[0].length;
 		const token = tex.slice(start, j);
 		const id = gloss.get(symKey(token));
 		// a plain power stays with its quantity (υ₀² stacks over the subscript instead of standing after it)
