@@ -1,0 +1,170 @@
+---
+/**
+ * «Туда и обратно»: above, what the formula does with t, action by action; below, the way back, whose actions the pupil puts in order.
+ * Only the reverse order returns to the same t. The chains are in undo.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import VvStyles from './VvStyles.astro';
+import { CHAINS, given, START } from './undo';
+---
+
+<G7Styles />
+<VvStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-undolab>
+	<div class="g7__grid">
+		<svg class="g7__svg vv-svg" viewBox="0 0 340 226" role="img" aria-label="Цепочка действий от времени к результату и обратная цепочка от результата ко времени">
+			<text class="t-title" x="12" y="22">Туда</text>
+			<text class="t-title" x="12" y="138">Обратно</text>
+			<g data-chain></g>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Формула" data-chains>
+				{CHAINS.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-i={i}>{c.button}</button>)}
+			</div>
+			<label class="g7__slider"><span>Время <i>t</i></span><output data-t></output><input type="range" min="1" max="6" step="1" value={START} data-time /></label>
+			<p class="g7__label">Обратный путь, по порядку:</p>
+			<div class="g7__row undo__acts" data-acts></div>
+			<div class="g7__row"><button type="button" class="g7__btn" data-again>Сначала</button></div>
+			<p class="undo__result" data-result></p>
+			<p class="g7__msg undo__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Ускорение <i>a</i> = {given.a}&nbsp;м/с², начальная скорость <i>υ</i><sub>0</sub> = {given.v0}&nbsp;м/с, ускорение свободного падения <i>g</i> ≈ {given.g}&nbsp;м/с².</figcaption>
+</figure>
+
+<style is:global>
+	.g7__svg .undo__box {
+		fill: color-mix(in oklab, var(--ig-vx) 12%, var(--g7-paper));
+		stroke: var(--g7-line);
+		stroke-width: 1.5;
+	}
+	.g7__svg .undo__box.is-x {
+		fill: color-mix(in oklab, var(--g7-gold) 18%, var(--g7-paper));
+		stroke: var(--g7-gold);
+	}
+	.g7__svg .undo__box.is-empty {
+		fill: none;
+		stroke-dasharray: 4 4;
+	}
+	.g7__svg .undo__box.is-right {
+		fill: color-mix(in oklab, var(--g7-green) 22%, var(--g7-paper));
+		stroke: var(--g7-green);
+	}
+	.g7__svg .undo__box.is-wrong {
+		fill: color-mix(in oklab, var(--g7-red) 18%, var(--g7-paper));
+		stroke: var(--g7-red);
+	}
+	.g7__svg .undo__value {
+		font-size: 14px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.g7__svg .undo__act {
+		font-family: var(--ig-font-math);
+		font-size: 16px;
+		fill: var(--ig-vx);
+	}
+	.g7__svg .undo__way {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.8;
+	}
+	.undo__acts .g7__btn {
+		min-width: 3.6rem;
+		height: 2.7rem;
+	}
+	.undo__result {
+		display: flex;
+		align-items: center;
+		height: 4rem;
+		margin: 0;
+		color: var(--sl-color-white);
+	}
+	.undo__msg {
+		min-height: 9em;
+	}
+</style>
+
+<script>
+	import { fmtTrim, segment } from '../g7/kit';
+	import { math } from './render';
+	import { CHAINS } from './undo';
+
+	const HIGH = 46;
+	for (const root of document.querySelectorAll<HTMLElement>('[data-undolab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const time = $<HTMLInputElement>('[data-time]');
+		let chain = CHAINS[0];
+		let done = ''; // the keys of the reverse actions in the chosen order
+
+		const draw = () => {
+			const t = Number(time.value);
+			const last = chain.there.length - 1;
+			const wide = last === 2 ? 74 : 62;
+			const gap = (320 - wide * (last + 1)) / last;
+			const X = (i: number) => 10 + i * (wide + gap); // the left edge of box i
+			const box = (i: number, y: number, kind: string, letter: string, text: string) =>
+				`<rect class="undo__box ${kind}" x="${X(i)}" y="${y}" width="${wide}" height="${HIGH}" rx="9"/>` +
+				`<text class="t-i" x="${X(i) + wide / 2}" y="${y + 17}" text-anchor="middle">${letter}</text>` +
+				`<text class="undo__value" x="${X(i) + wide / 2}" y="${y + (letter ? 37 : 29)}" text-anchor="middle">${text}</text>`;
+			// the arrow in the gap between the boxes i and i + 1 with the action above it
+			const way = (i: number, y: number, act: string, right: boolean) => {
+				const [a, b] = [X(i) + wide + 3, X(i + 1) - 3];
+				const head = right ? `M${b - 6} ${y + HIGH / 2 - 4}l6 4-6 4` : `M${a + 6} ${y + HIGH / 2 - 4}l-6 4 6 4`;
+				return `<path class="undo__way" d="M${a} ${y + HIGH / 2}H${b}${head}"/><text class="undo__act" x="${(a + b) / 2}" y="${y - 6}" text-anchor="middle">${act}</text>`;
+			};
+			const [up, low] = [48, 164];
+			const value = (v: number, unit = '') => `${fmtTrim(v, 2)}${unit && ` ${unit}`}`;
+			let svg = `<path class="undo__way" d="M${X(last) + wide / 2} ${up + HIGH + 3}V${low - 4}m-4-6l4 6 4-6"/>`;
+			chain.there.forEach((p, i) => {
+				svg += box(i, up, i ? '' : 'is-x', p.letter, value(p.value(t), p.unit));
+				if (i) svg += way(i - 1, up, chain.doing[i - 1], true);
+			});
+			let v = chain.there[last].value(t);
+			svg += box(last, low, '', chain.there[last].letter, value(v, chain.units['']));
+			for (let n = 1; n <= last; n++) {
+				const i = last - n;
+				const made = done.length >= n;
+				if (made) v = chain.back[done[n - 1]].do(v);
+				const verdict = made && n === last ? (Math.abs(v - t) < 1e-9 ? 'is-right' : 'is-wrong') : made ? '' : 'is-empty';
+				svg += box(i, low, verdict, '', made ? value(v, chain.units[done.slice(0, n)]) : '?');
+				svg += way(i, low, made ? chain.back[done[n - 1]].name : '', false);
+			}
+			$('[data-chain]').innerHTML = svg;
+			$('[data-t]').innerHTML = `${t}&nbsp;с`;
+			for (const b of root.querySelectorAll<HTMLButtonElement>('[data-back]')) b.disabled = done.includes(b.dataset.back!);
+			$<HTMLButtonElement>('[data-again]').disabled = !done;
+			const ready = done.length === last;
+			const right = ready && Math.abs(v - t) < 1e-9;
+			$('[data-result]').innerHTML = math(ready ? `\\x{t} ${right ? '=' : '\\ne'} ${chain.gives[done]}` : chain.formula);
+			const msg = $('[data-msg]');
+			msg.classList.toggle('is-right', right);
+			msg.innerHTML = !ready
+				? 'Верните результат к&nbsp;времени <i>t</i>. Каждое действие нужно один раз.'
+				: right
+					? `Вернулись к&nbsp;тому же времени: ${t}&nbsp;с. Действия шли в&nbsp;обратном порядке.`
+					: `Получилось ${fmtTrim(v, 2)}, а&nbsp;было ${t}&nbsp;с. ${chain.why}`;
+		};
+		const open = (i: number) => {
+			chain = CHAINS[i];
+			done = '';
+			$('[data-acts]').innerHTML = Object.entries(chain.back)
+				.map(([key, { tex, say }]) => `<button type="button" class="g7__btn" data-back="${key}" aria-label="${say}">${math(tex)}</button>`)
+				.join('');
+			draw();
+		};
+		$('[data-acts]').addEventListener('click', (e) => {
+			const b = (e.target as Element).closest<HTMLButtonElement>('[data-back]');
+			if (!b) return;
+			done += b.dataset.back;
+			draw();
+		});
+		$('[data-again]').addEventListener('click', () => {
+			done = '';
+			draw();
+		});
+		time.addEventListener('input', draw);
+		segment($('[data-chains]'), (b) => open(Number(b.dataset.i)));
+		open(0);
+	}
+</script>

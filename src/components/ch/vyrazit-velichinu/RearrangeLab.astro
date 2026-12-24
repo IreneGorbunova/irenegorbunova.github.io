@@ -1,0 +1,226 @@
+---
+/**
+ * «Выразите величину»: ten formulas; the pupil chooses what to do with both sides, the equality changes and the steps stay on the sheet.
+ * Every move is carried out as it is chosen, also one that leads nowhere (equation.ts); it can be taken back. The formulas and the moves are in formulas.ts.
+ * The sheet has room for the first equality and MOST moves, so the frame keeps its height.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import VvStyles from './VvStyles.astro';
+import { shortest } from './equation';
+import { TASKS } from './formulas';
+
+const best = TASKS.map((t) => shortest(t.equation, t.find, t.moves));
+---
+
+<G7Styles />
+<VvStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-rearrange={best.join(' ')}>
+	<div class="g7__grid">
+		<div class="g7__svg ra">
+			<p class="ra__find">Выразите <span data-find></span></p>
+			<ol class="vv-rows ra__rows" data-rows aria-live="polite"></ol>
+			<p class="ra__letters" data-letters></p>
+		</div>
+		<div class="g7__side">
+			<div class="ra__tasks" role="group" aria-label="Формула">
+				{TASKS.map((_, i) => <button type="button" class="g7__btn ra__dot" aria-pressed={i === 0} aria-label={`Формула ${i + 1}`} data-task={i}>{i + 1}</button>)}
+			</div>
+			<p class="g7__label">Что сделать с обеими частями:</p>
+			<div class="ra__moves" role="group" aria-label="Действие с обеими частями">
+				{[0, 1, 2, 3].map((i) => <button type="button" class="g7__btn" data-move={i} />)}
+			</div>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-back>Вернуть шаг</button>
+				<button type="button" class="g7__btn" data-again>Сначала</button>
+			</div>
+			<p class="g7__msg ra__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Все величины положительные, поэтому перед корнем стоит знак «плюс».</figcaption>
+</figure>
+
+<style is:global>
+	.ra {
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		gap: 0.5rem;
+		padding: 0.8rem 1rem;
+	}
+	.ra p {
+		margin: 0;
+	}
+	.ra__find {
+		font-weight: 600;
+		color: var(--sl-color-gray-1);
+	}
+	.ra__rows {
+		grid-template-rows: repeat(5, 3.3em);
+		font-size: 1.2rem;
+		user-select: text;
+		-webkit-user-select: text;
+	}
+	.ra__rows > li {
+		height: 100%;
+	}
+	.ra__rows > li > span:first-child {
+		display: flex;
+		align-items: center;
+		height: 100%;
+		overflow-x: auto;
+		overflow-y: hidden;
+		white-space: nowrap;
+	}
+	.ra__rows > .is-last > span:first-child:not(.is-found) {
+		grid-column: 1 / -1;
+	}
+	.ra__rows > .is-last > .vv-rows__act {
+		display: none;
+	}
+	.ra__rows .is-found {
+		padding-inline: 0.5rem;
+		margin-inline-start: -0.5rem;
+		border-radius: 0.5rem;
+		background: color-mix(in oklab, var(--g7-green) 20%, transparent);
+	}
+	.ra__letters {
+		min-height: 7em;
+		font-size: var(--sl-text-xs);
+		line-height: 1.4;
+		color: var(--sl-color-gray-2);
+	}
+	.ra__tasks {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 0.35rem;
+	}
+	.g7__btn.ra__dot {
+		padding: 0.4rem 0;
+		text-align: center;
+	}
+	.g7__btn.ra__dot.is-solved:not([aria-pressed='true']) {
+		border-color: var(--g7-green);
+		color: var(--g7-green);
+	}
+	.ra__moves {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-auto-rows: 4.2rem;
+		gap: 0.45rem;
+	}
+	.ra__moves .g7__btn {
+		padding: 0.35rem 0.4rem;
+	}
+	.ra__msg {
+		min-height: 7.2em;
+	}
+</style>
+
+<script>
+	import { segment } from '../g7/kit';
+	import { apply, obstacle, texOf, type Equation, type Move, type Obstacle } from './equation';
+	import { TASKS, TEX, type Task } from './formulas';
+	import { math } from './render';
+
+	const MOST = 4;
+	const letter = (s: string) => TEX[s] ?? s;
+	/** «2 a s» → 2as, «v^2» → υ², «d^-1» → 1/d */
+	const product = (by: string) => {
+		if (by.endsWith('^-1')) return `\\tfrac{1}{${letter(by.slice(0, -3))}}`;
+		return by.split(' ').map((s) => s.split('^')).map(([s, n]) => letter(s) + (n ? `^{${n}}` : '')).join(' ');
+	};
+	/** the words on the button and the note behind the bar */
+	const label = (m: Move): [string, string] => {
+		switch (m.do) {
+			case 'times':
+				return [`умножить на ${math(product(m.by))}`, math(`{}\\cdot ${product(m.by)}`)];
+			case 'over':
+				return [`разделить на ${math(product(m.by))}`, math(m.by.includes(' ') ? `: (${product(m.by)})` : `: ${product(m.by)}`)];
+			case 'plus':
+				return [`прибавить ${math(product(m.by))}`, math(`{}+ ${product(m.by)}`)];
+			case 'minus':
+				return [`вычесть ${math(product(m.by))}`, math(`{}- ${product(m.by)}`)];
+			case 'square':
+				return ['возвести в&nbsp;квадрат', math('(\\ldots)^2')];
+			case 'root':
+				return ['извлечь корень', math('\\sqrt{\\phantom{x}}')];
+			case 'flip':
+				return ['перевернуть обе части', math('1 : (\\ldots)')];
+			case 'times-sum':
+				return [`умножить на ${math(`(${m.terms.map(letter).join(' + ')})`)}`, math(`{}\\cdot (${m.terms.map(letter).join(' + ')})`)];
+			case 'common':
+				return ['сложить дроби', '<small>общий<br>знаменатель</small>'];
+		}
+	};
+	const SAYS: Record<Exclude<Obstacle, 'done'>, string> = {
+		stacked: 'Величина уже одна, но в&nbsp;знаменателе остались дроби. Их ещё можно сложить.',
+		tail: 'Сумма стоит в&nbsp;скобке, под корнем или в&nbsp;дроби, а&nbsp;действие выполнили снаружи: ничего не сократилось. Верните шаг.',
+		twice: 'Теперь искомая величина стоит в&nbsp;двух местах, стало только сложнее. Верните шаг.',
+		'root-sum': 'Под корнем стоит сумма, а&nbsp;корень из суммы по частям не извлекают. Верните шаг.',
+		'under-sum': 'Искомая величина — в&nbsp;знаменателе, внутри суммы.',
+		bracket: 'Искомая величина — внутри суммы, а&nbsp;вся сумма ещё на что-то умножена или разделена.',
+		term: 'Рядом с&nbsp;искомой величиной стоит ещё одно слагаемое.',
+		root: 'Искомая величина — под корнем.',
+		under: 'Искомая величина — в&nbsp;знаменателе.',
+		factor: 'Слагаемых рядом нет, но искомая величина на что-то умножена или разделена.',
+		square: 'Осталась искомая величина в&nbsp;квадрате.',
+	};
+	const steps = (n: number) => `${n}&nbsp;${n === 1 ? 'действие' : n < 5 ? 'действия' : 'действий'}`;
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-rearrange]')) {
+		const $ = <E extends HTMLElement>(s: string) => root.querySelector<E>(s)!;
+		const best = root.dataset.rearrange!.split(' ').map(Number);
+		const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-move]')];
+		let n = 0;
+		let task: Task = TASKS[0];
+		let sheet: { eq: Equation; move?: Move }[] = [];
+
+		const tex = (eq: Equation) => texOf(eq, task.order, (s) => (s === task.find ? `\\x{${letter(s)}}` : letter(s)));
+		const draw = (refused = '') => {
+			const now = obstacle(sheet.at(-1)!.eq, task.find);
+			const [done, dead] = [now === 'done', now === 'tail' || now === 'twice' || now === 'root-sum'];
+			$('[data-rows]').innerHTML = sheet
+				.map(({ eq, move }, i) => {
+					const last = i === sheet.length - 1;
+					return `<li class="${move ? '' : 'is-last'}"><span class="${last && done ? 'is-found' : ''}">${math(tex(eq))}</span><span class="vv-rows__act">${move ? label(move)[1] : ''}</span></li>`;
+				})
+				.join('');
+			const full = sheet.length > MOST;
+			for (const b of buttons) b.disabled = done || dead || full;
+			$<HTMLButtonElement>('[data-back]').disabled = $<HTMLButtonElement>('[data-again]').disabled = sheet.length === 1;
+			const made = sheet.length - 1;
+			const msg = $('[data-msg]');
+			msg.classList.toggle('is-right', done);
+			if (done) root.querySelector(`[data-task="${n}"]`)!.classList.add('is-solved');
+			msg.innerHTML = done
+				? `Готово за ${steps(made)}. ${made > best[n] ? `Можно за&nbsp;${best[n]}.` : 'Короче нельзя.'}`
+				: refused || (full && !dead ? `${SAYS[now]} Места на листе больше нет: верните шаг.` : SAYS[now]);
+		};
+		const press = (move: Move) => {
+			const from = sheet.at(-1)!;
+			const eq = apply(from.eq, move);
+			if (!eq) return draw('С&nbsp;такими частями это действие ничего не упростит. Попробуйте другое.');
+			if (tex(eq) === tex(from.eq)) return draw('Это действие здесь ничего не меняет.');
+			from.move = move;
+			sheet.push({ eq });
+			draw();
+		};
+		const open = (i: number) => {
+			n = i;
+			task = TASKS[i];
+			sheet = [{ eq: task.equation }];
+			$('[data-find]').innerHTML = math(`\\x{${letter(task.find)}}`);
+			$('[data-letters]').innerHTML = `${task.letters} <span class="nw">${task.grade}&nbsp;класс.</span>`;
+			buttons.forEach((b, j) => (b.innerHTML = label(task.moves[j])[0]));
+			draw();
+		};
+		buttons.forEach((b, j) => b.addEventListener('click', () => press(task.moves[j])));
+		$('[data-back]').addEventListener('click', () => {
+			sheet.pop();
+			delete sheet.at(-1)!.move;
+			draw();
+		});
+		$('[data-again]').addEventListener('click', () => open(n));
+		segment($('.ra__tasks'), (b) => open(Number(b.dataset.task)));
+		open(0);
+	}
+</script>

@@ -1,0 +1,199 @@
+---
+/**
+ * «Равенство — это весы»: boxes and weights in equilibrium. The pupil takes the same from both pans (or only from the left one) and finds the mass of a box;
+ * the equality beside the balance changes with every step. The loads and the rules are in boxes.ts.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import Balance from './Balance.astro';
+import VvStyles from './VvStyles.astro';
+import { LOADS } from './boxes';
+
+// places of the boxes (30 wide) and of the weights (20 wide, two rows) on a pan, from its middle
+const boxes = [-58, -27, 4];
+const weight = (i: number) => ({ x: 38 - 22 * (i >> 1), y: i % 2 ? -44 : -22 });
+---
+
+<G7Styles />
+<VvStyles />
+<figure class="g7 fs2 fs2--wide not-content" data-balancelab>
+	<div class="g7__grid">
+		<svg class="g7__svg vv-svg" viewBox="0 0 340 236" role="img" aria-label="Весы с двумя чашами: на них одинаковые коробки и гири по одному килограмму">
+			<rect class="vv-wood" y="215" width="340" height="21"></rect>
+			<Balance x={170} y={178}>
+				{(['left', 'right'] as const).map((side) => (
+					<g slot={side}>
+						{boxes.map((x) => (
+							<g class="bal__thing" data-boxes>
+								<rect class="bal__box" x={x} y="-30" width="30" height="30" rx="2" />
+								<path class="bal__tape" d={`M${x + 12} -30h6v7h-6z`} />
+								<text class="t-i bal__m" x={x + 15} y="-8" text-anchor="middle">m</text>
+							</g>
+						))}
+						{Array.from({ length: 8 }, (_, i) => weight(i)).map(({ x, y }) => (
+							<g class="bal__thing" data-weights>
+								<path class="vv-steel bal__weight" d={`M${x + 1} ${y + 22}V${y + 6}Q${x + 1} ${y + 4} ${x + 3} ${y + 4}H${x + 7}V${y + 1}H${x + 13}V${y + 4}H${x + 17}Q${x + 19} ${y + 4} ${x + 19} ${y + 6}V${y + 22}Z`} />
+								<text class="t-strong" x={x + 10} y={y + 17.5} text-anchor="middle">1</text>
+							</g>
+						))}
+					</g>
+				))}
+			</Balance>
+			<text class="bal__sign" x="170" y="42" text-anchor="middle" data-sign>=</text>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Груз" data-loads>
+				{LOADS.map((l, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-load={i}>{l.button}</button>)}
+			</div>
+			<div class="g7__seg" role="group" aria-label="С какой чаши снимать" data-where>
+				<button type="button" class="g7__btn" aria-pressed="true" data-both="1">с обеих чаш</button>
+				<button type="button" class="g7__btn" aria-pressed="false" data-both="">только с левой</button>
+			</div>
+			<div class="bal__acts">
+				<button type="button" class="g7__btn" data-act="weight">снять 1&nbsp;кг</button>
+				<button type="button" class="g7__btn" data-act="box">снять коробку</button>
+				<button type="button" class="g7__btn" data-act="part"></button>
+			</div>
+			<ol class="vv-rows bal__rows" data-rows aria-live="polite"></ol>
+			<div class="g7__row">
+				<button type="button" class="g7__btn" data-back>Вернуть шаг</button>
+				<button type="button" class="g7__btn" data-again>Сначала</button>
+			</div>
+			<p class="g7__msg bal__msg" data-msg aria-live="polite"></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Коробки одинаковые, масса каждой <i>m</i>. Каждая гиря — 1&nbsp;кг.</figcaption>
+</figure>
+
+<style is:global>
+	.bal__thing {
+		transition:
+			transform 0.35s ease-out,
+			opacity 0.35s;
+	}
+	.bal__thing.is-off {
+		transform: translateY(-34px);
+		opacity: 0;
+	}
+	.bal__box {
+		fill: var(--g7-wood);
+		stroke: var(--g7-wood-dark);
+		stroke-width: 1.5;
+	}
+	.bal__tape {
+		fill: color-mix(in oklab, var(--g7-wood) 55%, var(--sl-color-white));
+	}
+	.bal__weight {
+		stroke: var(--g7-paper);
+		stroke-width: 1;
+	}
+	.g7__svg .bal__m {
+		font-size: 18px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.g7__svg .bal__sign {
+		font-size: 34px;
+		font-weight: 700;
+		fill: var(--g7-green);
+	}
+	.g7__svg .bal__sign.is-broken {
+		fill: var(--g7-red);
+	}
+	.bal__rows {
+		grid-template-rows: repeat(5, 1.75rem);
+	}
+	.bal__acts {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.45rem;
+	}
+	.bal__acts [data-act='part'] {
+		grid-column: 1 / -1;
+	}
+	.bal__msg {
+		min-height: 7.2em;
+	}
+</style>
+
+<script>
+	import { loop, segment } from '../g7/kit';
+	import { angleOf, tilt } from './balance';
+	import { act, equality, heavier, LOADS, type Act, type Pans } from './boxes';
+	import { math } from './render';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-balancelab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const things = (['left', 'right'] as const).map((side) => ({
+			boxes: [...root.querySelectorAll(`[data-pan="${side}"] [data-boxes]`)],
+			weights: [...root.querySelectorAll(`[data-pan="${side}"] [data-weights]`)],
+		}));
+		let load = LOADS[0];
+		let both = true;
+		let log: { pans: Pans; note?: string }[] = [];
+		let [angle, aim] = [0, 0];
+		const wake = loop(root, (dt) => {
+			angle += (aim - angle) * Math.min(1, 7 * dt);
+			if (Math.abs(aim - angle) < 0.02) angle = aim;
+			tilt(root, angle);
+			return angle !== aim;
+		});
+
+		const draw = (said = '') => {
+			const { pans } = log.at(-1)!;
+			const over = heavier(pans, load.mass);
+			pans.forEach((p, i) => {
+				things[i].boxes.forEach((e, j) => e.classList.toggle('is-off', j >= p.boxes));
+				things[i].weights.forEach((e, j) => e.classList.toggle('is-off', j >= p.weights));
+			});
+			aim = angleOf(over);
+			wake();
+			const sign = $('[data-sign]');
+			sign.textContent = over ? (over > 0 ? '<' : '>') : '=';
+			sign.classList.toggle('is-broken', over !== 0);
+			$('[data-rows]').innerHTML = log
+				.map(({ pans: p, note }) => `<li class="${note ? '' : 'is-last'}"><span>${math(equality(p, load.mass))}</span><span class="vv-rows__act">${note ? math(`{}${note}`) : ''}</span></li>`)
+				.join('');
+			const found = pans[0].boxes === 1 && !pans[0].weights && !pans[1].boxes && !over;
+			for (const b of root.querySelectorAll<HTMLButtonElement>('[data-act]')) b.disabled = over !== 0 || found;
+			$<HTMLButtonElement>('[data-back]').disabled = $<HTMLButtonElement>('[data-again]').disabled = log.length === 1;
+			const msg = $('[data-msg]');
+			msg.classList.toggle('is-right', found);
+			msg.innerHTML =
+				said ||
+				(over
+					? 'Груз сняли только слева, и правая чаша перевесила. Равенства больше нет: верните шаг.'
+					: found
+						? `Коробку уравновешивают гири: <span class="nw"><i>m</i> = ${pans[1].weights}&nbsp;кг.</span>`
+						: log.length > 1
+							? 'С обеих чаш сняли поровну, весы остались в&nbsp;равновесии.'
+							: 'Весы в&nbsp;равновесии. Нужно, чтобы на левой чаше осталась одна коробка.');
+		};
+		const start = () => {
+			log = [{ pans: load.pans }];
+			$('[data-act="part"]').textContent = `оставить ${load.part}`;
+			draw();
+		};
+		for (const b of root.querySelectorAll<HTMLButtonElement>('[data-act]'))
+			b.addEventListener('click', () => {
+				const what = b.dataset.act as Act;
+				const last = log.at(-1)!;
+				const next = act(last.pans, what, both);
+				if (typeof next === 'string') return draw(next);
+				last.note = { weight: '- 1', box: '- m', part: `: ${last.pans[0].boxes}` }[what] + (both ? '' : '\\text{ слева}');
+				log.push({ pans: next });
+				draw();
+			});
+		$('[data-back]').addEventListener('click', () => {
+			log.pop();
+			delete log.at(-1)!.note;
+			draw();
+		});
+		$('[data-again]').addEventListener('click', start);
+		segment($('[data-loads]'), (b) => {
+			load = LOADS[Number(b.dataset.load)];
+			start();
+		});
+		segment($('[data-where]'), (b) => (both = !!b.dataset.both));
+		start();
+	}
+</script>
