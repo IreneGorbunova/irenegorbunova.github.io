@@ -22,7 +22,8 @@ interface Last {
 type State = 'new' | 'started' | 'done';
 const STATE_LABEL: Record<State, string> = { new: 'не начата', started: 'начата', done: 'пройдена' };
 
-const root = document.querySelector<HTMLElement>('[data-kmap]');
+// the map of a reference («Математика в физике») has no progress to show
+const root = document.querySelector<HTMLElement>('[data-kmap][data-chapters]');
 
 const readLast = (): Last | null => {
 	try {

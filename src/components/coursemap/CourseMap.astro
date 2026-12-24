@@ -5,19 +5,21 @@
  *  - No block «Сегодня» (Irina, 23 Nov 2026: «уберём везде, во всех классах, в содержании раздел "сегодня"»).
  *  - The map: the grade's sections as a path, a tile per chapter with its thumbnail, title, line (./chapters.ts),
  *    stars lit exactly as «Моё небо» counts them, number of cards and state.
+ * «Математика в физике» is a reference, not a course (Irina, 24 Dec 2026): its map has no stars, states or path, and every
+ * section stands open.
  * A grade that is not complete (no `replace`) ends with the heading «Вся программа класса»: the page's own list of
  * all the chapters, written and not, follows it. The tiles and sections show the pupil's progress (./tiles.ts reads
  * ig:sky and ig:last from localStorage; the sky module is only read).
  */
 import { getCollection } from 'astro:content';
-import { skySections } from '../sky/sections';
+import { sectionsOf } from '../sky/sections';
 import { CONSTELLATIONS, blocks } from '../sky/constellations';
 import Thumb from './Thumb.astro';
 import { MAP_CHAPTERS, COMPLETE_GRADES } from './chapters';
 import { plural, ofStars } from './words';
 
 interface Props {
-	/** the grade's label in the sidebar, e.g. «8 класс» */
+	/** the label of the grade (or of the reference) in the sidebar, e.g. «8 класс» */
 	grade: string;
 	/** the grade is complete: the map replaces the page's list of links */
 	replace?: boolean;
@@ -30,11 +32,11 @@ const thumbOf = (slug: string, theme: 'dark' | 'light') => thumbs[`./thumbs/${sl
 
 const entries = new Map((await getCollection('docs')).map((e) => [e.id, e]));
 let n = 0;
-const sections = skySections(Astro.locals.starlightRoute)
+const sections = sectionsOf(Astro.locals.starlightRoute)
 	.filter((s) => s.grade === grade)
 	.map((s, si) => {
-		const sky = CONSTELLATIONS[s.key];
-		const own = blocks(sky.stars.length, Math.max(1, s.chapters.length));
+		const sky = s.key ? CONSTELLATIONS[s.key] : undefined;
+		const own = sky ? blocks(sky.stars.length, Math.max(1, s.chapters.length)) : [];
 		const chapters = s.chapters.map((c, ci) => {
 			const entry = entries.get(c.id);
 			const slug = c.id.split('/').pop()!;
@@ -50,20 +52,20 @@ const sections = skySections(Astro.locals.starlightRoute)
 				title: entry?.data.title ?? c.label,
 				line: data?.line ?? '',
 				need: c.need,
-				size: own[ci].length,
+				size: own[ci]?.length ?? 0,
 				dark: thumbOf(slug, 'dark'),
 				light: thumbOf(slug, 'light'),
 				cards: formulas.length,
 			};
 		});
-		return { name: s.section, sky: sky.name, nStars: sky.stars.length, chapters };
+		return { name: s.section, sky, chapters };
 	});
 const chapters = sections.flatMap((s) => s.chapters);
-// a grade with a few chapters shows all of them at once; a long one opens only the section being read
-const openAll = chapters.length <= 8;
-// «Математика в физике» is a set of tools, not a course
-const isGrade = grade.endsWith('класс');
-const status = `${grade}${isGrade && COMPLETE_GRADES.has(grade) ? ' — полный курс' : ''}: ${plural(chapters.length, 'глава', 'главы', 'глав')}, ${plural(sections.length, 'раздел', 'раздела', 'разделов')}${!isGrade || COMPLETE_GRADES.has(grade) ? '' : '. Остальные главы появляются по мере написания.'}`;
+const reference = sections.every((s) => !s.sky);
+// a reference and a grade with a few chapters show all of them at once; a long grade opens only the section being read
+const openAll = reference || chapters.length <= 8;
+const complete = COMPLETE_GRADES.has(grade);
+const status = `${reference ? 'Справочник' : grade}${complete ? ' — полный курс' : ''}: ${plural(chapters.length, 'глава', 'главы', 'глав')}, ${plural(sections.length, 'раздел', 'раздела', 'разделов')}${reference || complete ? '' : '. Остальные главы появляются по мере написания.'}`;
 // what the script needs, per chapter
 const json = JSON.stringify(
 	chapters.map((c) => ({
@@ -77,21 +79,23 @@ const json = JSON.stringify(
 const STAR = 'M12 2.6l2.85 6.03 6.6.8-4.86 4.55 1.25 6.54L12 17.3l-5.84 3.22 1.25-6.54L2.55 9.43l6.6-.8z';
 ---
 
-<div class="kmap not-content" data-kmap data-kmap-replace={replace ? '' : undefined} data-open-all={openAll ? '' : undefined} data-chapters={json} data-nebo={`${base}uchebnik/nebo/`} data-pagefind-ignore>
+<div class="kmap not-content" data-kmap data-kmap-replace={replace ? '' : undefined} data-open-all={openAll ? '' : undefined} data-chapters={reference ? undefined : json} data-nebo={`${base}uchebnik/nebo/`} data-pagefind-ignore>
 	<p class="kmap-status">{status}</p>
 
-	<ol class="kmap-path">
+	<ol class:list={['kmap-path', { 'is-reference': reference }]}>
 		{
 			sections.map((s, si) => (
 				<li class="ksec" data-sec={si}>
 					<details class="ksec__box" open={si === 0 || openAll}>
 						<summary class="ksec__sum">
-							<span class="ksec__node" aria-hidden="true">
-								<span class="ksec__num">{si + 1}</span>
-								<svg class="ksec__check" viewBox="0 0 24 24">
-									<path d="M5 12.5l4.5 4.5L19 7.5" />
-								</svg>
-							</span>
+							{!reference && (
+								<span class="ksec__node" aria-hidden="true">
+									<span class="ksec__num">{si + 1}</span>
+									<svg class="ksec__check" viewBox="0 0 24 24">
+										<path d="M5 12.5l4.5 4.5L19 7.5" />
+									</svg>
+								</span>
+							)}
 							<span class="ksec__head">
 								<h2 class="ksec__title">{s.name}</h2>
 								<span class="ksec__meta">
@@ -103,17 +107,19 @@ const STAR = 'M12 2.6l2.85 6.03 6.6.8-4.86 4.55 1.25 6.54L12 17.3l-5.84 3.22 1.2
 											'карточки',
 											'карточек',
 										)}`}
-									<span class="ksec__stars" data-sec-stars>{`${s.sky.replace(/ /g, '\u00a0')}: 0 из ${s.nStars} ${ofStars(s.nStars)}`}</span>
+									{s.sky && <span class="ksec__stars" data-sec-stars>{`${s.sky.name.replace(/ /g, '\u00a0')}: 0 из ${s.sky.stars.length} ${ofStars(s.sky.stars.length)}`}</span>}
 								</span>
 							</span>
 						</summary>
 						<ol class="ktiles">
 							{s.chapters.map((c) => (
-								<li class="ktile" data-ch={c.id} data-state="new">
+								<li class="ktile" data-ch={c.id} data-state={reference ? undefined : 'new'}>
 									<Thumb dark={c.dark} light={c.light} />
-									<span class="ktile__state" data-state-label>
-										не начата
-									</span>
+									{!reference && (
+										<span class="ktile__state" data-state-label>
+											не начата
+										</span>
+									)}
 									<div class="ktile__body">
 										<h3 class="ktile__title">
 											<a class="ktile__link" href={c.href}>
@@ -121,16 +127,18 @@ const STAR = 'M12 2.6l2.85 6.03 6.6.8-4.86 4.55 1.25 6.54L12 17.3l-5.84 3.22 1.2
 											</a>
 										</h3>
 										<p class="ktile__line">{c.line}</p>
-										<p class="ktile__meta">
-											<span class="kstars" role="img" aria-label={`Звёзды главы: 0 из ${c.size}`} data-stars>
-												{Array.from({ length: c.size }, () => (
-													<svg class="kstar" viewBox="0 0 24 24" aria-hidden="true">
-														<path d={STAR} />
-													</svg>
-												))}
-											</span>
-											{c.cards > 0 && <span>{plural(c.cards, 'карточка', 'карточки', 'карточек')}</span>}
-										</p>
+										{!reference && (
+											<p class="ktile__meta">
+												<span class="kstars" role="img" aria-label={`Звёзды главы: 0 из ${c.size}`} data-stars>
+													{Array.from({ length: c.size }, () => (
+														<svg class="kstar" viewBox="0 0 24 24" aria-hidden="true">
+															<path d={STAR} />
+														</svg>
+													))}
+												</span>
+												{c.cards > 0 && <span>{plural(c.cards, 'карточка', 'карточки', 'карточек')}</span>}
+											</p>
+										)}
 									</div>
 								</li>
 							))}
@@ -239,6 +247,13 @@ const STAR = 'M12 2.6l2.85 6.03 6.6.8-4.86 4.55 1.25 6.54L12 17.3l-5.84 3.22 1.2
 		top: -1.1rem;
 		height: 1.1rem;
 		border-left: 2px dashed var(--sl-color-gray-4);
+	}
+	/* a reference has no path to follow */
+	.is-reference .ksec::before {
+		content: none;
+	}
+	.is-reference .ksec__sum {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.ksec__box {
 		border: 1px solid var(--kmap-line);

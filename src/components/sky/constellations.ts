@@ -531,51 +531,6 @@ export const CONSTELLATIONS: Record<string, Constellation> = {
 		lines: [['lambda', 'alpha'], ['lambda', 'gamma'], ['alpha', 'gamma'], ['alpha', 'zeta'], ['gamma', 'delta'], ['delta', 'eps'], ['eps', 'zeta'], ['zeta', 'kappa'], ['delta', 'beta'], ['gamma', 'pi3'], ['pi3', 'pi2'], ['pi3', 'pi4'], ['pi4', 'pi5'], ['alpha', 'mu'], ['mu', 'xi'], ['xi', 'nu']],
 		art: { file: 'sky/orion.webp', box: [-0.1923, -0.3686, 0.2404, 0.3125], plate: 'QQ' },
 	},
-	'corona-borealis': {
-		name: 'Северная Корона',
-		fact: 'В 1866 и 1946 годах здесь вспыхивала звезда T Северной Короны, и несколько дней её было видно без телескопа. Это взрыв водорода на поверхности белого карлика: он перетягивает газ со своего соседа, красного гиганта.',
-		center: { ra: 15.75, dec: 28.8 },
-		stars: [
-			{ id: 'theta', name: 'тета Северной Короны', ra: 15.5488, dec: 31.359, mag: 4.14 }, // HR 5778
-			{ id: 'beta', name: 'Нусакан', ra: 15.4638, dec: 29.106, mag: 3.68 }, // HR 5747
-			{ id: 'alpha', name: 'Альфекка', ra: 15.5781, dec: 26.715, mag: 2.23 }, // HR 5793
-			{ id: 'gamma', name: 'гамма Северной Короны', ra: 15.7124, dec: 26.296, mag: 3.84 }, // HR 5849
-			{ id: 'delta', name: 'дельта Северной Короны', ra: 15.8266, dec: 26.068, mag: 4.63 }, // HR 5889
-			{ id: 'eps', name: 'эпсилон Северной Короны', ra: 15.9598, dec: 26.878, mag: 4.15 }, // HR 5947
-			{ id: 'iota', name: 'йота Северной Короны', ra: 16.0241, dec: 29.851, mag: 4.99 }, // HR 5971
-		],
-		lines: [['theta', 'beta'], ['beta', 'alpha'], ['alpha', 'gamma'], ['gamma', 'delta'], ['delta', 'eps'], ['eps', 'iota']],
-		art: { file: 'sky/corona-borealis.webp', box: [-0.0781, -0.0821, 0.0861, 0.0581], plate: 'G' },
-	},
-	'triangulum': {
-		name: 'Треугольник',
-		fact: 'Здесь находится галактика Треугольника. До неё около 3 миллионов световых лет, и это один из самых далёких объектов, которые можно увидеть без телескопа, если ночь очень тёмная и ясная.',
-		center: { ra: 2.18, dec: 32 },
-		stars: [
-			{ id: 'alpha', name: 'альфа Треугольника', ra: 1.8847, dec: 29.579, mag: 3.41 }, // HR 544
-			{ id: 'beta', name: 'бета Треугольника', ra: 2.1591, dec: 34.987, mag: 3.00 }, // HR 622
-			{ id: 'gamma', name: 'гамма Треугольника', ra: 2.2886, dec: 33.847, mag: 4.01 }, // HR 664
-			{ id: '6', name: '6 Треугольника', ra: 2.2062, dec: 30.303, mag: 4.94 }, // HR 642
-			{ id: '10', name: '10 Треугольника', ra: 2.3158, dec: 28.642, mag: 5.03 }, // HR 675
-			{ id: '12', name: '12 Треугольника', ra: 2.4694, dec: 29.669, mag: 5.29 }, // HR 717
-		],
-		lines: [['alpha', 'beta'], ['beta', 'gamma'], ['gamma', 'alpha'], ['6', '10'], ['10', '12'], ['12', '6']],
-		art: { file: 'sky/triangulum.webp', box: [-0.0781, -0.0661, 0.1062, 0.0781], plate: 'AA' },
-	},
-	'sextans': {
-		name: 'Секстант',
-		fact: 'Ян Гевелий придумал это созвездие в память о своём большом секстанте. Этим инструментом он измерял углы между звёздами, а в 1679 году секстант сгорел вместе с обсерваторией.',
-		center: { ra: 10.2, dec: -4.2 },
-		stars: [
-			{ id: 'alpha', name: 'альфа Секстанта', ra: 10.1323, dec: -0.372, mag: 4.49 }, // HR 3981
-			{ id: 'beta', name: 'бета Секстанта', ra: 10.5049, dec: -0.637, mag: 5.09 }, // HR 4119
-			{ id: 'delta', name: 'дельта Секстанта', ra: 10.4913, dec: -2.739, mag: 5.21 }, // HR 4116
-			{ id: 'eps', name: 'эпсилон Секстанта', ra: 10.2938, dec: -8.069, mag: 5.24 }, // HR 4042
-			{ id: 'gamma', name: 'гамма Секстанта', ra: 9.8751, dec: -8.105, mag: 5.05 }, // HR 3909
-		],
-		lines: [['alpha', 'beta'], ['beta', 'delta'], ['delta', 'eps'], ['eps', 'gamma'], ['gamma', 'alpha']],
-		art: { file: 'sky/sextans.webp', box: [-0.1583, -0.2103, 0.1663, 0.1142], plate: 'VV' },
-	},
 };
 
 /** The constellation of each sidebar section: «<grade label>/<section label>» → key. */
@@ -605,9 +560,6 @@ export const SECTION_SKY: Record<string, string> = {
 	'11 класс/Оптика': 'lynx',
 	'11 класс/Квантовая физика': 'bootes',
 	'11 класс/Строение Вселенной': 'orion',
-	'Математика в физике/Числа и формулы': 'corona-borealis',
-	'Математика в физике/Геометрия и векторы': 'triangulum',
-	'Математика в физике/Графики и функции': 'sextans',
 };
 
 /** Given in this order to sections that have no constellation yet (sections.ts warns at build time). */
