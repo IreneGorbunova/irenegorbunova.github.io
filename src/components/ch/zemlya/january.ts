@@ -100,7 +100,7 @@ const half = (root: SVGGElement, winter: boolean) => {
 
 	// ---- the carrot or the shell in the near hand of the parent
 	const bit = mk(q('[data-thing]'), 'g');
-	if (winter) mk(bit, 'path', { class: 'eai-carrot', d: 'M-6 -2.4L7 0L-6 2.4Z' });
+	if (winter) mk(bit, 'path', { class: 'eai-carrot', d: 'M-6 -2.4L7 0L-6 2.4Z' }); // the thick end goes into the snow, the hand holds the thin one
 	else mk(bit, 'path', { class: 'eai-shell', d: 'M0 2.6l-3.2 -3.9a3.4 3.4 0 0 1 6.4 0z' });
 	const goal: Pt = winter ? { x: MX + 13, y: centers[2] + 1.5 } : { x: MX + 10, y: centers[1] - 3 };
 	const ready: Pt = { x: parentX - 25, y: G - 0.6 * HP * S };
@@ -119,7 +119,7 @@ const half = (root: SVGGElement, winter: boolean) => {
 		const c = capAt(t);
 		cap.setAttribute('transform', `translate(${c.x.toFixed(2)} ${c.y.toFixed(2)})`);
 		const b = bitAt(t);
-		bit.setAttribute('transform', `translate(${b.x.toFixed(2)} ${b.y.toFixed(2)})${winter ? ' scale(-1 1)' : ''}`);
+		bit.setAttribute('transform', `translate(${b.x.toFixed(2)} ${b.y.toFixed(2)})`);
 	};
 };
 
