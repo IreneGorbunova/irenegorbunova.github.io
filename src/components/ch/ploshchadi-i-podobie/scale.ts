@@ -21,11 +21,13 @@ export const three = (v: number): string => {
 	return v < 100 ? fmtTrim(v, digits) : fmtInt(Math.round(v / unit) * unit);
 };
 export const rows = (body: Body): Row[] => {
+	// the cube is exact, the ball holds π
+	const round = body === 'cube' ? fmtInt : three;
 	const [area, volume] = body === 'cube' ? [6 * SIZE ** 2, SIZE ** 3] : [Math.PI * SIZE ** 2, (Math.PI * SIZE ** 3) / 6];
 	return [
 		{ name: body === 'cube' ? 'Ребро' : 'Диаметр', power: 1, value: (k) => `${fmtTrim(SIZE * k)} см` },
-		{ name: 'Площадь поверхности', color: 'area', power: 2, value: (k) => `${three(area * k ** 2)} см²` },
-		{ name: 'Объём', color: 'volume', power: 3, value: (k) => `${three(volume * k ** 3)} см³` },
+		{ name: 'Площадь поверхности', color: 'area', power: 2, value: (k) => `${round(area * k ** 2)} см²` },
+		{ name: 'Объём', color: 'volume', power: 3, value: (k) => `${round(volume * k ** 3)} см³` },
 		{ name: 'Масса', color: 'volume', power: 3, value: (k) => `${three(volume * ICE * k ** 3)} кг` },
 	];
 };
