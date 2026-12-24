@@ -1,0 +1,125 @@
+---
+/**
+ * «Лестница масштабов»: fourteen things from the nucleus of an atom (10⁻¹⁵ м) to the Galaxy (10²¹ м) on a ladder where one step is a factor of ten. The
+ * pupil taps two things; the model counts the steps between them and multiplies the tens. The sizes are rounded to the nearest power of ten (things.ts).
+ * The last two things tapped are the chosen ones.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import ThingIcon from './ThingIcon.astro';
+import { svgTen } from './powers';
+import { AXIS, THINGS, yOf } from './things';
+
+const rows = THINGS.map((t, i) => ({ ...t, y: yOf(t.exp), left: i % 2 === 0 }));
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-scaleladder>
+	<div class="g7__grid">
+		<svg class="g7__svg ladder" viewBox="0 0 340 366" role="group" aria-label="Лестница степеней десяти, на которой стоят четырнадцать предметов">
+			<line class="ladder__axis" x1={AXIS} x2={AXIS} y1={yOf(21) - 6} y2={yOf(-15) + 6}></line>
+			{Array.from({ length: 37 }, (_, i) => <line class="ladder__tick" x1={AXIS - 4} x2={AXIS + 4} y1={yOf(i - 15)} y2={yOf(i - 15)} />)}
+			<path class="ladder__hops" data-hops></path>
+			{
+				rows.map((r) => (
+					<g class="ladder__thing" data-thing={r.id} role="button" tabindex="0" aria-pressed="false" aria-label={`${r.name}, ${r.size}: 10 в степени ${r.exp} метра`}>
+						<rect class="ladder__hit" x={r.left ? 4 : AXIS + 16} y={r.y - 13} width={AXIS - 20} height="26" rx="8" />
+						<text class="ladder__pow t-num" x={r.left ? AXIS - 20 : AXIS + 21} y={r.y + 5} text-anchor={r.left ? 'end' : 'start'} set:html={svgTen(r.exp, 15)} />
+						<text x={r.left ? AXIS - 60 : AXIS + 58} y={r.y + 4.5} text-anchor={r.left ? 'end' : 'start'}>{r.name}</text>
+						<g transform={`translate(${r.left ? 19 : 326} ${r.y}) scale(0.9)`}><ThingIcon id={r.id} /></g>
+					</g>
+				))
+			}
+		</svg>
+		<div class="g7__side">
+			<ul class="g7__lines" data-calc aria-live="polite"></ul>
+			<p class="g7__note ladder__sizes" data-sizes></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Нажмите на два предмета. Размеры даны в метрах и округлены до степени десяти.</figcaption>
+</figure>
+
+<style is:global>
+	.ladder__axis {
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+	}
+	.ladder__tick {
+		stroke: var(--g7-line);
+		stroke-width: 1.2;
+	}
+	.ladder__hops {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 1.8;
+	}
+	.ladder__thing {
+		cursor: pointer;
+		outline: none;
+	}
+	.ladder__hit {
+		fill: transparent;
+		stroke: transparent;
+		stroke-width: 1.5;
+	}
+	.ladder__thing:hover .ladder__hit,
+	.ladder__thing:focus-visible .ladder__hit {
+		stroke: var(--g7-line);
+	}
+	.ladder__thing[aria-pressed='true'] .ladder__hit {
+		fill: color-mix(in oklab, var(--g7-gold) 20%, var(--g7-paper));
+		stroke: var(--g7-gold);
+	}
+	.ladder__sizes {
+		min-height: 4.6em;
+	}
+	.g7__svg .ladder__pow {
+		font-size: 15px;
+		font-weight: 600;
+		fill: var(--g7-gold);
+	}
+</style>
+
+<script>
+	import { k as katex } from '../g7/kit';
+	import { AXIS, STEP, steps, THINGS, written, yOf } from './things';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-scaleladder]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const title = (s: string) => s[0].toUpperCase() + s.slice(1);
+		let chosen = ['sun', 'earth'];
+
+		const draw = () => {
+			for (const g of root.querySelectorAll<SVGGElement>('[data-thing]')) g.setAttribute('aria-pressed', String(chosen.includes(g.dataset.thing!)));
+			// THINGS go from the largest to the smallest
+			const [big, small] = THINGS.filter((t) => chosen.includes(t.id));
+			const n = big.exp - small.exp;
+			$('[data-hops]').setAttribute('d', `M${AXIS} ${yOf(small.exp)}${`a4.5 4.5 0 0 0 0 ${-STEP}`.repeat(n)}`);
+			// from four to nine steps the tens and the zeros together do not fit one line of a phone
+			const tens = n <= 3 ? Array(n).fill('10').join(' \\cdot ') : written(n) ? '' : '10 \\cdot 10 \\cdot \\ldots \\cdot 10';
+			const total = [n > 1 && tens, n > 1 && `10^{${n}}`, written(n)].filter(Boolean).join(' = ');
+			$('[data-calc]').innerHTML = [
+				`${title(big.name)}: ${katex(`10^{${big.exp}}~\\text{м}`)}`,
+				`${title(small.name)}: ${katex(`10^{${small.exp}}~\\text{м}`)}`,
+				`Между ними <b>${steps(n)}</b>`,
+				`Больше в ${katex(total)} раз`,
+			]
+				.map((s, i) => `<li${i > 1 ? ' class="is-key"' : ''}>${s}</li>`)
+				.join('');
+			$('[data-sizes]').textContent = `${title(big.name)} — ${big.size}; ${small.name} — ${small.size}.`;
+		};
+		for (const g of root.querySelectorAll<SVGGElement>('[data-thing]')) {
+			const pick = () => {
+				const id = g.dataset.thing!;
+				if (!chosen.includes(id)) chosen = [chosen[1], id];
+				draw();
+			};
+			g.addEventListener('click', pick);
+			g.addEventListener('keydown', (e) => {
+				if (e.key !== 'Enter' && e.key !== ' ') return;
+				e.preventDefault();
+				pick();
+			});
+		}
+		draw();
+	}
+</script>

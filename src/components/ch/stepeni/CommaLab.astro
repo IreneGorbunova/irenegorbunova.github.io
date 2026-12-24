@@ -1,0 +1,188 @@
+---
+/**
+ * The comma is pulled along the digits of a number, the power of ten answers, the number stays the same.
+ *   <CommaLab />             «Передвиньте запятую»: lengths, a capacity, a charge; the aim is a factor from 1 to 10 (the standard form)
+ *   <CommaLab mode="root" /> the square root of the same product: it comes out only when the exponent is even
+ * The numbers are in comma.ts. The strip has ten digits, the comma stands after 1 … 10 of them.
+ */
+import G7Styles from '../g7/G7Styles.astro';
+import { ROOTS, STANDARD } from './comma';
+
+interface Props {
+	mode?: 'standard' | 'root';
+}
+const { mode = 'standard' } = Astro.props;
+const cases = mode === 'root' ? ROOTS : STANDARD;
+---
+
+<G7Styles />
+<figure class="g7 fs2 fs2--wide not-content" data-commalab={mode}>
+	<div class="g7__grid">
+		<svg class="g7__svg comma" viewBox="0 0 340 226" role="group" aria-label="Цифры числа и запятая, которую можно двигать">
+			<path class="comma__hops" data-hops></path>
+			<text class="comma__moved t-gold" y="16" text-anchor="middle" data-moved></text>
+			<g data-digits>{Array.from({ length: 10 }, (_, i) => <text class="comma__digit" x={44 + 28 * i} y="74" text-anchor="middle" />)}</g>
+			<path class="comma__start" d="M-4 90h8l-4 -7z" data-start></path>
+			<g class="drag comma__handle" data-comma tabindex="0" role="slider" aria-label="Запятая" aria-valuemin="1" aria-valuemax="10">
+				<rect x="-22" y="44" width="44" height="82" fill="transparent"></rect>
+				<text class="comma__sign" y="74" text-anchor="middle">,</text>
+				<path class="comma__stem" d="M0 86V99"></path>
+				<circle class="comma__ring" cy="110" r="11"></circle>
+				<path class="comma__arrows" d="M-3 106l-4 4 4 4M3 106l4 4-4 4"></path>
+			</g>
+			<text class="comma__value" x="170" y="164" text-anchor="middle" data-value></text>
+			<text class="comma__second" x="170" y="203" text-anchor="middle" data-second></text>
+		</svg>
+		<div class="g7__side">
+			<div class="g7__seg" role="group" aria-label="Число" data-cases>
+				{cases.map((c, i) => <button type="button" class="g7__btn" aria-pressed={i === 0} data-case={i}>{c.button}</button>)}
+			</div>
+			<ul class="g7__read" aria-live="polite">
+				<li>Множитель <b data-factor></b></li>
+				<li>Показатель степени <b data-exp></b></li>
+			</ul>
+			<p class="g7__msg comma__msg" data-msg></p>
+		</div>
+	</div>
+	<figcaption class="g7__caption">Тяните запятую: число остаётся тем же самым, меняется только его запись.</figcaption>
+</figure>
+
+<style is:global>
+	.g7__svg .comma__digit,
+	.g7__svg .comma__sign {
+		font-size: 27px;
+		font-weight: 600;
+		fill: var(--sl-color-white);
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	.g7__svg .comma__digit.is-spare {
+		fill: var(--g7-line);
+		opacity: 0.55;
+	}
+	.g7__svg .comma__sign {
+		font-size: 34px;
+		fill: var(--g7-gold);
+	}
+	.comma__stem,
+	.comma__ring,
+	.comma__arrows {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.comma__ring {
+		fill: color-mix(in oklab, var(--g7-gold) 22%, var(--g7-paper));
+	}
+	.comma__handle {
+		outline: none;
+	}
+	.comma__handle:focus-visible .comma__ring {
+		stroke-width: 3.5;
+	}
+	.comma__start {
+		fill: var(--g7-line);
+	}
+	.comma__hops {
+		fill: none;
+		stroke: var(--g7-gold);
+		stroke-width: 1.8;
+	}
+	.g7__svg .comma__moved {
+		font-size: 13px;
+	}
+	.g7__svg .comma__value {
+		font-size: 25px;
+		font-weight: 700;
+		fill: var(--sl-color-white);
+	}
+	.g7__svg .comma__second {
+		font-size: 15px;
+	}
+	[data-commalab='root'] .g7__svg .comma__second {
+		font-size: 22px;
+		font-weight: 700;
+	}
+	.g7__svg .comma__second.is-right {
+		fill: var(--g7-green);
+	}
+	.comma__msg {
+		min-height: 8.6em;
+	}
+</style>
+
+<script>
+	import { drag, segment } from '../g7/kit';
+	import { exponent, factor, isStandard, places, rootOf, ROOTS, STANDARD, type CommaCase } from './comma';
+	import { svgTen, ten } from './powers';
+
+	const X = (at: number) => 30 + 28 * at; // the place of a comma after `at` digits
+	for (const root of document.querySelectorAll<HTMLElement>('[data-commalab]')) {
+		const $ = <E extends Element>(s: string) => root.querySelector<E>(s)!;
+		const roots = root.dataset.commalab === 'root';
+		const cases = roots ? ROOTS : STANDARD;
+		const comma = $<SVGGElement>('[data-comma]');
+		let c: CommaCase = cases[0];
+		let at = c.comma;
+
+		const it = (s: string) => s.replace(/[a-zA-Zυλ]/, '<tspan class="t-i" style="font-size:1.1em">$&</tspan>');
+		const draw = () => {
+			const [a, n, d] = [factor(c, at), exponent(c, at), at - c.comma];
+			const first = c.digits.search(/[1-9]/);
+			const last = c.digits.search(/0*$/) - 1;
+			root.querySelectorAll('[data-digits] text').forEach((t, i) => {
+				t.textContent = c.digits[i];
+				// zeros that the number does not need: before the first figure and after the last one, on the outer side of the comma
+				t.classList.toggle('is-spare', (i < first && i < at - 1) || (i > last && i >= at));
+			});
+			comma.setAttribute('transform', `translate(${X(at)} 0)`);
+			comma.setAttribute('aria-valuenow', String(at));
+			comma.setAttribute('aria-valuetext', `${a} на 10 в степени ${n}`);
+			$('[data-start]').setAttribute('transform', `translate(${X(c.comma)} 0)`);
+			const way = Math.sign(d);
+			$('[data-hops]').setAttribute('d', d ? `M${X(c.comma)} 46${`a14 14 0 0 ${way > 0 ? 1 : 0} ${28 * way} 0`.repeat(Math.abs(d))}` : '');
+			const moved = $('[data-moved]');
+			moved.setAttribute('x', String(Math.min(265, Math.max(75, (X(c.comma) + X(at)) / 2))));
+			moved.textContent = d ? `${places(Math.abs(d))} ${way > 0 ? 'вправо' : 'влево'}` : '';
+			$('[data-value]').innerHTML = `${it(c.letter)} = ${svgTen(n, 25, `${a} · `, ` ${c.unit}`)}`;
+			$('[data-factor]').textContent = a;
+			$('[data-exp]').textContent = String(n).replace('-', '−');
+
+			const good = roots ? n % 2 === 0 : isStandard(c, at);
+			const second = $('[data-second]');
+			second.classList.toggle('is-right', good);
+			const times = Math.abs(d) === 1 ? '10' : ten(Math.abs(d));
+			const change = d
+				? `Запятая сдвинулась ${way > 0 ? 'вправо' : 'влево'} на ${places(Math.abs(d))}: множитель стал в ${times}&nbsp;раз ${way > 0 ? 'больше' : 'меньше'}, показатель ${way > 0 ? 'уменьшился' : 'увеличился'} на&nbsp;${Math.abs(d)}.`
+				: 'Так число записано в начале.';
+			if (roots) {
+				const r = rootOf(c, at);
+				second.innerHTML = good ? `${it(c.root!.letter)} ${r.exact ? '=' : '≈'} ${svgTen(n / 2, 22, `${r.text} · `, ` ${c.root!.unit}`)}` : 'показатель нечётный';
+				$('[data-msg]').innerHTML = good
+					? `Показатель чётный: ${String(n).replace('-', '−')} : 2 = ${String(n / 2).replace('-', '−')}. Корень извлекают из множителя и из степени отдельно.`
+					: `Показатель ${String(n).replace('-', '−')} нечётный, пополам он не делится. Передвиньте запятую ещё на один знак.`;
+			} else {
+				second.textContent = good ? 'множитель от 1 до 10 — запись готова' : `множитель ${Number(a.replace(/ /g, '').replace(',', '.')) < 1 ? 'меньше 1' : 'не меньше 10'}`;
+				$('[data-msg]').innerHTML = change;
+			}
+		};
+		const go = (to: number) => {
+			at = Math.min(10, Math.max(1, Math.round(to)));
+			draw();
+		};
+		drag(comma, $<SVGSVGElement>('svg'), { move: (p) => go((p.x - 30) / 28) });
+		comma.addEventListener('keydown', (e) => {
+			const d = { ArrowLeft: -1, ArrowRight: 1, ArrowDown: -1, ArrowUp: 1 }[e.key];
+			if (!d) return;
+			e.preventDefault();
+			go(at + d);
+		});
+		segment($('[data-cases]'), (b) => {
+			c = cases[Number(b.dataset.case)];
+			at = c.comma;
+			draw();
+		});
+		draw();
+	}
+</script>
