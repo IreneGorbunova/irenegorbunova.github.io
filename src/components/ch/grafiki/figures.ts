@@ -31,6 +31,18 @@ export const heating: Figure = {
 		{ kind: 'text', at: [3.6, 56], text: 'жидкость', anchor: 'end', dy: -8, color: 'violet' },
 	],
 };
+/** The speed grows evenly from 4 to 10 м/с in 6 с: the trapezoid under the line has the area of the rectangle 7 м/с high, 42 м. */
+export const evenGrowth: Figure = {
+	spec: { box, x: { max: 7, step: 1, letter: 't', unit: 'с' }, y: { max: 12, step: 1, every: 2, letter: 'υ', unit: 'м/с' } },
+	lines: [{ pts: [[0, 4], [6, 10]] }],
+	marks: [
+		{ kind: 'area', pts: [[0, 4], [6, 10]], color: 'blue' },
+		{ kind: 'line', pts: [[6, 0], [6, 10]], color: 'blue', thin: true },
+		{ kind: 'line', pts: [[0, 7], [6, 7]], dash: true },
+		{ kind: 'dot', at: [3, 7] },
+		{ kind: 'text', at: [3, 7], text: 'среднее 7 м/с', dx: 10, dy: 20 },
+	],
+};
 /** A lift: 2 с of speeding up to 2 м/с, 8 с of even motion, 2 с of braking; 20 м in all. */
 export const lift: Figure = {
 	spec: { box, x: { max: 14, step: 1, every: 2, letter: 't', unit: 'с' }, y: { max: 3, step: 0.5, every: 2, letter: 'υ', unit: 'м/с' } },
