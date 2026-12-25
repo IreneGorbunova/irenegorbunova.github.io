@@ -1,0 +1,240 @@
+---
+/**
+ * «Состояние газа», the first interactive task of «Уравнение состояния идеального газа» (frame: itask/Itask.astro). Three cases:
+ *   1 one portion of gas in axes p, V: A (1 л; 300 кПа), B (2; 300), C (4; 100), D (1; 200): T goes as pV, 300, 600, 400, 200 кПа·л, so D, A, C, B;
+ *     C at 300 К means B at 450 К;
+ *   2 a weather balloon, 2 м³ at 100 кПа and 288 К, goes up to 12 км, 20 кПа and 216 К (the standard atmosphere, rounded): 7,5 м³; 28 px per м, so
+ *     its diameters 1,56 and 2,43 м are 44 and 68 px;
+ *   3 three equal cylinders at one temperature: 2 г of hydrogen and 32 г of oxygen are 1 моль each, the pressures are equal; 1 моль of helium is 4 г.
+ *     The cylinders have the real colors: hydrogen dark green, oxygen light blue, helium brown.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case } from '@components/itask/spec';
+import Plane from '../../math/Plane.astro';
+import type { Pt } from '../../math/plane';
+import TaskStyles from '../g7/TaskStyles.astro';
+import Marks from '../grafiki/Marks.astro';
+import GasTaskStyles from './GasTaskStyles.astro';
+import { graph, nw, place, pressure, VIEW, volume } from './gasTask';
+
+const PV = '<i>pV</i>';
+const TABLES = 'есть в справочных таблицах';
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Точки показывают четыре состояния одной порции газа. Расставьте их по <b>температуре</b>: от самой низкой к самой высокой.',
+				answer: {
+					kind: 'order',
+					right: ['d', 'a', 'c', 'b'],
+					reverse: `Начните с самой низкой температуры: в этом состоянии произведение ${PV} наименьшее.`,
+					wrong: {
+						a: 'В точках A и D объём одинаковый. А в какой из них давление меньше?',
+						c: `В точке C давление самое низкое, зато объём самый большой. Сравните произведения ${PV}.`,
+						b: `Найдите произведение ${PV} в точке B и сравните его с остальными.`,
+					},
+				},
+				hint: `Масса газа не меняется, поэтому ${nw(`${PV}/<i>T</i> = const`)}. Какие произведения нужно сравнить?`,
+				why: `Масса газа не меняется, поэтому температура пропорциональна ${PV}. В точках D, A, C и B это 200, 300, 400 и 600&nbsp;кПа·л.`,
+			},
+			{
+				ask: 'В состоянии C температура газа 300&nbsp;К. Какова она <b>в состоянии B</b>?',
+				answer: {
+					kind: 'number',
+					value: 450,
+					unit: 'К',
+					traps: [
+						{ value: 600, hint: `Это произведение ${PV} в точке B. Во сколько раз оно больше, чем в точке C?` },
+						{ value: 900, hint: 'Давление в точке B втрое больше, чем в C. Но и объём там другой.' },
+						{ value: 150, hint: 'Объём в точке B вдвое меньше, чем в C. Но и давление там другое.' },
+						{ value: 1800, hint: 'Давление в точке B втрое больше, чем в C, а объём там меньше, а не больше.' },
+						{ value: 200, hint: `Сравните ${PV} в точках B и C: где это произведение больше, там больше и температура.` },
+						{ value: 177, hint: 'Это в градусах Цельсия. А ответ нужен в кельвинах.' },
+					],
+				},
+				hint: 'Запишите уравнение Клапейрона для состояний C и B.',
+				why: `В точке B ${nw(`${PV} = 600 кПа·л`)}, в точке C&nbsp;— 400&nbsp;кПа·л, в 1,5&nbsp;раза меньше. Поэтому температура в точке B равна ${nw('300 · 1,5 = 450 К')}.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Метеозонд поднялся на высоту 12&nbsp;км. На рисунке подписаны давление и температура. Найдите <b>объём шара</b> на этой высоте.',
+				answer: {
+					kind: 'number',
+					value: 7.5,
+					unit: 'м³',
+					traps: [
+						{ value: 10, hint: 'Так было бы без охлаждения. Учтите и температуру.' },
+						{ value: 1.5, hint: 'Вы учли только температуру. А что произошло с давлением?' },
+						{ value: 13.3, hint: 'При охлаждении газ сжимается. Проверьте, какую температуру вы разделили на какую.' },
+						{ value: 13.33, hint: 'При охлаждении газ сжимается. Проверьте, какую температуру вы разделили на какую.' },
+						{ value: 3.75, hint: 'Во столько раз вырос объём. А чему он теперь равен?' },
+						{ value: 3.8, hint: 'Во столько раз вырос объём. А чему он теперь равен?' },
+						{ value: 0.3, hint: 'Давление снаружи упало. Шар от этого раздувается или сжимается?' },
+					],
+				},
+				hint: 'Газ из шара не выходит. Как уравнение Клапейрона связывает два его состояния?',
+				why: `Давление уменьшилось в 5&nbsp;раз, а температура&nbsp;— до 216/288 = 0,75 прежней. Поэтому объём стал ${nw('2 · 5 · 0,75 = 7,5 м³')}.`,
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'В двух одинаковых баллонах 2&nbsp;г водорода и 32&nbsp;г кислорода при одной температуре. Где <b>давление</b> больше?',
+				answer: {
+					kind: 'choice',
+					right: 2,
+					options: [
+						{ text: 'в баллоне с водородом', hint: `Молярная масса водорода меньше, но и взяли его меньше. Сравните <i>m</i>/<i>M</i>: молярные массы ${TABLES}.` },
+						{ text: 'в баллоне с кислородом', hint: `Масса кислорода больше, но и молярная масса тоже. Сравните <i>m</i>/<i>M</i>: молярные массы ${TABLES}.` },
+						{ text: 'давления равны' },
+					],
+				},
+				why: 'В каждом баллоне один моль газа, объёмы и температуры одинаковы. Значит, равны и давления.',
+			},
+			{
+				ask: 'Сколько граммов <b>гелия</b> нужно взять в третий такой же баллон, чтобы при той же температуре давление в нём было таким же?',
+				answer: {
+					kind: 'number',
+					value: 4,
+					unit: 'г',
+					traps: [
+						{ value: 2, hint: `Столько взяли водорода. А у гелия другая молярная масса, она ${TABLES}.` },
+						{ value: 32, hint: `Столько взяли кислорода. А у гелия другая молярная масса, она ${TABLES}.` },
+						{ value: 1, hint: 'Это количество вещества в молях. А какова масса этого гелия?' },
+						{ value: 8, hint: `Молекула гелия состоит из одного атома. Его молярная масса ${TABLES}.` },
+						{ value: 17, hint: 'Среднее двух масс здесь не поможет. Одинаковым должно быть количество вещества.' },
+						{ value: 0.004, hint: 'Это масса в килограммах. А ответ нужен в граммах.' },
+					],
+				},
+				hint: `Сколько молей газа в каждом из двух баллонов? Молярная масса гелия ${TABLES}.`,
+				why: 'Гелия тоже нужен один моль, а молярная масса гелия 4&nbsp;г/моль. Значит, его масса 4&nbsp;г.',
+			},
+		],
+	},
+];
+const captions = [
+	'Масса газа во всех состояниях одна и та же.',
+	'Шар мягкий и закрытый: давление и температура газа в нём такие же, как снаружи. Высота показана не в масштабе.',
+	'Объёмы баллонов и температуры газов одинаковы.',
+];
+
+const spec = graph(volume(5), pressure(400));
+/** `shift`: where the letter stands; `sum`: where the product stands after the answer, `end` of the text there for one that stands to the left. */
+const states: { id: string; at: Pt; pV: number; shift: [number, number]; sum: [number, number]; end?: boolean }[] = [
+	{ id: 'a', at: [1, 300], pV: 300, shift: [-28, -8], sum: [-15, 21], end: true },
+	{ id: 'b', at: [2, 300], pV: 600, shift: [15, -8], sum: [15, 21] },
+	{ id: 'c', at: [4, 100], pV: 400, shift: [15, -8], sum: [-15, 21], end: true },
+	{ id: 'd', at: [1, 200], pV: 200, shift: [15, -8], sum: [15, 21] },
+];
+if (states.some((s) => s.at[0] * s.at[1] !== s.pV)) throw new Error('StateTask: pV is wrong');
+// a ball of a volume in м³, 28 px per м
+const radius = (v: number) => +(28 * Math.cbrt((3 * v) / (4 * Math.PI))).toFixed(1);
+const [low, high] = [
+	{ x: 66, y: 186, r: radius(2) },
+	{ x: 226, y: 72, r: radius(7.5) },
+];
+const cylinders = [
+	{ x: 58, gas: 'водород', mass: '2 г', cls: 'is-h' },
+	{ x: 170, gas: 'кислород', mass: '32 г', cls: 'is-o' },
+	{ x: 282, gas: 'гелий', mass: '? г', found: '4 г', cls: 'is-he', when: '1' },
+];
+---
+
+<TaskStyles />
+<GasTaskStyles />
+<Itask id="g10-gas-state" label="Состояние газа" cases={cases} caption={captions} refs={['molyarnaya-massa']}>
+	<svg class="g7__svg tsk gst" viewBox={VIEW} role="group" aria-label="Плоскость p, V и четыре состояния газа. A: 1 литр, 300 килопаскалей. B: 2 литра, 300 килопаскалей. C: 4 литра, 100 килопаскалей. D: 1 литр, 200 килопаскалей">
+		<Plane spec={spec} />
+		<Marks spec={spec} items={[{ when: '1.hint', kind: 'drop', at: [2, 300] }, { when: '1.hint', kind: 'drop', at: [4, 100] }]} />
+		{states.map(({ id, at, pV, shift, sum, end }) => (
+			<>
+				<Item id={id} name={`точка ${id.toUpperCase()}: объём ${at[0]}, давление ${at[1]}`} label={id.toUpperCase()} at={shift} {...place(spec, at)} />
+				<text class="gst-value is-found t-num t-halo" data-when="0.done" x={place(spec, at).x + sum[0]} y={place(spec, at).y + sum[1]} text-anchor={end ? 'end' : 'start'}>{pV}</text>
+			</>
+		))}
+	</svg>
+
+	<svg class="g7__svg tsk gst" viewBox={VIEW} role="img" aria-label="Метеозонд у земли: шар объёмом 2 кубических метра, давление 100 килопаскалей, температура 288 кельвинов. На высоте 12 километров давление 20 килопаскалей, температура 216 кельвинов">
+		<rect class="gst-sky" width="340" height="280" /><path class="gst-ground" d="M0 254H340V280H0Z" />
+		<path class="gst-thin" d="M20 254V34m-4 9l4 -9l4 9M14 142H26" /><text class="gst-say t-num t-halo" x="30" y="147">12 км</text>
+		<path class="gst-thin" d={`M${low.x} ${low.y + low.r}V236M${high.x} ${high.y + high.r}V138`} />
+		<circle class="gas-ball" cx={low.x} cy={low.y} r={low.r} /><rect class="gas-box" x={low.x - 6} y="236" width="12" height="9" rx="1.5" /><rect class="gas-box" x={high.x - 6} y="138" width="12" height="9" rx="1.5" />
+		<g class="gst-after" data-when="0.done"><circle class="gas-ball" cx={high.x} cy={high.y} r={high.r} /><text class="gst-value is-found t-num t-halo" x="274" y="108">7,5 м³</text></g>
+		<g class="gst-before" data-when="0"><path class="gas-cover" d={`M${high.x} 112V138`} /><text class="gas-question t-halo" x={high.x} y="100" text-anchor="middle">?</text></g>
+		<text class="gst-value is-V t-num t-halo" x="104" y="172">2 м³</text><text class="gst-value is-p t-num t-halo" x="104" y="193">100 кПа</text><text class="gst-value is-T t-num t-halo" x="104" y="214">288 К</text>
+		<text class="gst-value is-p t-num t-halo" x="274" y="66">20 кПа</text><text class="gst-value is-T t-num t-halo" x="274" y="87">216 К</text>
+	</svg>
+
+	<svg class="g7__svg tsk gst" viewBox={VIEW} role="img" aria-label="Одинаковые баллоны: в первом 2 грамма водорода, во втором 32 грамма кислорода, потом рядом появляется третий, с гелием">
+		<path class="gst-table" d="M6 238H334" />
+		{cylinders.map((c) => (
+			<g data-when={c.when}>
+				<path class="gas-valve" d={`M${c.x - 6} 60V46h12V60ZM${c.x - 15} 40h30v6h-30Z`} />
+				<path class={`gas-bottle ${c.cls}`} d={`M${c.x - 42} 236V98Q${c.x - 42} 60 ${c.x} 60Q${c.x + 42} 60 ${c.x + 42} 98V236Z`} />
+				<text class={`gas-name ${c.cls}`} x={c.x} y="128" text-anchor="middle">{c.gas}</text>
+				{c.found && <text class="gas-mass gst-after" data-when="1.done" x={c.x} y="172" text-anchor="middle">{c.found}</text>}
+				<text class:list={['gas-mass', c.found && 'gst-before']} data-when={c.found && '1'} x={c.x} y="172" text-anchor="middle">{c.mass}</text>
+				<text class="gst-value is-found t-num" data-when={c.found ? '1.done' : '0.done 1'} x={c.x} y="262" text-anchor="middle">1 моль</text>
+			</g>
+		))}
+	</svg>
+</Itask>
+
+<style is:global>
+	.gas-ball {
+		fill: color-mix(in oklab, hsl(35, 30%, 92%) 80%, var(--g7-gold));
+		stroke: hsl(30, 20%, 45%);
+		stroke-width: 1.2;
+	}
+	.gas-box {
+		fill: var(--g7-steel);
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+	}
+	.gas-cover {
+		stroke: var(--g7-sky);
+		stroke-width: 4;
+	}
+	.it .g7__svg.gst .gas-question {
+		font-size: 34px;
+		font-weight: 700;
+		fill: var(--sl-color-gray-1);
+	}
+	.gas-valve {
+		fill: var(--g7-steel);
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+	}
+	.gas-bottle {
+		stroke: var(--g7-ink);
+		stroke-width: 1.4;
+	}
+	.gas-bottle.is-h {
+		fill: hsl(150, 38%, 27%);
+	}
+	.gas-bottle.is-o {
+		fill: hsl(204, 62%, 66%);
+	}
+	.gas-bottle.is-he {
+		fill: hsl(22, 38%, 34%);
+	}
+	.it .g7__svg.gst .gas-name {
+		font-size: 14px;
+		font-weight: 600;
+		fill: hsl(0, 0%, 97%);
+	}
+	.it .g7__svg.gst .gas-mass {
+		font-size: 20px;
+		font-weight: 700;
+		fill: hsl(0, 0%, 97%);
+	}
+	.it .g7__svg.gst .gas-name.is-o,
+	.it .g7__svg.gst .is-o ~ .gas-mass {
+		fill: hsl(215, 40%, 14%);
+	}
+</style>
