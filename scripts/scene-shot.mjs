@@ -1,8 +1,7 @@
 // Shared by scripts/make-thumbs.mjs and scripts/make-share.mjs: a picture of a chapter from the BUILT site.
 // It is the chapter's first opening scene on its end frame (the reduced-motion path of src/components/intro/scene.ts,
 // which shows the scene's outcome), or, for a chapter without an opening scene, the largest drawing of its first
-// model as the page shows it at first. Playwright is not a dependency of the site: it is loaded from PLAYWRIGHT_DIR
-// (default /storage/arsenii/ig_webpage/tools/shots/node_modules/playwright).
+// model as the page shows it at first. Playwright is not a dependency of the site: it is loaded from PLAYWRIGHT_DIR.
 import { createRequire } from 'node:module';
 import { readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -11,7 +10,7 @@ import sharp from 'sharp';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-export const { chromium } = require(process.env.PLAYWRIGHT_DIR ?? '/storage/arsenii/ig_webpage/tools/shots/node_modules/playwright');
+export const { chromium } = require(process.env.PLAYWRIGHT_DIR ?? 'playwright');
 
 export const arg = (name, dflt) => {
 	const i = process.argv.indexOf(`--${name}`);

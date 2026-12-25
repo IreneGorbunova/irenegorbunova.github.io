@@ -4,9 +4,8 @@
 // model gets no file; the map shows a neutral fallback for it.
 //
 // Usage (the site built and served first):
-//   export PATH=/storage/arsenii/ig_webpage/tools/node/bin:$PATH
 //   python3 -m http.server 4602 --bind 127.0.0.1 --directory dist &
-//   PLAYWRIGHT_BROWSERS_PATH=/storage/arsenii/ig_webpage/tools/ms-playwright node scripts/make-thumbs.mjs \
+//   PLAYWRIGHT_DIR=<…/node_modules/playwright> PLAYWRIGHT_BROWSERS_PATH=<folder of the browsers> node scripts/make-thumbs.mjs \
 //     [--base http://127.0.0.1:4602] [--grade 8-klass | all] [--only slug1,slug2]
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';

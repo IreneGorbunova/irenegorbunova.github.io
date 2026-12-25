@@ -8,9 +8,8 @@
 // Run it again after a chapter's opening scene, title or cards change, then build again.
 //
 // Usage (the site built and served first):
-//   export PATH=/storage/arsenii/ig_webpage/tools/node/bin:$PATH
 //   python3 -m http.server 4602 --bind 127.0.0.1 --directory dist &
-//   PLAYWRIGHT_BROWSERS_PATH=/storage/arsenii/ig_webpage/tools/ms-playwright node scripts/make-share.mjs \
+//   PLAYWRIGHT_DIR=<…/node_modules/playwright> PLAYWRIGHT_BROWSERS_PATH=<folder of the browsers> node scripts/make-share.mjs \
 //     [--base http://127.0.0.1:4602] [--only slug1,slug2] [--what og,konspekt,site]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
