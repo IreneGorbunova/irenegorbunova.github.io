@@ -53,6 +53,7 @@ const build = () => {
 	let shown: WindowData | undefined;
 	let own: string[] = [];
 	let near: string[] = [];
+	let many = false; // opened from the problems of a chapter
 	let base = '/';
 
 	/** A table; the row of an entry is marked and brought into view. */
@@ -91,8 +92,12 @@ const build = () => {
 			box.append(names(shown!.tables.flatMap((t, i) => (t.topic === id ? [i] : []))));
 			topics.append(box);
 		}
+		// several tables stand one under another; their names above them lead to each
+		const opened = mine.map((i) => tableOf(i));
+		const way = make('div', 'rfw__names');
+		way.append(...mine.map((i, k) => button('', shown!.tables[i].title, () => opened[k].scrollIntoView({ behavior: 'smooth', block: 'start' }))));
 		put(
-			...(mine.length ? [part('Для этого задания', ...mine.map((i) => tableOf(i)))] : []),
+			...(mine.length ? [part(many ? 'Для этих задач' : 'Для этого задания', ...(mine.length > 1 ? [way] : []), ...opened)] : []),
 			...(chapter.length ? [part('Таблицы этой главы', names(chapter))] : []),
 			part('Все таблицы', topics),
 		);
@@ -140,6 +145,7 @@ const build = () => {
 		base = from.dataset.base ?? '/';
 		own = from.dataset.tables?.split(' ') ?? [];
 		near = from.dataset.near?.split(' ') ?? [];
+		many = from.dataset.many !== undefined;
 		input.value = '';
 		if (!shown) put(make('p', 'rfw__say', 'Загружаем таблицы…'));
 		else start();

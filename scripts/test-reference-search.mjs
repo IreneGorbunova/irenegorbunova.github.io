@@ -1,5 +1,8 @@
 /** What a pupil may type into the window «Справочные материалы» beside a task (src/components/reference/). Run: node scripts/test-reference-search.mjs */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { TABLES } from '../src/data/reference/index.ts';
+import { PROBLEMS } from '../src/data/reference/problems.ts';
 import { windowData } from '../src/components/reference/entries.ts';
 import { alike, find } from '../src/components/reference/search.ts';
 
@@ -57,4 +60,11 @@ for (const [a, b] of [['масса', 'масло'], ['медь', 'мед'], ['к
 // no entry without a value, no table twice
 assert.ok(data.entries.every((e) => !e.label || (e.value && e.n)));
 assert.equal(new Set(data.tables.map((t) => t.id)).size, data.tables.length);
+// the tables at the problems of a chapter: the chapter has this section, the tables exist
+for (const [chapter, ids] of Object.entries(PROBLEMS)) {
+	const text = readFileSync(new URL(`../src/content/docs/uchebnik/${chapter}.mdx`, import.meta.url), 'utf8');
+	assert.match(text, /^## Задачи$/m, chapter);
+	for (const id of ids) assert.ok(TABLES.some((t) => t.id === id), `${chapter}: ${id}`);
+}
+
 console.log(`reference search: all questions answered as expected (${data.tables.length} tables, ${data.entries.length} entries)`);
