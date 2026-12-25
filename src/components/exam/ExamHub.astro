@@ -1,0 +1,197 @@
+---
+/**
+ * The first page of «ОГЭ и ЕГЭ»: the two exams side by side, each with its pages, and below them what is common to both. The numbers come from
+ * src/data/exams/, the topics repeated are those ticked on «Темы и формулы».
+ */
+import { EXAMS } from '../../data/exams/index.ts';
+import type { ExamId } from '../../data/exams/types.ts';
+import { points } from './parts.ts';
+
+const base = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}uchebnik/`;
+const word = (n: number, one: string, few: string, many: string) => `${n}\u00a0${n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+const TILES = (
+	[
+		{ id: 'oge', grade: '9\u00a0класс', solve: 'Опыт №\u00a017, качественные и расчётные задачи: как записать и за что дают баллы.' },
+		{ id: 'ege', grade: '11\u00a0класс', solve: 'Задачи №\u00a021–26 и обоснование: как записать и за что дают баллы.' },
+	] as { id: ExamId; grade: string; solve: string }[]
+).map((t) => {
+	const { name, tasks, minutes, sections } = EXAMS[t.id];
+	const rest = minutes % 60;
+	return {
+		...t,
+		name,
+		facts: [
+			word(tasks.length, 'задание', 'задания', 'заданий'),
+			points(tasks.reduce((sum, x) => sum + x.points, 0)),
+			word(Math.floor(minutes / 60), 'час', 'часа', 'часов') + (rest ? ` ${word(rest, 'минута', 'минуты', 'минут')}` : ''),
+		],
+		topics: sections.flatMap((s) => s.groups).flatMap((g) => g.topics).length,
+	};
+});
+---
+
+<div class="exh not-content">
+	{
+		TILES.map((t) => (
+			<section class="exh__exam" aria-labelledby={`exh-${t.id}`}>
+				<h2 class="exh__name" id={`exh-${t.id}`}>
+					{t.name} <small>{t.grade}</small>
+				</h2>
+				<p class="exh__facts">
+					{t.facts.map((f) => (
+						<span>{f}</span>
+					))}
+				</p>
+				<ul>
+					<li>
+						<a href={`${base}ekzameny/${t.id}/`}>
+							<b>Задания и решения</b>
+							<span>{t.solve}</span>
+						</a>
+					</li>
+					<li>
+						<a href={`${base}ekzameny/${t.id}-temy/`}>
+							<b>Темы и формулы</b>
+							<span data-exh-topics={t.id} data-total={t.topics}>
+								{word(t.topics, 'тема', 'темы', 'тем')} со ссылками на главы. Отмечайте, что уже повторили.
+							</span>
+							<span class="exh__bar" aria-hidden="true" data-exh-bar={t.id}>
+								<span />
+							</span>
+						</a>
+					</li>
+					<li>
+						<a href={`${base}spravochnik/#${t.id}`}>
+							<b>Справочные данные</b>
+							<span>Те же таблицы, что в варианте экзамена.</span>
+						</a>
+					</li>
+				</ul>
+			</section>
+		))
+	}
+	<section class="exh__exam exh__both" aria-label="Для обоих экзаменов">
+		<ul>
+			<li>
+				<a href={`${base}ekzameny/blanki/`}>
+					<b>Бланки и день экзамена</b>
+					<span>Тренажёр для бланка №&nbsp;1, образец бланка №&nbsp;2, план времени и памятка на один лист.</span>
+				</a>
+			</li>
+		</ul>
+	</section>
+</div>
+
+<script>
+	// «Повторено 12 из 127»: the codes ticked on «Темы и формулы» (Topics.astro)
+	const paint = () => {
+		for (const text of document.querySelectorAll<HTMLElement>('[data-exh-topics]')) {
+			const { exhTopics: id, total } = text.dataset;
+			let done = 0;
+			try {
+				done = Math.min(Number(total), JSON.parse(localStorage.getItem(`ig:exam:${id}`) ?? '[]').length || 0);
+			} catch {}
+			if (!done) continue;
+			text.textContent = `Повторено ${done} из ${total}`;
+			document.querySelector<HTMLElement>(`[data-exh-bar='${id}']`)!.style.setProperty('--part', String(done / Number(total)));
+		}
+	};
+	paint();
+	// back from «Темы и формулы» with «Назад»
+	addEventListener('pageshow', (e) => e.persisted && paint());
+</script>
+
+<style is:global>
+	.exh {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+		gap: 1rem;
+		margin-top: 1.5rem;
+	}
+	.exh__exam {
+		display: grid;
+		align-content: start;
+		gap: 0.75rem;
+		padding: 1.1rem 1.15rem 1.15rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.9rem;
+		background: var(--sl-color-gray-6);
+	}
+	.exh__both {
+		grid-column: 1 / -1;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+	.exh__name {
+		margin: 0;
+		font-family: var(--ig-font-display);
+		font-size: 2.3rem;
+		font-weight: 400;
+		line-height: 1.1;
+		color: var(--sl-color-white);
+	}
+	.exh__name small {
+		margin-left: 0.35rem;
+		font-family: var(--sl-font);
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.exh__facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.15rem 0.9rem;
+		margin: 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-2);
+	}
+	.exh ul {
+		display: grid;
+		gap: 0.6rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.exh li {
+		margin: 0;
+	}
+	.exh a {
+		display: grid;
+		gap: 0.2rem;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.65rem;
+		background: var(--sl-color-bg);
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+		line-height: 1.45;
+		text-decoration: none;
+		transition: border-color 0.2s;
+	}
+	.exh a:hover,
+	.exh a:focus-visible {
+		border-color: var(--sl-color-accent);
+	}
+	.exh a b {
+		font-size: var(--sl-text-base);
+		color: var(--sl-color-white);
+	}
+	.exh__bar {
+		height: 0.3rem;
+		margin-top: 0.3rem;
+		overflow: hidden;
+		border-radius: 1rem;
+		background: var(--sl-color-gray-5);
+	}
+	.exh__bar span {
+		display: block;
+		width: calc(var(--part, 0) * 100%);
+		height: 100%;
+		border-radius: inherit;
+		background: var(--sl-color-accent);
+	}
+	/* nothing ticked yet: no empty bar */
+	.exh__bar:not([style]) {
+		display: none;
+	}
+</style>

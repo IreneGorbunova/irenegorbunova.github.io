@@ -3,6 +3,7 @@
  * time, so a new or edited chapter shows up by itself (deploy.yml checks out the full history for this).
  * A chapter's changes are the commits touching its page (src/content/docs/uchebnik/<grade or matematika>/<section>/<slug>.mdx) or
  * its models (src/components/ch/<slug>/). The pages of «Современная физика» count as well (their parts: src/components/modern/).
+ * «ОГЭ и ЕГЭ» is one piece of news, whichever of its pages has changed.
  * A commit touching SWEEP or more chapters at once is a change across the
  * site (links, a new section in every chapter) and does not count as news. A chapter is «новая» while its last
  * change falls on the day of its first commit or at most NEW_DAYS later (Moscow dates); after that it is «обновлена».
@@ -21,16 +22,18 @@ export interface NovoeItem {
 	href: string;
 	title: string;
 	grade: string;
-	/** «глава» or «страница» */
-	kind: string;
-	isNew: boolean;
+	/** «Новая глава», «Обновлена» */
+	state: string;
 	date: string;
 }
 
 /** The folders of src/components/modern/ and the pages they belong to. */
 const MODERN: Record<string, string> = { voprosy: 'sovremennaya-fizika', premii: 'nobelevskie-premii', opyty: 'eksperimenty-i-instituty', put: 'put-uchenogo' };
-const PAGE = /^uchebnik\/(?:(\d+)-klass\/[^/]+|(matematika)\/[^/]+|sovremennaya-fizika)\/[^/]+$|^uchebnik\/sovremennaya-fizika$/;
+const PAGE = /^uchebnik\/(?:(\d+)-klass\/[^/]+|(matematika)\/[^/]+|sovremennaya-fizika)\/[^/]+$|^uchebnik\/sovremennaya-fizika$|^uchebnik\/(ekzameny)$/;
+/** «ОГЭ и ЕГЭ»: all its pages, parts and data. */
+const EXAMS = /^src\/(?:content\/docs\/uchebnik\/ekzameny|components\/exam|data\/exams)\//;
 const slugOf = (path: string) =>
+	(EXAMS.test(path) ? 'ekzameny' : undefined) ??
 	path.match(/^src\/content\/docs\/uchebnik\/(?:(?:\d+-klass|matematika)\/[^/]+|sovremennaya-fizika)\/([^/]+)\.mdx?$/)?.[1].replace(/^index$/, 'sovremennaya-fizika') ??
 	path.match(/^src\/components\/ch\/([^/]+)\//)?.[1] ??
 	MODERN[path.match(/^src\/components\/modern\/([^/]+)\//)?.[1] ?? ''];
@@ -41,7 +44,7 @@ const history = () => {
 	if (cache !== undefined) return cache;
 	let log: string;
 	try {
-		log = execFileSync('git', ['log', '--format=%x01%cI%x02%s', '--name-status', '-M', '--', 'src/content/docs/uchebnik', 'src/components/ch', 'src/components/modern'], {
+		log = execFileSync('git', ['log', '--format=%x01%cI%x02%s', '--name-status', '-M', '--', 'src/content/docs/uchebnik', 'src/components/ch', 'src/components/modern', 'src/components/exam', 'src/data/exams'], {
 			encoding: 'utf8',
 			maxBuffer: 64 << 20,
 		});
@@ -81,7 +84,7 @@ export const novoe = async (n = 6): Promise<NovoeItem[]> => {
 	return docs
 		.flatMap((d) => {
 			const slug = d.id.split('/').pop()!;
-			const [, grade, math] = d.id.match(PAGE)!;
+			const [, grade, math, exams] = d.id.match(PAGE)!;
 			const first = h.first.get(slug);
 			if (first === undefined) return [];
 			const t = Math.max(h.last.get(slug) ?? first, first);
@@ -95,9 +98,8 @@ export const novoe = async (n = 6): Promise<NovoeItem[]> => {
 			const item: NovoeItem = {
 				href: `${base}${d.id}/`,
 				title: d.data.title,
-				grade: grade ? `${grade} класс` : math ? 'Математика в физике' : 'Современная физика',
-				kind: grade || math ? 'глава' : 'страница',
-				isNew: dayOf(t) - dayOf(first) <= NEW_DAYS,
+				grade: grade ? `${grade} класс` : math ? 'Математика в физике' : exams ? '9 и 11 класс' : 'Современная физика',
+				state: dayOf(t) - dayOf(first) > NEW_DAYS ? (exams ? 'Обновлён' : 'Обновлена') : exams ? 'Новый раздел' : grade || math ? 'Новая глава' : 'Новая страница',
 				date: date.replace(/ г\.$/, ''),
 			};
 			return [{ t, item }];

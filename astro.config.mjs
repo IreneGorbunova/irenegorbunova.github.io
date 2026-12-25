@@ -131,6 +131,18 @@ export default defineConfig({
 						section('Графики и функции', 'matematika/grafiki-i-funkcii', ['grafiki', 'sinusoida', 'proizvodnaya', 'logarifm']),
 					],
 				},
+				{
+					label: 'ОГЭ и ЕГЭ',
+					collapsed: true,
+					items: [
+						{ slug: 'uchebnik/ekzameny' },
+						{ slug: 'uchebnik/ekzameny/oge' },
+						{ slug: 'uchebnik/ekzameny/oge-temy' },
+						{ slug: 'uchebnik/ekzameny/ege' },
+						{ slug: 'uchebnik/ekzameny/ege-temy' },
+						{ slug: 'uchebnik/ekzameny/blanki' },
+					],
+				},
 				{ label: 'Формулы', slug: 'uchebnik/formuly' },
 				{ label: 'Справочные материалы', slug: 'uchebnik/spravochnik' },
 				{ label: 'Моё небо', slug: 'uchebnik/nebo' },
