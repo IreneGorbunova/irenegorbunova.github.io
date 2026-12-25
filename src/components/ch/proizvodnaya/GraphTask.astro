@@ -1,7 +1,7 @@
 ---
 /**
  * «Производная по графику», the interactive task of «Касательная» (frame: itask/Itask.astro):
- *   1 four points of a flux Φ(t) in the order of the derivative: B steep up, A gently up, C the top, D down;
+ *   1 four points of a flux Φ(t) in the order of the derivative: B steep up (4,2 мВб/с), A gently up (0,6), C the top, D down (−3,2);
  *   2 a current that dies away, i = 4e^(−(t − 2)/4) А: the tangent at 2 с goes through (0; 6) and (4; 2), −1 А/с;
  *   3 a charge that grows evenly for 2 с, stays, falls for 1 с: which of three graphs is its derivative (2, 0, −4 мКл/с: the graph 2);
  *   4 the graph of a derivative, q′ = 3 cos(πt/4): the charge is greatest at 2 с, where q′ goes from plus to minus.
@@ -16,11 +16,18 @@ import { planeScale, sample, type PlaneSpec, type Pt } from '../../math/plane';
 const box: PlaneSpec['box'] = [44, 32, 268, 200];
 const hill: PlaneSpec = { box, x: { max: 8, step: 1, every: 2, letter: 't', unit: 'с' }, y: { max: 10, step: 1, every: 2, letter: 'Φ', unit: 'мВб' } };
 const decay: PlaneSpec = { box, x: { max: 8, step: 1, every: 2, letter: 't', unit: 'с' }, y: { max: 8, step: 1, every: 2, letter: 'i', unit: 'А' } };
-const rate: PlaneSpec = { box, x: { max: 7, step: 1, letter: 't', unit: 'с' }, y: { min: -4, max: 4, step: 1, every: 2, letter: 'q′', unit: 'мКл/с' } };
+const rate: PlaneSpec = { box, foot: true, x: { max: 7, step: 1, letter: 't', unit: 'с' }, y: { min: -4, max: 4, step: 1, every: 2, letter: 'q′', unit: 'мКл/с' } };
 const charge: PlaneSpec = { box: [44, 28, 268, 84], x: { max: 6, step: 1, letter: 't', unit: 'с' }, y: { max: 5, step: 1, every: 2, letter: 'q', unit: 'мКл' } };
 
-const flux = (t: number) => 8 * Math.sin((Math.PI * t) / 8) ** 2;
-const fluxRate = (t: number) => Math.PI * Math.sin((Math.PI * t) / 4);
+// a flux that grows slowly, then fast, and falls after the top: [t, Φ, Φ′] with cubic curves between; the slopes differ at a glance
+const knots = [[0, 0.6, 0.6], [3, 2.4, 0.6], [4.2, 5.4, 4.2], [5.4, 8, 0], [6.8, 5.2, -3.2], [8, 1.6, -2.4]];
+const flux = (t: number) => {
+	const i = Math.max(1, knots.findIndex((k) => t <= k[0])); // the piece between the knots i − 1 and i
+	const [[a, p, m], [b, q, n]] = [knots[i - 1], knots[i]];
+	const [h, u] = [b - a, (t - a) / (b - a)];
+	return (1 + 2 * u) * (1 - u) ** 2 * p + u * (1 - u) ** 2 * h * m + u * u * (3 - 2 * u) * q + u * u * (u - 1) * h * n;
+};
+const fluxRate = (t: number) => (flux(t + 1e-4) - flux(t - 1e-4)) / 2e-4;
 const current = (t: number) => 4 * Math.exp(-(t - 2) / 4);
 const wave = (t: number) => 3 * Math.cos((Math.PI * t) / 4);
 const at = (spec: PlaneSpec, [x, y]: Pt) => ({ x: planeScale(spec).X(x), y: planeScale(spec).Y(y) });
@@ -101,7 +108,7 @@ const cases: Case[] = [
 	},
 ];
 const points = (spec: PlaneSpec, list: [string, Pt, [number, number]][]) => list.map(([name, p, shift]) => ({ id: name.toLowerCase(), name, ...at(spec, p), shift }));
-const hillPoints = points(hill, [['A', [0.8, flux(0.8)], [-6, -15]], ['B', [2, flux(2)], [-24, 0]], ['C', [4, flux(4)], [-4, -16]], ['D', [5.5, flux(5.5)], [14, -4]]]);
+const hillPoints = points(hill, [['A', [1.5, flux(1.5)], [-5, -16]], ['B', [4.2, flux(4.2)], [-25, -2]], ['C', [5.4, flux(5.4)], [-5, -16]], ['D', [6.8, flux(6.8)], [15, -3]]]);
 const wavePoints = points(rate, [['A', [0, 3], [14, -5]], ['B', [2, 0], [12, -9]], ['C', [4, -3], [-4, 26]], ['D', [6, 0], [-24, -9]]]);
 // the three small graphs: the left edge, the zero line at y = 218, 9 px for 1 мКл/с, 13,5 px for 1 с
 const small = [
@@ -112,9 +119,9 @@ const small = [
 ---
 
 <Itask id="mat-proizvodnaya-grafik" label="Производная по графику" cases={cases}>
-	<svg class="g7__svg" viewBox="0 0 340 270" role="group" aria-label="Магнитный поток от времени — холм с вершиной C. Точка A в начале пологого подъёма, B на крутом подъёме, D на спуске">
+	<svg class="g7__svg" viewBox="0 0 340 270" role="group" aria-label="Магнитный поток сначала растёт медленно, потом круто поднимается к вершине C и спускается. Точка A на пологом подъёме, B на крутом, D на спуске">
 		<Plane spec={hill} lines={[{ pts: sample(flux, 0, 8) }]} />
-		<Marks spec={hill} items={[0.8, 2, 4, 5.5].map((t) => ({ when: '0.hint', kind: 'line', pts: touch(t), thin: true }))} />
+		<Marks spec={hill} items={[1.5, 4.2, 5.4, 6.8].map((t) => ({ when: '0.hint', kind: 'line', pts: touch(t), thin: true }))} />
 		{hillPoints.map(({ id, name, x, y, shift }) => <Item id={id} name={`точка ${name}`} label={name} x={x} y={y} at={shift} />)}
 	</svg>
 	<svg class="g7__svg" viewBox="0 0 340 270" role="img" aria-label="Сила тока уменьшается всё медленнее. Касательная в точке 2 секунды, 4 ампера проходит через точки 0 секунд, 6 ампер и 4 секунды, 2 ампера">
