@@ -64,6 +64,8 @@ key(pressure, '23500', ['trap1']);
 right(pressure, '2350', '2400');
 key({ value: 1000, unit: '', tol: 20, traps: [{ value: 1800, hint: '' }, { value: 1780, hint: '' }] }, '1780', ['trap1']);
 assert.equal(parseNumber(''), null);
+// a phone turns two hyphens into a long dash: it is a minus as well
+for (const minus of ['-', '−', '–', '—']) assert.equal(parseNumber(`${minus}2,5`).value, -2.5);
 
 // a hint under the first thing of the right order could never be seen
 assert.throws(() => messages({ ask: '', why: '', answer: { kind: 'order', right: ['a', 'b'], reverse: '', wrong: { a: 'x' } } }));
