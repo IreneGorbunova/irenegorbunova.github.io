@@ -14,7 +14,7 @@ export const markup = (s: string): string =>
 		.replace(/\^(\{[^}]+\}|.)/g, (_, x) => `<sup>${x.replace(/[{}]/g, '')}</sup>`)
 		.replace(/_(\{[^}]+\}|.)/g, (_, x) => `<sub>${x.replace(/[{}]/g, '')}</sub>`);
 /** A value or a unit: it never breaks at a space. */
-const value = (s: string) => markup(s.replace(/ /g, NBSP));
+export const value = (s: string) => markup(s.replace(/ /g, NBSP));
 /** The letter of a quantity: Latin and Greek letters in italics, indices upright. */
 export const letter = (s: string): string => markup(s).replace(/(^|[^<\w/&])([A-Za-zα-ωΑ-Ω])(?![\w>;])/g, '$1<i>$2</i>');
 

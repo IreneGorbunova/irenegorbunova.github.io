@@ -54,6 +54,20 @@ export const modelBars = (): ModelBar[] => {
 	return made;
 };
 
+/**
+ * A task made before the common frame of the tasks (itask/Itask.astro, which has the button itself): something to check or to choose.
+ * `data-refs` on its figure names the reference tables it needs or, empty, says that it is a task; `data-refs="-"`: no button.
+ */
+const isTask = (f: HTMLElement) =>
+	!f.matches('.it, [data-refs="-"]') &&
+	(f.dataset.refs !== undefined || f.querySelector('[data-check], [data-answer]') !== null || [...f.querySelectorAll('button')].some((b) => /^\s*Проверить\s*$/.test(b.textContent ?? '')));
+
 export const start = () => {
-	modelBars();
+	const spare = document.querySelector<HTMLElement>('[data-rfb-spare] [data-rfb]');
+	for (const { fig, bar } of modelBars()) {
+		if (!spare || !isTask(fig)) continue;
+		const b = spare.cloneNode(true) as HTMLElement;
+		if (fig.dataset.refs) b.dataset.tables = fig.dataset.refs;
+		bar.prepend(b);
+	}
 };

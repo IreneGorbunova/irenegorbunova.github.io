@@ -101,7 +101,9 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 		bTasks.hidden = true;
 		bAnswers.hidden = true;
 	}
-	tools.append(bTasks, bAnswers, bMinus, bPlus, bTheme, bClose);
+	// a task outside the common frame has «Справочные материалы» in its bar (fs.ts): here it stands among the tools
+	const refs = trigger?.parentElement?.querySelector('[data-rfb]')?.cloneNode(true);
+	tools.append(...(refs ? [refs] : []), bTasks, bAnswers, bMinus, bPlus, bTheme, bClose);
 	bar.append(title, tools);
 
 	const body = el('div', 'igf-view__body');
@@ -448,8 +450,15 @@ export const present = (fig: HTMLElement, name: string, trigger: HTMLElement | n
 		}
 	};
 	const onFs = () => {
-		if (fs && !document.fullscreenElement) close();
-		else if (shown) fit();
+		if (fs && !document.fullscreenElement) {
+			// Esc over the window «Справочные материалы»: the browser leaves the full screen by itself, without a key event. Only the window
+			// closes, the model stays over the page
+			const refs = document.querySelector<HTMLDialogElement>('dialog.rfw[open]');
+			if (!refs) return close();
+			fs = false;
+			refs.close();
+		}
+		if (shown) fit();
 	};
 	let raf = 0;
 	const onResize = () => {
