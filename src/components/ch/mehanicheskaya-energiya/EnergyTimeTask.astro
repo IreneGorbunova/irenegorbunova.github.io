@@ -1,0 +1,412 @@
+---
+/**
+ * «Энергия и время», an interactive task of «Закон сохранения механической энергии» (frame: itask/Itask.astro): graphs of an energy from TIME, as in the
+ * exams (Irina, 25 Dec 2026); the graphs from the coordinate are PotentialGraphTask.astro. Kinetic energy gold, potential blue, the sum in ink; g = 10 м/с², no
+ * air. Five cases:
+ *   1 a ball thrown straight up and back: E_к = (1 − 2t/T)² of the whole, E_п = the rest, the sum is constant; also |υ|, a triangle and t²;
+ *   2 a body of 0,5 кг thrown up with 20 м/с: E_к = 100(1 − t/2)² Дж: 25 Дж at 1 с, so E_п = 75 Дж; h = 100/(0,5 · 10) = 20 м;
+ *   3 a stone of 0,4 кг thrown at an angle, υ_x = 10, υ_y = 20 м/с: E_к = 20 + 80(1 − t/2)² Дж, 20 Дж at the top: υ = √(2 · 20/0,4) = 10 м/с;
+ *   4 a ball of 0,4 кг let go: 20t² Дж until the floor at 1 с, h = 20/4 = 5 м; after the bounce 5 Дж (5 м/с), 0,5 с up: 1,25 м;
+ *   5 a crane lifts a load evenly: E_п grows by 2 кДж a second, 2 кВт.
+ */
+import Itask from '@components/itask/Itask.astro';
+import Item from '@components/itask/Item.astro';
+import type { Case } from '@components/itask/spec';
+import Plane from '../../math/Plane.astro';
+import { sample, type PlaneSpec, type Pt } from '../../math/plane';
+import Marks from '../grafiki/Marks.astro';
+
+const G = 'Примите <i>g</i> = 10&nbsp;м/с².';
+const cases: Case[] = [
+	{
+		questions: [
+			{
+				ask: 'Мяч бросили вертикально вверх, и он вернулся в точку броска. На каком графике его <b>кинетическая</b> энергия?',
+				answer: {
+					kind: 'pick',
+					right: ['cup'],
+					exact: true,
+					wrong: {
+						vee: 'Так меняется модуль <b>скорости</b>. А кинетическая энергия пропорциональна квадрату скорости.',
+						cap: 'Здесь энергия в середине полёта наибольшая. А какова скорость в верхней точке?',
+						half: 'Здесь энергия только растёт. А мяч сначала поднимается и замедляется.',
+						flat: 'Скорость мяча меняется, значит, меняется и его кинетическая энергия.',
+						roof: 'Здесь энергия в середине полёта наибольшая. А какова скорость в верхней точке?',
+					},
+				},
+				why: 'Скорость меняется линейно, а энергия пропорциональна её квадрату: график — парабола. В верхней точке энергия равна нулю.',
+			},
+			{
+				ask: 'На каком графике <b>потенциальная</b> энергия этого мяча?',
+				answer: {
+					kind: 'pick',
+					right: ['cap'],
+					exact: true,
+					wrong: {
+						roof: 'Тогда высота росла бы равномерно. А мяч поднимается всё медленнее.',
+						cup: 'Это кинетическая энергия. А потенциальная в верхней точке наибольшая.',
+						vee: 'В начале мяч в точке броска, его высота равна нулю. А здесь?',
+						half: 'Мяч вернулся в точку броска. Какой там должна быть потенциальная энергия?',
+						flat: 'Высота мяча меняется, значит, меняется и его потенциальная энергия.',
+					},
+				},
+				why: 'Сколько убыло кинетической энергии, столько прибыло потенциальной. Поэтому и этот график — парабола.',
+			},
+			{
+				ask: 'На каком графике <b>полная</b> механическая энергия мяча?',
+				answer: {
+					kind: 'pick',
+					right: ['flat'],
+					exact: true,
+					wrong: {
+						cup: 'Это кинетическая энергия. А полная — сумма кинетической и потенциальной.',
+						cap: 'Это потенциальная энергия. А полная — сумма кинетической и потенциальной.',
+					},
+				},
+				hint: 'Сопротивления воздуха нет. Что говорит закон сохранения энергии о сумме двух энергий?',
+				why: 'Сумма кинетической и потенциальной энергий не меняется.',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Тело бросили вертикально вверх, это график его <b>кинетической</b> энергии. Чему равна <b>потенциальная</b> энергия через 1&nbsp;с после броска?',
+				answer: {
+					kind: 'number',
+					value: 75,
+					unit: 'Дж',
+					traps: [
+						{ value: 25, hint: 'Это кинетическая энергия: её показывает график.' },
+						{ value: 100, hint: 'Это полная энергия. Часть её через 1&nbsp;с — ещё кинетическая.' },
+						{ value: 0, hint: 'За 1&nbsp;с тело уже поднялось. На сколько уменьшилась кинетическая энергия?' },
+					],
+				},
+				hint: 'Полная энергия не меняется. В момент броска она вся кинетическая. Чему она равна?',
+				why: 'Полная энергия 100&nbsp;Дж, кинетическая 25&nbsp;Дж: <span class="nw">100 − 25 = 75&nbsp;Дж.</span>',
+			},
+			{
+				ask: `Масса тела 0,5&nbsp;кг. На какую <b>наибольшую</b> высоту оно поднялось? ${G}`,
+				answer: {
+					kind: 'number',
+					value: 20,
+					unit: 'м',
+					traps: [
+						{ value: 200, hint: 'Потенциальная энергия равна <i>mgh</i>: учтите и <i>g</i>.' },
+						{ value: 15, hint: 'На этой высоте тело было через 1&nbsp;с. А в верхней точке?' },
+						{ value: 5, hint: 'В верхней точке кинетическая энергия равна нулю, а потенциальная — 100&nbsp;Дж.' },
+					],
+				},
+				hint: 'В верхней точке вся энергия потенциальная. Приравняйте <i>mgh</i> к полной энергии.',
+				why: '<span class="nw">0,5 · 10 · <i>h</i> = 100,</span> поэтому <span class="nw"><i>h</i> = 20&nbsp;м.</span>',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Камень бросили под углом к горизонту. Почему его кинетическая энергия <b>не падает до нуля</b>?',
+				answer: {
+					kind: 'choice',
+					right: 0,
+					options: [
+						{ text: 'он всё время движется вперёд' },
+						{ text: 'он не долетел до верхней точки', hint: 'После 2&nbsp;с энергия снова растёт: камень уже опускается.' },
+						{ text: 'часть энергии потеряна', hint: 'Сравните энергию в начале и в конце полёта.' },
+					],
+				},
+				why: 'В верхней точке равна нулю только вертикальная проекция скорости. Горизонтальная не меняется.',
+			},
+			{
+				ask: 'Масса камня 0,4&nbsp;кг. Чему равна его <b>наименьшая</b> скорость в полёте?',
+				answer: {
+					kind: 'number',
+					value: 10,
+					unit: 'м/с',
+					traps: [
+						{ value: 0, hint: 'Наименьшая кинетическая энергия на графике не равна нулю.' },
+						{ value: 100, hint: 'Это квадрат скорости. Извлеките корень.' },
+						{ value: 50, hint: '<i>E</i><sub>к</sub> = <i>mυ</i>²/2: учтите двойку и квадрат.' },
+						...[7.1, 7.07].map((value) => ({ value, hint: '<i>E</i><sub>к</sub> = <i>mυ</i>²/2: учтите двойку.' })),
+						...[22.4, 22.36, 22].map((value) => ({ value, hint: 'Такой скорость была в момент броска.' })),
+					],
+				},
+				hint: 'Найдите на графике наименьшую кинетическую энергию и выразите из неё скорость.',
+				why: '<span class="nw">20 = 0,4<i>υ</i>² : 2,</span> поэтому <span class="nw"><i>υ</i>² = 100</span> и <span class="nw"><i>υ</i> = 10&nbsp;м/с.</span>',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: `Мяч массой 0,4&nbsp;кг отпустили без толчка, и он ударился о пол. С&nbsp;какой высоты он упал? ${G}`,
+				answer: {
+					kind: 'number',
+					value: 5,
+					unit: 'м',
+					traps: [
+						{ value: 50, hint: 'Потенциальная энергия равна <i>mgh</i>: учтите и <i>g</i>.' },
+						{ value: 1.25, hint: 'Это высота после отскока. А до удара кинетическая энергия была больше.' },
+						{ value: 20, hint: 'Это энергия в джоулях. А высота?' },
+					],
+				},
+				hint: 'Перед ударом вся потенциальная энергия <i>mgh</i> превратилась в кинетическую.',
+				why: '<span class="nw">0,4 · 10 · <i>h</i> = 20,</span> поэтому <span class="nw"><i>h</i> = 5&nbsp;м.</span>',
+			},
+			{
+				ask: 'Сколько механической энергии мяч <b>потерял</b> при ударе о пол?',
+				answer: {
+					kind: 'number',
+					value: 15,
+					unit: 'Дж',
+					traps: [
+						{ value: -15, hint: 'Минус значит, что энергии стало меньше. А сколько её ушло?' },
+						{ value: 5, hint: 'Столько энергии у мяча осталось. А сколько было до удара?' },
+						{ value: 20, hint: 'Столько энергии было до удара. Но мяч отскочил: часть осталась.' },
+					],
+				},
+				hint: 'Сравните кинетическую энергию перед самым ударом и сразу после него.',
+				why: '<span class="nw">20 − 5 = 15&nbsp;Дж:</span> эта энергия перешла во внутреннюю, мяч и пол немного нагрелись.',
+			},
+			{
+				ask: `На какую высоту мяч массой 0,4&nbsp;кг <b>подскочил</b> после удара? ${G}`,
+				answer: {
+					kind: 'number',
+					value: 1.25,
+					unit: 'м',
+					traps: [
+						{ value: 5, hint: 'С этой высоты мяч упал. После удара энергии стало меньше.' },
+						{ value: 12.5, hint: 'Потенциальная энергия равна <i>mgh</i>: учтите и <i>g</i>.' },
+						{ value: 3.75, hint: 'Возьмите не потерянную энергию, а ту, что осталась.' },
+						{ value: 0.5, hint: 'Это время подъёма в секундах. А высота?' },
+					],
+				},
+				hint: 'Сразу после удара у мяча 5&nbsp;Дж. В верхней точке вся эта энергия потенциальная.',
+				why: '<span class="nw">0,4 · 10 · <i>h</i> = 5,</span> поэтому <span class="nw"><i>h</i> = 1,25&nbsp;м.</span>',
+			},
+		],
+	},
+	{
+		questions: [
+			{
+				ask: 'Кран <b>равномерно</b> поднимает груз, это график потенциальной энергии груза. Как при подъёме изменится его <b>кинетическая</b> энергия?',
+				answer: {
+					kind: 'change',
+					right: 'same',
+					hints: {
+						up: 'Кинетическая энергия зависит от скорости. А груз поднимают равномерно.',
+						down: 'Кинетическая энергия зависит от скорости. А груз поднимают равномерно.',
+					},
+				},
+				why: 'Скорость постоянна, поэтому и кинетическая энергия постоянна.',
+			},
+			{
+				ask: 'А&nbsp;как при подъёме изменится <b>полная</b> механическая энергия груза?',
+				answer: {
+					kind: 'change',
+					right: 'up',
+					hints: {
+						same: 'Потенциальная энергия растёт, а кинетическая постоянна. Что происходит с их суммой?',
+						down: 'Потенциальная энергия растёт, а кинетическая постоянна. Что происходит с их суммой?',
+					},
+				},
+				why: 'Кроме силы тяжести, на груз действует трос. Кран совершает работу и передаёт грузу энергию.',
+			},
+			{
+				ask: 'Какую полезную <b>мощность</b> развивает кран?',
+				answer: {
+					kind: 'number',
+					value: 2,
+					unit: 'кВт',
+					traps: [
+						{ value: 10, hint: 'Это энергия, которую груз получил за 5&nbsp;с. А за 1&nbsp;с?' },
+						{ value: 50, hint: 'Мощность — работа, <b>делённая</b> на время.' },
+						{ value: 0.5, hint: 'Работу делят на время, а не время на работу.' },
+						{ value: 2000, hint: 'В ваттах верно. А в киловаттах?' },
+					],
+				},
+				hint: 'Мощность — работа за 1&nbsp;с. На сколько за это время растёт энергия груза?',
+				why: '<span class="nw">10&nbsp;кДж : 5&nbsp;с = 2&nbsp;кДж/с = 2&nbsp;кВт.</span> Чем больше мощность, тем круче этот график.',
+			},
+		],
+	},
+];
+const zero = 'Нулевой уровень — точка броска. Сопротивление воздуха не учитываем.';
+const captions = [zero, zero, zero, 'Нулевой уровень — пол, удар очень короткий. Сопротивление воздуха не учитываем.', 'Груз поднимают равномерно. Нулевой уровень — земля.'];
+const VIEW = '0 0 340 270';
+const f = (v: number) => v.toFixed(1);
+
+// case 1: six small graphs, t from 0 to 1, the energy from 0 to 1
+const shapes: { id: string; name: string; fn: (t: number) => number; letter?: string; when?: string; color?: string }[] = [
+	{ id: 'vee', name: 'две прямые, в середине ноль', fn: (t) => Math.abs(1 - 2 * t) },
+	{ id: 'cap', name: 'парабола ветвями вниз, в середине наибольшее значение', fn: (t) => 4 * t * (1 - t), letter: 'п', when: '1.done 2', color: 'blue' },
+	{ id: 'half', name: 'кривая, которая только растёт', fn: (t) => t * t },
+	{ id: 'cup', name: 'парабола ветвями вверх, в середине ноль', fn: (t) => (1 - 2 * t) ** 2, letter: 'к', when: '0.done 1 2', color: 'gold' },
+	{ id: 'flat', name: 'горизонтальная прямая', fn: () => 1, letter: '', when: '2.done', color: 'ink' },
+	{ id: 'roof', name: 'две прямые, в середине наибольшее значение', fn: (t) => 1 - Math.abs(1 - 2 * t) },
+];
+const tile = (i: number) => ({ x: 4 + (i % 3) * 112, y: i < 3 ? 78 : 174 });
+const curve = (x: number, y: number, fn: (t: number) => number) => `M${Array.from({ length: 41 }, (_, k) => `${f(x + 14 + (72 * k) / 40)} ${f(y + 80 - 46 * fn(k / 40))}`).join('L')}`;
+
+const box: PlaneSpec['box'] = [48, 96, 264, 140];
+const seconds = (max: number, step = 1, every = 1) => ({ max, step, every, letter: 't', unit: 'с' });
+const up: PlaneSpec = { box, x: seconds(5), y: { max: 125, step: 25, letter: 'E', sub: 'к', unit: 'Дж' } };
+const throwing: PlaneSpec = { box, x: seconds(5), y: { max: 120, step: 20, letter: 'E', sub: 'к', unit: 'Дж' } };
+const bounce: PlaneSpec = { box, x: seconds(2.5, 0.5), y: { max: 25, step: 5, letter: 'E', sub: 'к', unit: 'Дж' } };
+const crane: PlaneSpec = { box, x: seconds(6), y: { max: 12, step: 2, letter: 'E', sub: 'п', unit: 'кДж' } };
+const first = (t: number) => 100 * (1 - t / 2) ** 2;
+const second = (t: number) => 20 + 80 * (1 - t / 2) ** 2;
+const down = (t: number) => 20 * t * t;
+const again = (t: number) => 20 * (t - 1.5) ** 2;
+const path3 = `M127 62Q170 -24 213 62`; // the way of the stone, 40 м long and 20 м high: a parabola with its top at (170, 19)
+---
+
+<Itask id="g10-energy-time" label="Энергия и время" cases={cases} caption={captions}>
+	<svg class="g7__svg ett" viewBox={VIEW} role="group" aria-label="Вверху мяч в момент броска, в верхней точке и при возвращении. Ниже шесть графиков энергии от времени">
+		<path class="ett-ground" d="M0 62H340V68H0Z" />
+		<path class="ett-part" d="M100 0V68M212 0V68" />
+		<circle class="ett-ball" cx="24" cy="52" r="8" /><path class="ett-arrow" d="M24 40v-20m-4 6l4 -7l4 7" /><text class="t-halo ett-say" x="38" y="57">бросок</text>
+		<circle class="ett-ball" cx="156" cy="17" r="8" /><text class="t-halo ett-say" x="156" y="42" text-anchor="middle">верхняя точка</text>
+		<circle class="ett-ball" cx="318" cy="52" r="8" /><path class="ett-arrow" d="M318 16v20m-4 -6l4 7l4 -7" /><text class="t-halo ett-say" x="304" y="57" text-anchor="end">возвращение</text>
+		{shapes.map(({ id, name, fn, letter, when, color }, i) => {
+			const { x, y } = tile(i);
+			return (
+				<Item id={id} name={name} x={x + 94} y={y + 14} hit={[x, y, 108, 92]}>
+					<rect class="ett-tile" x={x} y={y} width="108" height="92" rx="7" />
+					<path class="ett-axis" d={`M${x + 14} ${y + 80}V${y + 12}m-3 6l3 -6l3 6M${x + 14} ${y + 80}H${x + 98}m-6 -3l6 3l-6 3`} />
+					<text class="t-i" x={x + 20} y={y + 20}>E{letter !== undefined && letter !== '' && <tspan class="ett-sub" data-when={when} dy="4">{letter}</tspan>}</text><text class="t-i" x={x + 94} y={y + 74} text-anchor="middle">t</text>
+					<path class="ett-line" d={curve(x, y, fn)} />
+					{color && <path class={`ett-line ett-line--${color}`} data-when={when} d={curve(x, y, fn)} />}
+				</Item>
+			);
+		})}
+	</svg>
+
+	<svg class="g7__svg ett" viewBox={VIEW} role="img" aria-label="График кинетической энергии от времени: 100 джоулей в момент 0, 25 через 1 секунду, 0 через 2 секунды, 25 через 3 и 100 через 4 секунды">
+		<path class="ett-ground" d="M0 62H340V68H0Z" /><circle class="ett-ball" cx="180" cy="50" r="9" /><path class="ett-arrow" d="M180 38v-26m-4 7l4 -8l4 8" /><text class="t-halo ett-say" x="196" y="54">0,5 кг</text>
+		<Plane spec={up} lines={[{ pts: sample(first, 0, 4), color: 'gold' }]} />
+		<Marks
+			spec={up}
+			items={[
+				{ when: '0', kind: 'dot', at: [1, 25] },
+				{ when: '0.hint 1', kind: 'line', pts: [[0, 100], [4, 100]], dash: true, color: 'ink' },
+				{ when: '0.done 1', kind: 'line', pts: sample((t) => 100 - first(t), 0, 4), color: 'blue' },
+				{ when: '0.done', kind: 'dot', at: [1, 75], color: 'blue' },
+				{ when: '1.done', kind: 'dot', at: [2, 100], color: 'blue' },
+				{ when: '0.done 1', kind: 'text', at: [2, 100], text: '<tspan class="t-i">E</tspan><tspan class="ett-sub" dy="4">п</tspan>', dy: 24, anchor: 'middle', color: 'blue' },
+			]}
+		/>
+	</svg>
+
+	<svg class="g7__svg ett" viewBox={VIEW} role="img" aria-label="График кинетической энергии камня: 100 джоулей в момент броска, 40 через 1 секунду, 20 через 2 секунды, снова 40 и 100 через 3 и 4 секунды">
+		<path class="ett-ground" d="M0 66H340V72H0Z" /><path class="ett-way" d={path3} /><circle class="ett-ball" cx="127" cy="60" r="6" /><circle class="ett-ball" cx="170" cy="19" r="6" />
+		<path class="ett-arrow" d="M130.500 53l13 -26m-6.500 4.500l6.500 -4.500l0.500 8" /><path class="ett-arrow" data-when="0.hint 1" d="M178 19h13m-5 -4l5 4l-5 4" /><text class="t-halo ett-say" x="111" y="58" text-anchor="end">0,4 кг</text>
+		<Plane spec={throwing} lines={[{ pts: sample(second, 0, 4), color: 'gold' }]} />
+		<Marks spec={throwing} items={[{ when: '0.hint 1', kind: 'drop', at: [2, 20] }]} />
+	</svg>
+
+	<svg class="g7__svg ett" viewBox={VIEW} role="img" aria-label="График кинетической энергии мяча: растёт от нуля до 20 джоулей за 1 секунду, при ударе падает до 5 джоулей, через полсекунды равна нулю и к 2 секундам снова 5 джоулей">
+		<path class="ett-ground" d="M0 66H340V72H0Z" /><path class="ett-part" d="M122 0V72M224 0V72" /><path class="ett-way" d="M58 20V60M160 0V48M262 53V60" />
+		<circle class="ett-ball" cx="58" cy="11" r="6" /><circle class="ett-ball" cx="160" cy="60" r="6" /><circle class="ett-ball" cx="262" cy="47.700" r="6" /><text class="t-halo ett-say" x="72" y="16">0 с</text><text class="t-halo ett-say" x="176" y="61">1 с</text><text class="t-halo ett-say" x="276" y="52">1,5 с</text>
+		<Plane spec={bounce} lines={[{ pts: sample(down, 0, 1), color: 'gold' }, { pts: [[1, 20], [1, 5]], color: 'gold', dash: true }, { pts: sample(again, 1, 2), color: 'gold' }]} />
+		<Marks
+			spec={bounce}
+			items={[
+				{ when: '0.hint 1.hint', kind: 'drop', at: [1, 20] },
+				{ when: '1.hint 2.hint', kind: 'drop', at: [1, 5] },
+				{ when: '1.done', kind: 'text', at: [1, 12.5], text: '−15 Дж', dx: 8, dy: 5, color: 'red' },
+				{ when: '2.done', kind: 'dot', at: [1.5, 0], color: 'blue' },
+			]}
+		/>
+	</svg>
+
+	<svg class="g7__svg ett" viewBox={VIEW} role="img" aria-label="Груз на крюке крана поднимают. График потенциальной энергии — прямая: 0 в начале, 10 килоджоулей через 5 секунд">
+		<path class="ett-ground" d="M0 66H340V72H0Z" /><path class="ett-beam" d="M60 4H250V11H60Z" /><path class="ett-rope" d="M170 11V24" /><path class="ett-hook" d="M170 24v5a4 4 0 1 0 4 4" /><path class="ett-rope" d="M170 34L146 44M170 34L194 44" /><path class="ett-load" d="M140 44H200V60H140Z" /><path class="ett-arrow" d="M218 58v-26m-4 7l4 -8l4 8" />
+		<Plane spec={crane} lines={[{ pts: [[0, 0], [5, 10]], color: 'blue' }]} />
+		<Marks spec={crane} items={[{ when: '2.hint', kind: 'drop', at: [5, 10] }]} />
+	</svg>
+</Itask>
+
+<style is:global>
+	.ett-ground {
+		fill: var(--g7-ground);
+	}
+	.ett-ball {
+		fill: color-mix(in oklab, var(--ig-vy) 55%, var(--sl-color-gray-5));
+		stroke: var(--g7-ink);
+		stroke-width: 1.2;
+	}
+	.ett-arrow {
+		fill: none;
+		stroke: var(--g7-green);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.ett-way,
+	.ett-rope {
+		fill: none;
+		stroke: var(--g7-line);
+		stroke-width: 1.4;
+	}
+	.ett-way {
+		stroke-dasharray: 4 4;
+	}
+	/* between the moments of one motion, as between the frames of a film */
+	.ett-part {
+		stroke: var(--g7-line);
+		stroke-width: 1;
+		opacity: 0.6;
+	}
+	.ett-tile {
+		fill: color-mix(in oklab, var(--sl-color-gray-6) 55%, var(--g7-paper));
+		stroke: var(--sl-color-gray-5);
+		stroke-width: 1;
+	}
+	.ett-axis {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 1.3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.ett-line {
+		fill: none;
+		stroke: var(--g7-violet);
+		stroke-width: 2.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.ett-line--gold {
+		stroke: var(--g7-gold);
+	}
+	.ett-line--blue {
+		stroke: var(--g7-blue);
+	}
+	.ett-line--ink {
+		stroke: var(--sl-color-white);
+	}
+	.ett-beam,
+	.ett-load {
+		fill: var(--g7-steel-dark);
+		stroke: var(--g7-ink);
+		stroke-width: 1;
+	}
+	.ett-load {
+		fill: color-mix(in oklab, var(--g7-wood) 70%, var(--g7-paper));
+	}
+	.ett-hook {
+		fill: none;
+		stroke: var(--g7-ink);
+		stroke-width: 2;
+		stroke-linecap: round;
+	}
+	.it .g7__svg.ett .ett-say {
+		font-size: 13px;
+	}
+	/* an index from a word stands upright, the letter E in italics */
+	.it .g7__svg.ett .ett-sub {
+		font-size: 11px;
+		font-style: normal;
+	}
+</style>

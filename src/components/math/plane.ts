@@ -57,7 +57,7 @@ const f = (v: number) => v.toFixed(1);
 
 /** The letter of a quantity with its index and unit, as the parts of an SVG text. */
 export const letter = (a: Pick<Axis, 'letter' | 'sub' | 'unit'>) =>
-	`<tspan class="t-i">${a.letter}</tspan>${a.sub ? `<tspan class="pl__sub" dy="4">${a.sub}</tspan>` : ''}${a.unit ? `<tspan${a.sub ? ' dy="-4"' : ''}>, ${a.unit}</tspan>` : ''}`;
+	`<tspan class="t-i">${a.letter}</tspan>${a.sub ? `<tspan class="pl__sub${/[а-яё]/i.test(a.sub) ? ' is-word' : ''}" dy="4">${a.sub}</tspan>` : ''}${a.unit ? `<tspan${a.sub ? ' dy="-4"' : ''}>, ${a.unit}</tspan>` : ''}`;
 
 /** The grid, the axes with arrows, the numbers and the names, as SVG markup. An axis stands at the zero of the other one, or at its lowest value. */
 export const axes = (spec: PlaneSpec): string => {
