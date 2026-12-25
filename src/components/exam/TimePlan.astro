@@ -1,0 +1,201 @@
+---
+/**
+ * The plan of time (idea 15 of 25 Dec 2026): how to divide 235 minutes of the ЕГЭ (a1.pdf p. 11) and 180 minutes of the ОГЭ (b0.pdf p. 7) among the tasks. The two
+ * lengths come from ФИПИ, the division is our advice. Points: a1.pdf p. 11–12, b0.pdf p. 8–9. For the ОГЭ ФИПИ gives a time for every task (b0.pdf p. 12–15:
+ * 68, 30, 27 and 55 minutes for the four groups), the specification of the ЕГЭ has none.
+ */
+import ExamStyles from './ExamStyles.astro';
+
+interface Part {
+	what: string;
+	min: number;
+	kind: 'short' | 'copy' | 'long' | 'check';
+}
+const PLANS: { name: string; total: number; parts: Part[]; fipi?: string }[] = [
+	{
+		name: 'ЕГЭ',
+		total: 235,
+		parts: [
+			{ what: '№ 1–20, краткие ответы', min: 70, kind: 'short' },
+			{ what: 'Перенести ответы в бланк № 1', min: 10, kind: 'copy' },
+			{ what: '№ 21, качественная задача', min: 15, kind: 'long' },
+			{ what: '№ 22 и 23, задачи на 2 балла', min: 25, kind: 'long' },
+			{ what: '№ 24 и 25, задачи на 3 балла', min: 40, kind: 'long' },
+			{ what: '№ 26, задача с обоснованием', min: 30, kind: 'long' },
+			{ what: 'Вернуться к пропущенному', min: 20, kind: 'check' },
+			{ what: 'Проверить решения и бланки', min: 25, kind: 'check' },
+		],
+	},
+	{
+		name: 'ОГЭ',
+		total: 180,
+		parts: [
+			{ what: '№ 1–16, краткие ответы', min: 55, kind: 'short' },
+			{ what: 'Перенести ответы в бланк № 1', min: 10, kind: 'copy' },
+			{ what: '№ 17, опыт с оборудованием', min: 30, kind: 'long' },
+			{ what: '№ 18 и 19, качественные задачи', min: 25, kind: 'long' },
+			{ what: '№ 20–22, расчётные задачи', min: 45, kind: 'long' },
+			{ what: 'Вернуться к пропущенному и проверить', min: 15, kind: 'check' },
+		],
+		fipi: 'ФИПИ отводит на № 1–16 примерно 68 минут, на № 17 — 30, на № 18 и 19 — 27, на № 20–22 — 55. Наш план чуть быстрее, чтобы осталось время на перенос и проверку.',
+	},
+];
+for (const p of PLANS) if (p.parts.reduce((s, x) => s + x.min, 0) !== p.total) throw new Error(`TimePlan: the parts of ${p.name} do not add up to ${p.total}`);
+/** 95 → «1:35» from the beginning of the exam */
+const clock = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+const id = `ext-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<ExamStyles />
+<figure class="g7 ex ext not-content" data-ext>
+	<div class="ext__tabs" role="group" aria-label="Экзамен">
+		{PLANS.map((p, i) => <button type="button" class="g7__btn" aria-pressed={i === 0 ? 'true' : 'false'} aria-controls={`${id}-${i}`} data-tab={i}>{`${p.name}, ${p.total} минут`}</button>)}
+	</div>
+	<div class="ext__plans">
+		{
+			PLANS.map((p, i) => {
+				let from = 0;
+				return (
+					<div class:list={['ext__plan', i === 0 && 'is-on']} id={`${id}-${i}`} inert={i > 0} data-plan={i}>
+						<div class="ext__bar" aria-hidden="true">
+							{p.parts.map((x) => <span class={`is-${x.kind}`} style={`flex-grow: ${x.min}`}>{x.min}</span>)}
+						</div>
+						<ol class="ext__list">
+							{p.parts.map((x) => {
+								const start = from;
+								from += x.min;
+								return (
+									<li class={`is-${x.kind}`}>
+										<span>{x.what}</span>
+										<b>{`${x.min} мин`}</b>
+										<span class="ext__clock">{`${clock(start)}–${clock(from)}`}</span>
+									</li>
+								);
+							})}
+						</ol>
+						{p.fipi && <p class="ext__fipi">{p.fipi.replace(/№ /g, '№\u00a0')}</p>}
+					</div>
+				);
+			})
+		}
+	</div>
+	<figcaption class="g7__caption">Справа — часы и минуты от начала экзамена. Продолжительность взята из спецификаций ФИПИ 2027&nbsp;года, распределение минут — наш совет.</figcaption>
+</figure>
+
+<style is:global>
+	.ext {
+		display: grid;
+		gap: 0.9rem;
+	}
+	.ext__tabs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	/* both plans lie in one place, so the frame does not jump */
+	.ext__plans {
+		display: grid;
+	}
+	.ext__plan {
+		grid-area: 1 / 1;
+		display: grid;
+		gap: 0.9rem;
+		align-content: start;
+		min-width: 0;
+		visibility: hidden;
+	}
+	.ext__plan.is-on {
+		visibility: visible;
+	}
+	.ext__plan .is-short {
+		--part: var(--g7-blue);
+	}
+	.ext__plan .is-copy {
+		--part: var(--g7-gold);
+	}
+	.ext__plan .is-long {
+		--part: var(--g7-violet);
+	}
+	.ext__plan .is-check {
+		--part: var(--g7-green);
+	}
+	.ext__bar {
+		display: flex;
+		gap: 2px;
+	}
+	.ext__bar > span {
+		flex: 0 1 0;
+		display: grid;
+		place-items: center;
+		min-width: 0;
+		height: 2.2rem;
+		border-radius: 0.3rem;
+		background: color-mix(in oklab, var(--part) 32%, var(--g7-paper));
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		color: var(--sl-color-white);
+	}
+	.ex .ext__fipi {
+		margin-top: 0.7rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+		color: var(--sl-color-gray-1);
+	}
+	.ex .ext__list {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0;
+		list-style: none;
+	}
+	.ext__list li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 4rem 5.6rem;
+		gap: 0.75rem;
+		align-items: baseline;
+		padding: 0.3rem 0.6rem;
+		border-left: 4px solid var(--part);
+		background: var(--sl-color-gray-6);
+		line-height: 1.4;
+		color: var(--sl-color-gray-1);
+	}
+	.ext__list :is(b, .ext__clock) {
+		text-align: right;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+	.ext__list b {
+		color: var(--sl-color-white);
+	}
+	.ext__clock {
+		color: var(--sl-color-gray-2);
+	}
+	@container (max-width: 28rem) {
+		.ext__list li {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 0 0.75rem;
+		}
+		.ext__clock {
+			grid-column: 2;
+			font-size: var(--sl-text-sm);
+		}
+		.ext__list li > span:first-child {
+			grid-row: span 2;
+		}
+	}
+</style>
+
+<script>
+	for (const root of document.querySelectorAll<HTMLElement>('[data-ext]')) {
+		const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+		const plans = [...root.querySelectorAll<HTMLElement>('[data-plan]')];
+		tabs.forEach((t, i) =>
+			t.addEventListener('click', () => {
+				tabs.forEach((x, k) => x.setAttribute('aria-pressed', String(k === i)));
+				plans.forEach((p, k) => {
+					p.classList.toggle('is-on', k === i);
+					p.inert = k !== i;
+				});
+			}),
+		);
+	}
+</script>
