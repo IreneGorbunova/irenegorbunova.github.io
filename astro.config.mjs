@@ -116,10 +116,10 @@ export default defineConfig({
 					collapsed: true,
 					items: [
 						{ slug: 'uchebnik/ekzameny' },
-						{ slug: 'uchebnik/ekzameny/oge' },
 						{ slug: 'uchebnik/ekzameny/oge-temy' },
-						{ slug: 'uchebnik/ekzameny/ege' },
+						{ slug: 'uchebnik/ekzameny/oge' },
 						{ slug: 'uchebnik/ekzameny/ege-temy' },
+						{ slug: 'uchebnik/ekzameny/ege' },
 						{ slug: 'uchebnik/ekzameny/blanki' },
 					],
 				},
