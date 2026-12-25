@@ -1,0 +1,94 @@
+---
+/**
+ * Cells of «Бланк ответов № 1»: an ordinary text field over drawn cells, one character in each (Blank1.astro, BlankChange.astro). The field keeps the keyboard, the
+ * phone and the screen reader; its own letters are transparent, the script below puts them into the cells.
+ *   <Cells label="Ответ на задание № 1" />      17 cells, as on the sheet (c0-blanki-2026.pdf, p. 6)
+ *   <Cells label="Номер задания" n={2} />
+ *   <Cells fixed="0,5" label="…" />             a filled row that cannot be changed
+ */
+interface Props {
+	label: string;
+	n?: number;
+	fixed?: string;
+}
+const { label, n = 17, fixed } = Astro.props;
+---
+
+<div class="cells" style={`--n: ${n}`} data-cells role={fixed === undefined ? undefined : 'img'} aria-label={fixed === undefined ? undefined : `${label}: ${fixed}`}>
+	<div class="cells__row" aria-hidden="true">{Array.from({ length: n }, (_, i) => <span>{fixed?.[i]}</span>)}</div>
+	{fixed === undefined && <input type="text" maxlength={n} aria-label={label} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />}
+</div>
+
+<style is:global>
+	.cells {
+		position: relative;
+		width: calc(var(--n) / 17 * 100%);
+		container-type: inline-size;
+	}
+	.cells__row {
+		display: grid;
+		grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+		border: 1px solid var(--sl-color-gray-3);
+		background: var(--g7-paper);
+	}
+	.cells__row > span {
+		display: grid;
+		place-items: center;
+		height: clamp(1.6rem, calc(125cqw / var(--n)), 2.5rem);
+		font-size: clamp(1rem, calc(78cqw / var(--n)), 1.5rem);
+		/* block letters, as in the samples of the sheet; the digits of the page font differ in height */
+		font-family: Arial, 'Liberation Sans', sans-serif;
+		font-weight: 600;
+		line-height: 1;
+		color: var(--sl-color-white);
+		white-space: pre;
+	}
+	.cells__row > span + span {
+		border-left: 1px dashed var(--sl-color-gray-4);
+	}
+	.cells__row > .is-here {
+		background: color-mix(in oklab, var(--sl-color-accent) 30%, transparent);
+	}
+	/* a letter of the field stands over its cell, so a tap puts the cursor where it is seen */
+	.cells > input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		color: transparent;
+		caret-color: transparent;
+		font: 16px/1 monospace;
+		letter-spacing: calc(100cqw / var(--n) - 1ch);
+		cursor: text;
+	}
+	.cells > input::selection {
+		background: color-mix(in oklab, var(--sl-color-accent) 35%, transparent);
+		color: transparent;
+	}
+	.cells > input:focus {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
+	}
+</style>
+
+<script>
+	for (const root of document.querySelectorAll<HTMLElement>('[data-cells]')) {
+		const field = root.querySelector('input');
+		if (!field) continue;
+		const cells = [...root.querySelectorAll<HTMLElement>('.cells__row > span')];
+		const paint = () => {
+			const here = document.activeElement === field ? Math.min(field.selectionStart ?? 0, cells.length - 1) : -1;
+			cells.forEach((c, i) => {
+				c.textContent = (field.value[i] ?? '').replace(/[-‐-―]/, '−');
+				c.classList.toggle('is-here', i === here);
+			});
+		};
+		for (const event of ['input', 'focus', 'blur', 'click', 'keyup', 'select']) field.addEventListener(event, paint);
+		document.addEventListener('selectionchange', () => document.activeElement === field && paint());
+		paint();
+	}
+</script>

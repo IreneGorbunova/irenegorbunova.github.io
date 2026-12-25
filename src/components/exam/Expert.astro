@@ -1,0 +1,175 @@
+---
+/**
+ * «Побудьте экспертом» (idea 13 of 25 Dec 2026): somebody's written work, the pupil gives the marks, then sees the marks by the criteria of the exam, criterion by
+ * criterion. The works are our own (never copied from ФИПИ), the criteria those of the demo of 2027. The marked works are kept in localStorage
+ * (ig:expert:<id>), nothing else is.
+ */
+import ExamStyles from './ExamStyles.astro';
+import { glue, points, type Work } from './parts';
+
+interface Props {
+	id: string;
+	works: Work[];
+}
+const { id, works } = Astro.props;
+---
+
+<ExamStyles />
+<figure class="g7 ex exp not-content" data-exp={id}>
+	<div class="ex__top" role="group" aria-label="Работы">
+		<span class="ex__label" aria-hidden="true">Работа</span>
+		{works.map((_, i) => <button type="button" class="ex__dot" data-dot={i} aria-label={`Работа ${i + 1}`} aria-current={i === 0 ? 'step' : undefined}>{i + 1}</button>)}
+	</div>
+	{
+		works.map((w, i) => (
+			<section class="exp__case" data-case={i} data-points={w.points} hidden={i > 0} aria-label={`Работа ${i + 1}`}>
+				<p class="ex__task">
+					<b class="ex__no">{w.no}.</b> <Fragment set:html={glue(w.task)} />
+				</p>
+				<div class="exp__grid">
+					<div class="ex__sheet exp__sheet">
+						{w.lines.map((l) => (
+							<div class="exp__line" set:html={glue(l)} />
+						))}
+					</div>
+					<div class="exp__side">
+						<p class="exp__ask">Сколько баллов вы поставите?</p>
+						<div class="exp__marks" role="group" aria-label="Баллы">
+							{Array.from({ length: w.max + 1 }, (_, k) => (
+								<button type="button" class="g7__btn" data-give={k} aria-pressed="false" aria-label={points(k)}>
+									{k}
+								</button>
+							))}
+						</div>
+						<div class="exp__after" data-after aria-live="polite">
+							<p class="g7__msg exp__msg">
+								<b class="ex__mark" data-verdict data-right={`Верно, ${points(w.points)}.`} data-other={`По критериям ${points(w.points)}.`} />
+								<Fragment set:html={glue(w.verdict)} />
+							</p>
+							<ul class="exp__crit">
+								{w.criteria.map((c) => (
+									<li class={c.ok ? 'is-ok' : 'is-no'}>
+										<b set:html={c.text} /> <span set:html={glue(c.why)} />
+									</li>
+								))}
+							</ul>
+							{i < works.length - 1 && (
+								<button type="button" class="g7__btn g7__btn--go" data-next>
+									Следующая работа
+								</button>
+							)}
+						</div>
+					</div>
+				</div>
+			</section>
+		))
+	}
+</figure>
+
+<style is:global>
+	.exp {
+		display: grid;
+		gap: 0.9rem;
+	}
+	.exp__case {
+		display: grid;
+		gap: 0.9rem;
+	}
+	.exp__grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		gap: 1rem 1.25rem;
+		align-items: start;
+	}
+	.exp__sheet {
+		display: grid;
+		gap: 0.55rem;
+	}
+	.exp__line {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.exp__side {
+		display: grid;
+		gap: 0.7rem;
+		min-width: 0;
+	}
+	.exp__ask {
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.exp__marks {
+		display: flex;
+		gap: 0.5rem;
+	}
+	.exp__marks .g7__btn {
+		min-width: 3rem;
+		min-height: 2.6rem;
+		font-size: 1.05rem;
+	}
+	/* the answer opens below the buttons, so nothing the pupil has just pressed moves */
+	.exp__after:not(.is-on) {
+		display: none;
+	}
+	.exp__after {
+		display: grid;
+		gap: 0.7rem;
+		justify-items: start;
+	}
+	.exp__crit {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0;
+		list-style: none;
+		font-size: var(--sl-text-sm);
+		line-height: 1.45;
+		color: var(--sl-color-gray-1);
+	}
+	.exp__crit li {
+		position: relative;
+		padding-left: 1.4rem;
+	}
+	.exp__crit li::before {
+		position: absolute;
+		left: 0.1rem;
+		font-weight: 700;
+	}
+	.exp__crit .is-ok::before {
+		content: '✓';
+		color: var(--g7-green);
+	}
+	.exp__crit .is-no::before {
+		content: '✗';
+		color: var(--g7-red);
+	}
+	.exp__crit b {
+		color: var(--sl-color-white);
+	}
+	@container (max-width: 40rem) {
+		.exp__grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>
+
+<script>
+	import { cases } from './cases';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-exp]')) {
+		const { all, done, next } = cases(root, `ig:expert:${root.dataset.exp}`);
+		all.forEach((box, i) => {
+			const marks = [...box.querySelectorAll<HTMLButtonElement>('[data-give]')];
+			const verdict = box.querySelector<HTMLElement>('[data-verdict]')!;
+			for (const b of marks)
+				b.addEventListener('click', () => {
+					const right = b.dataset.give === box.dataset.points;
+					for (const x of marks) x.setAttribute('aria-pressed', String(x === b));
+					verdict.textContent = right ? verdict.dataset.right! : verdict.dataset.other!;
+					verdict.className = `ex__mark ex__mark--${right ? 'ok' : 'no'}`;
+					box.querySelector('[data-after]')!.classList.add('is-on');
+					done(i);
+				});
+			box.querySelector('[data-next]')?.addEventListener('click', next);
+		});
+	}
+</script>

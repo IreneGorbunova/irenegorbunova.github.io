@@ -1,0 +1,164 @@
+---
+/**
+ * «Соберите обоснование» (idea 14 of 25 Dec 2026), for the task № 26 of the ЕГЭ: from the sentences offered choose those that this problem needs. Every wrong choice
+ * says why it is out of place, a missing one says how many are still to be found. The finished ones are kept in localStorage (ig:justify:<id>).
+ */
+import ExamStyles from './ExamStyles.astro';
+import { glue, type JustifyCase } from './parts';
+
+interface Props {
+	id: string;
+	list: JustifyCase[];
+}
+const { id, list } = Astro.props;
+---
+
+<ExamStyles />
+<figure class="g7 ex exj not-content" data-exj={id}>
+	<div class="ex__top" role="group" aria-label="Задачи">
+		<span class="ex__label" aria-hidden="true">Задача</span>
+		{list.map((_, i) => <button type="button" class="ex__dot" data-dot={i} aria-label={`Задача ${i + 1}`} aria-current={i === 0 ? 'step' : undefined}>{i + 1}</button>)}
+	</div>
+	{
+		list.map((c, i) => (
+			<section class="exj__case" data-case={i} hidden={i > 0} aria-label={`Задача ${i + 1}`}>
+				<p class="ex__task" set:html={glue(c.task)} />
+				<ul class="exj__list">
+					{c.phrases.map((p) => (
+						<li>
+							<button type="button" class="exj__phrase" aria-pressed="false" data-need={p.need ? '' : undefined}>
+								<span class="exj__box" aria-hidden="true" />
+								<span set:html={glue(p.html)} />
+							</button>
+							<p class="exj__why" hidden set:html={glue(p.why)} />
+						</li>
+					))}
+				</ul>
+				<div class="g7__row">
+					<button type="button" class="g7__btn g7__btn--go" data-check>
+						Проверить
+					</button>
+					{i < list.length - 1 && (
+						<button type="button" class="g7__btn is-later" data-next>
+							Следующая задача
+						</button>
+					)}
+				</div>
+				<p class="g7__msg exj__msg" aria-live="polite" data-msg data-why={c.why}>
+					Отметьте фразы, которые нужны в этой задаче.
+				</p>
+			</section>
+		))
+	}
+</figure>
+
+<style is:global>
+	.exj,
+	.exj__case {
+		display: grid;
+		gap: 0.9rem;
+	}
+	.exj__list {
+		display: grid;
+		gap: 0.5rem;
+		padding: 0;
+		list-style: none;
+	}
+	.exj__phrase {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0.7rem;
+		align-items: start;
+		width: 100%;
+		padding: 0.6rem 0.8rem;
+		border: 1.5px solid var(--sl-color-gray-5);
+		border-radius: 0.7rem;
+		background: var(--g7-paper);
+		color: var(--sl-color-white);
+		font: inherit;
+		line-height: 1.45;
+		text-align: left;
+		cursor: pointer;
+	}
+	.exj__phrase:hover {
+		border-color: var(--sl-color-accent);
+	}
+	.exj__box {
+		display: grid;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		margin-top: 0.05rem;
+		border: 1.5px solid var(--sl-color-gray-3);
+		border-radius: 0.35rem;
+		font-size: 0.95rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+	.exj__phrase[aria-pressed='true'] .exj__box {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--sl-color-black);
+	}
+	.exj__phrase[aria-pressed='true'] .exj__box::before {
+		content: '✓';
+	}
+	.exj__phrase.is-right {
+		border-color: var(--g7-green);
+	}
+	.exj__phrase.is-wrong {
+		border-color: var(--g7-red);
+	}
+	.exj__why {
+		padding: 0.35rem 0.8rem 0.1rem 2.85rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.45;
+		color: var(--sl-color-gray-1);
+	}
+	.exj__msg {
+		min-height: 3.2em;
+	}
+</style>
+
+<script>
+	import { cases } from './cases';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-exj]')) {
+		const { all, done, next } = cases(root, `ig:justify:${root.dataset.exj}`);
+		all.forEach((box, i) => {
+			const list = [...box.querySelectorAll<HTMLButtonElement>('.exj__phrase')];
+			const why = (b: HTMLElement) => b.nextElementSibling as HTMLElement;
+			const msg = box.querySelector<HTMLElement>('[data-msg]')!;
+			const plain = (b: HTMLElement) => {
+				b.classList.remove('is-right', 'is-wrong');
+				why(b).hidden = true;
+			};
+			for (const b of list)
+				b.addEventListener('click', () => {
+					b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+					plain(b);
+				});
+			box.querySelector('[data-check]')!.addEventListener('click', () => {
+				const chosen = list.filter((b) => b.getAttribute('aria-pressed') === 'true');
+				const wrong = chosen.filter((b) => b.dataset.need === undefined);
+				const missing = list.filter((b) => b.dataset.need !== undefined && !chosen.includes(b)).length;
+				list.forEach(plain);
+				for (const b of chosen) {
+					const right = b.dataset.need !== undefined;
+					b.classList.add(right ? 'is-right' : 'is-wrong');
+					why(b).hidden = right;
+				}
+				if (!chosen.length) msg.textContent = 'Отметьте хотя бы одну фразу.';
+				else if (wrong.length || missing)
+					msg.innerHTML = `<b class="ex__mark ex__mark--no">Подумайте ещё.</b> ${wrong.length ? 'Лишнее отмечено красным.' : ''} ${missing ? `Не хватает фраз: ${missing}.` : ''}`;
+				else {
+					msg.innerHTML = `<b class="ex__mark ex__mark--ok">Верно.</b> ${msg.dataset.why}`;
+					for (const b of list) why(b).hidden = false;
+					box.querySelector('[data-next]')?.classList.remove('is-later');
+					done(i);
+				}
+			});
+			box.querySelector('[data-next]')?.addEventListener('click', next);
+		});
+	}
+</script>
