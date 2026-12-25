@@ -1,7 +1,9 @@
 // The PDF files of «Справочные материалы», from the same tables as the page: public/spravochnik/
-//   spravochnye-dannye-ege-2027.pdf, spravochnye-dannye-oge-2027.pdf (one A4 sheet each), vse-tablicy.pdf.
-// They look like «Конспект главы» on paper (components/chapter/ChapterTools.astro, the light theme): the line of small capitals, the title in the
-// hand of the site, blue names, thin lines, the name of the textbook with a QR code at the end (Irina, 25 Dec 2026: «давай оформим как конспекты глав»).
+//   spravochnye-dannye-ege-2027.pdf, spravochnye-dannye-oge-2027.pdf (one A4 sheet each), vse-tablicy.pdf,
+//   and each of them once more with «-pechat» at the end of its name.
+// They look like «Конспект главы» (components/chapter/ChapterTools.astro): the line of small capitals, the title in the hand of the site, colored names,
+// thin lines, the name of the textbook with a QR code at the end. The first ones are dark, as the site and the picture of a конспект («там фон как
+// фон на сайте в тёмном режиме», Irina, 25 Dec 2026), those for the printer white.
 // Run it again after a change of src/data/reference/:
 //   PLAYWRIGHT_BROWSERS_PATH=/storage/arsenii/ig_webpage/tools/ms-playwright node scripts/make-reference-pdf.mjs
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -29,8 +31,8 @@ const FONTS = [
 ].join('');
 const STYLE = `
 	* { box-sizing: border-box; }
-	:root { --ink: rgb(23, 24, 28); --soft: rgb(53, 56, 65); --quiet: rgb(85, 89, 98); --line: rgb(193, 195, 200); --hair: rgb(224, 226, 231); --accent: rgb(66, 86, 215); }
-	body { margin: 0; padding-right: 0.3mm; color: var(--ink); background: #fff; font: 9.2pt/1.28 Alice, serif; print-color-adjust: exact; }
+	html { background: var(--ground); print-color-adjust: exact; }
+	body { margin: 0; padding-right: 0.3mm; color: var(--ink); font: 9.2pt/1.28 Alice, serif; }
 	.kicker { margin: 0; font-size: 8pt; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--accent); }
 	h1 { margin: 0 0 1.2mm; font: 400 27pt/1.12 Hand, cursive; }
 	/* capitals in a row cannot be read in this hand */
@@ -79,9 +81,21 @@ const STYLE = `
 	.foot { display: flex; align-items: center; justify-content: space-between; gap: 6mm; margin-top: 1mm; padding-top: 2mm; border-top: 0.25mm solid var(--line); break-inside: avoid; }
 	.brand { font: 400 19pt/1.1 Hand, cursive; color: var(--accent); }
 	.address { margin: 0; font-size: 8.4pt; color: var(--quiet); }
-	.qr { flex: none; width: 17mm; height: 17mm; }
+	/* always dark on white: that is what the camera of a phone reads */
+	.qr { flex: none; width: 17mm; height: 17mm; padding: 1mm; border-radius: 1mm; background: #fff; }
 	.qr svg { display: block; width: 100%; height: 100%; }
 `;
+/** The colors of «Конспект главы» in the two themes of the site. */
+const THEMES = {
+	dark: { ground: 'rgb(20, 24, 41)', ink: '#fff', quiet: 'rgb(160, 165, 186)', line: 'rgb(72, 78, 108)', hair: 'rgb(40, 45, 68)', accent: 'rgb(251, 223, 157)' },
+	light: { ground: '#fff', ink: 'rgb(23, 24, 28)', quiet: 'rgb(85, 89, 98)', line: 'rgb(193, 195, 200)', hair: 'rgb(224, 226, 231)', accent: 'rgb(66, 86, 215)' },
+};
+/** The sheet with its margins, colored to its edges; at the foot of a file of several pages stand their numbers. */
+const sheet = (/** @type {typeof THEMES['dark']} */ c, /** @type {number | undefined} */ pages) => {
+	const foot = `font: 7.5pt Alice, serif; color: ${c.quiet};`;
+	const numbers = `@bottom-left { content: 'Интерактивный учебник физики Ирины Горбуновой · physig.ru'; ${foot} } @bottom-right { content: counter(page) ' из ' counter(pages); ${foot} }`;
+	return `:root { ${Object.entries(c).map(([name, color]) => `--${name}: ${color};`).join(' ')} } @page { size: A4; margin: 11mm 13mm ${pages === 1 ? 10 : 15}mm; background: ${c.ground}; ${pages === 1 ? '' : numbers} }`;
+};
 /** The end of a file: the textbook and the way to the same tables on the site. */
 const foot = (/** @type {string} */ anchor) =>
 	`<footer class="foot"><div><div class="brand">Интерактивный учебник физики Ирины Горбуновой</div><p class="address">physig.ru</p></div><div class="qr">${qrSvg(`https://physig.ru/uchebnik/spravochnik/${anchor}`, 'QR-код страницы «Справочные материалы»')}</div></footer>`;
@@ -127,27 +141,20 @@ const browser = await chromium.launch();
 /** The width of the text on the sheet: A4 without the margins of 13 mm, in CSS pixels. */
 const page = await browser.newPage({ viewport: { width: Math.floor((184 / 25.4) * 96), height: 1000 } });
 await page.emulateMedia({ media: 'print' });
-for (const { file, title, body, pages } of FILES) {
-	await page.setContent(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${title}</title><style>${FONTS}${STYLE}</style></head><body>${body}</body></html>`);
-	await page.evaluate(() => document.fonts.ready);
-	const tooWide = await page.evaluate(() =>
-		[...document.querySelectorAll('section')].filter((s) => (s.querySelector('table')?.offsetWidth ?? 0) > s.clientWidth + 1).map((s) => s.querySelector('h3')?.textContent),
-	);
-	if (tooWide.length) throw new Error(`${file}: wider than the column: ${tooWide.join('; ')}`);
-	const pdf = await page.pdf({
-		path: join(OUT, file),
-		format: 'A4',
-		margin: { top: '11mm', bottom: pages === 1 ? '10mm' : '15mm', left: '13mm', right: '13mm' },
-		printBackground: true,
-		// a file of several pages: their numbers
-		displayHeaderFooter: pages !== 1,
-		headerTemplate: '<span></span>',
-		footerTemplate:
-			'<div style="width:100%;padding:0 13mm;display:flex;justify-content:space-between;font:7.5pt serif;color:#555962"><span>Интерактивный учебник физики Ирины Горбуновой · physig.ru</span><span><span class="pageNumber"></span> из <span class="totalPages"></span></span></div>',
-		tagged: true,
-	});
-	const count = pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
-	if (pages && count !== pages) throw new Error(`${file}: ${count} pages instead of ${pages}`);
-	console.log(file, count);
-}
+for (const { file, title, body, pages } of FILES)
+	for (const [theme, colors] of Object.entries(THEMES)) {
+		const name = theme === 'light' ? file.replace('.pdf', '-pechat.pdf') : file;
+		await page.setContent(
+			`<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${title}</title><style>${FONTS}${sheet(colors, pages)}${STYLE}</style></head><body>${body}</body></html>`,
+		);
+		await page.evaluate(() => document.fonts.ready);
+		const tooWide = await page.evaluate(() =>
+			[...document.querySelectorAll('section')].filter((s) => (s.querySelector('table')?.offsetWidth ?? 0) > s.clientWidth + 1).map((s) => s.querySelector('h3')?.textContent),
+		);
+		if (tooWide.length) throw new Error(`${name}: wider than the column: ${tooWide.join('; ')}`);
+		const pdf = await page.pdf({ path: join(OUT, name), preferCSSPageSize: true, printBackground: true, tagged: true });
+		const count = pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length ?? 0;
+		if (pages && count !== pages) throw new Error(`${name}: ${count} pages instead of ${pages}`);
+		console.log(name, count);
+	}
 await browser.close();
