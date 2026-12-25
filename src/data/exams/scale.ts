@@ -18,3 +18,21 @@ export const SCALE = {
 	/** the least mark for the universities of the Ministry of Science and Higher Education, admission of 2027 (order 1010, 12 Nov 2026; «Путь учёного») */
 	entry: 41,
 };
+
+/**
+ * ОГЭ in physics: primary points → the mark, 39 points at most. A recommendation of Рособрнадзор to the regions, sent every February (renew it then).
+ * 2026: letter № 02-20 of 25.02.2026, appendix 1, table 4 (it replaced № 04-44 of 18.02.2026, the same for physics).
+ */
+export const MARKS = {
+	year: 2026,
+	source: 'https://doc.fipi.ru/oge/normativno-pravovye-dokumenty/02-20_25.02.2026.pdf',
+	/** the mark, the least and the greatest number of points */
+	marks: [
+		[2, 0, 9],
+		[3, 10, 19],
+		[4, 20, 29],
+		[5, 30, 39],
+	],
+	/** the least number of points recommended for a class with extended physics (the same place) */
+	profile: 26,
+};
